@@ -6,7 +6,7 @@ Boost's skills are written for applications. A package runs inside apps it has n
 
 ## Pitfall 1: the package rules an app never needs
 
-- Declare every `illuminate/*` component the package touches in `require` (`illuminate/database` for Eloquent, `illuminate/support` for facades and the container), with the Laravel majors it supports; never lean on a component arriving through the app.
+- Declare every `illuminate/*` component the package touches in `require` (`illuminate/database` for Eloquent, `illuminate/support` for facades and the container), with the Laravel majors it supports; never lean on a component arriving through the app. For a Foundation package (below) `laravel/framework` provides those components, and listing them as well is allowed, since the framework replaces them.
 - A package that uses `Illuminate\Foundation` (the `Dispatchable` trait on events, helpers such as `config()`, `__()` and `storage_path()`, the HTTP kernel's middleware priority) requires `laravel/framework`: Foundation has no split package, so no set of split components provides it. Require only split components (`illuminate/*`) for a Foundation-free package, or keep the package off Foundation helpers and traits.
 - A library does not commit `composer.lock`: the consuming app resolves the versions, and a committed lock only hides what the package's own CI should test against.
 - In the service provider, register binds and merges config, boot reads config and wires routes, views, commands and schedules: never resolve another service or read config in `register`, where providers that load later have not bound theirs yet.
