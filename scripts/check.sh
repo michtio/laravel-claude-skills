@@ -56,17 +56,18 @@ gate() {
     fi
 }
 
-# must_fail NAME PATTERN COMMAND...: the command must exit 1 and its output must
-# match PATTERN (a self-test). Checking the message, not only the exit code,
+# must_exit CODE NAME PATTERN COMMAND...: the command must exit CODE and its output
+# must match PATTERN (a self-test). Checking the message, not only the exit code,
 # keeps a crash from passing as a detected violation.
-must_fail() {
-    name=$1
-    pattern=$2
-    shift 2
+must_exit() {
+    want=$1
+    name=$2
+    pattern=$3
+    shift 3
     "$@" >"$log" 2>&1
     code=$?
-    if [ "$code" -ne 1 ]; then
-        printf 'FAIL  %s (expected exit 1, got %s)\n' "$name" "$code"
+    if [ "$code" -ne "$want" ]; then
+        printf 'FAIL  %s (expected exit %s, got %s)\n' "$name" "$want" "$code"
         sed 's/^/      /' "$log"
         failed=1
     elif ! grep -qF -- "$pattern" "$log"; then
@@ -76,6 +77,17 @@ must_fail() {
     else
         printf 'ok    %s\n' "$name"
     fi
+}
+
+# must_fail NAME PATTERN COMMAND...: the check must exit 1 (a detected violation).
+must_fail() {
+    must_exit 1 "$@"
+}
+
+# must_stop NAME PATTERN COMMAND...: the command must exit 3 (stopped at a usage limit, never a scored
+# failure).
+must_stop() {
+    must_exit 3 "$@"
 }
 
 # The package itself.
@@ -127,27 +139,6 @@ gate      "hand-back checker passes on evals/fixtures/handback/complete.md" pyth
 must_fail "hand-back self-test (no working-tree lock line)" "missing line: Lock check (working tree)" python3 scripts/handback_check.py --brief evals/fixtures/handback/brief.md evals/fixtures/handback/missing-lock-line.md
 gate      "agent rules pass on evals/fixtures/valid" python3 scripts/agent_budget.py --root evals/fixtures/valid
 gate      "skill rules pass on evals/fixtures/valid" bash scripts/validate-skills.sh --root evals/fixtures/valid
-
-# must_stop NAME PATTERN COMMAND...: the command must exit 3 (stopped at a usage limit, never a scored
-# failure) and its output must match PATTERN.
-must_stop() {
-    name=$1
-    pattern=$2
-    shift 2
-    "$@" >"$log" 2>&1
-    code=$?
-    if [ "$code" -ne 3 ]; then
-        printf 'FAIL  %s (expected exit 3, got %s)\n' "$name" "$code"
-        sed 's/^/      /' "$log"
-        failed=1
-    elif ! grep -qF -- "$pattern" "$log"; then
-        printf 'FAIL  %s (output did not contain: %s)\n' "$name" "$pattern"
-        sed 's/^/      /' "$log"
-        failed=1
-    else
-        printf 'ok    %s\n' "$name"
-    fi
-}
 
 # Evals (S11): the lexical routing baseline, the facts every behaviour case pins, and the release
 # runner's usage-limit stop. No model call: the release line runs the stub claude-limit.

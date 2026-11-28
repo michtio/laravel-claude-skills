@@ -139,7 +139,7 @@ class GateRerunScope(unittest.TestCase):
             text = body(self, stem)
             with self.subTest(agent=stem):
                 self.assertRegex(text, re.compile(r"only[^.]{0,120}`?(ddev exec )?vendor/bin/pest`?[^.]{0,200}--filter|vendor/bin/pest[^.]{0,80}with `?--filter`?[^.]{0,200}only", I_S))
-                self.assertIn("claimed, not rerun (command not a filtered pest run)", text)
+                self.assertIn("claimed, not rerun (command not a narrowed pest run)", text)
 
     def test_with_no_named_command_the_plan_or_ci_supplies_one(self):
         for stem in REVIEWERS:

@@ -214,7 +214,7 @@ Some acceptance criteria cannot be automated. List the ones that apply as requir
 A consolidation slice (before a release) merges duplicates, removes dead code and splits oversized files, with no behavior change: nothing under `tests/` changes, and its gate is `git diff --quiet <base> HEAD -- tests/` (exit 0) plus every suite and static check green.
 - A consolidation brief names the base commit, the scope (paths or areas it may touch) and what to look for: duplicates, dead code (an unused-public-code check's report), files to split. No spec R ids are needed; the brief says `consolidation`.
 - Revert-to-prove does not apply (nothing new to prove); the unchanged tests are the proof. A finding that needs a behavior change is raised under Open, never made.
-- The hand-back fills `Duplicates merged:`, `Dead code removed:`, `Files split:` and `Tests unchanged:` (the gate command and its exit); a normal slice writes `none` on them.
+- The hand-back fills `Duplicates merged:`, `Dead code removed:`, `Files split:` and `Tests unchanged:` (the gate command and its exit); a normal slice writes `none` on the first three and `not a consolidation slice` on `Tests unchanged:`.
 
 ## Hand-back
 

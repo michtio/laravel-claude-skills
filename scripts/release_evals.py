@@ -72,7 +72,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
-from lexical_route import frontmatter_value  # noqa: E402  (one listing parser for both tools)
+from agent_budget import as_list, parse_frontmatter  # noqa: E402  (one agent frontmatter parser)
+from lexical_route import listing  # noqa: E402  (one listing parser for both tools)
 
 SKILLS = "resources/boost/skills"
 CACHE = REPO / "evals" / ".cache" / "release-evals.json"
@@ -151,26 +152,8 @@ def expected_agents(case: dict) -> list:
 def preloads(agent: str) -> list:
     """The skills an agent preloads (`skills:` in its frontmatter: one line, a [list] or a block list)."""
     path = REPO / "agents" / f"{agent}.md"
-    if not path.is_file():
-        return []
-    text = path.read_text(encoding="utf-8")
-    if not text.startswith("---"):
-        return []
-    head = text[3:].split("\n---", 1)[0]
-    m = re.search(r"^skills:[ \t]*(.*)$", head, re.M)
-    if not m:
-        return []
-    inline = m.group(1).strip()
-    if inline:
-        return [s for s in re.split(r"[,\s\[\]'\"]+", inline) if s]
-    block = head[m.end():].splitlines()
-    out = []
-    for line in block[1:] if block and not block[0].strip() else block:
-        item = re.match(r"^\s*-\s*['\"]?([^'\"\s]+)", line)
-        if not item:
-            break
-        out.append(item.group(1))
-    return out
+    data = parse_frontmatter(path) if path.is_file() else None
+    return as_list(data or {}, "skills")
 
 
 def behaviour_deps(case: dict) -> set:
@@ -241,11 +224,6 @@ def case_changed(c: dict, since) -> bool:
         return before is None or strip(before) != strip(c["case"])
     old = old_cases(since, "trigger-sets", c["set"])
     return c["case"] not in (old or [])
-
-
-def listing(text: str) -> tuple:
-    head = text.split("\n---", 1)[0]
-    return frontmatter_value(head, "description"), frontmatter_value(head, "when_to_use")
 
 
 def listing_changed(skill: str, since) -> bool:

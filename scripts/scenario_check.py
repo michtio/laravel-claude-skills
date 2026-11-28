@@ -13,7 +13,7 @@ or one of its skills loaded, and no skill in expect_none loaded.
 
 With --changed (REF defaults to the last v* tag), prints `listings changed since <REF>:
 <skills or none>` and keeps the scenarios whose expect_any or expect_none names a skill
-whose listing (description, when_to_use, read as scripts/release_evals.py reads it) changed; a body or reference change keeps
+whose listing (description, when_to_use, read by lexical_route.listing, the parser scripts/release_evals.py uses too) changed; a body or reference change keeps
 none. A dry run prints `  <id>  expects ...` per scenario and calls no model.
 
 Only the Skill tool is offered and each call stops at the routing decision: one turn
@@ -37,7 +37,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
-from release_evals import EXIT_LIMIT, SKILLS, Runner, listing, valid_ref  # noqa: E402  (one listing parser)
+from lexical_route import listing  # noqa: E402  (one listing parser for every tool)
+from release_evals import EXIT_LIMIT, SKILLS, Runner, valid_ref  # noqa: E402
 
 print = functools.partial(print, flush=True)  # noqa: A001  (stream results, not at exit)
 

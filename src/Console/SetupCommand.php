@@ -11,6 +11,7 @@ use Michtio\LaravelClaudeSkills\Setup\Advisories;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\DdevDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\FileChange;
+use Michtio\LaravelClaudeSkills\Setup\FileWriter;
 use Michtio\LaravelClaudeSkills\Setup\GitFiles;
 use Michtio\LaravelClaudeSkills\Setup\PathGuard;
 use Michtio\LaravelClaudeSkills\Setup\PlannedFile;
@@ -33,10 +34,10 @@ use Michtio\LaravelClaudeSkills\Setup\Project;
 use Michtio\LaravelClaudeSkills\Setup\Runner;
 use Michtio\LaravelClaudeSkills\Setup\SetupException;
 use Michtio\LaravelClaudeSkills\Setup\SetupPlan;
+use Michtio\LaravelClaudeSkills\Setup\SetupOutput;
 use Michtio\LaravelClaudeSkills\Setup\SetupState;
-use Michtio\LaravelClaudeSkills\Setup\UnifiedDiff;
+use Michtio\LaravelClaudeSkills\Setup\Streamed;
 use Symfony\Component\Console\Formatter\OutputFormatter;
-use Symfony\Component\Process\Process;
 
 /**
  * Brings a Laravel application or Testbench package with Boost to the baseline:
@@ -98,16 +99,6 @@ final class SetupCommand extends Command
         SetupState::PATH,
     ];
 
-    /**
-     * The GitHub repository of the plugin marketplace that ships the agents.
-     */
-    private const MARKETPLACE = 'michtio/laravel-claude-skills';
-
-    /**
-     * The agents plugin, as `<plugin>@<marketplace>` in Claude Code's enabledPlugins.
-     */
-    private const PLUGIN = 'laravel-claude-skills@laravel-claude-skills';
-
     // Properties
     // =========================================================================
 
@@ -138,6 +129,7 @@ final class SetupCommand extends Command
      */
     public function handle(): int
     {
+        $printout = new SetupOutput($this);
         $root = $this->root();
 
         if ($root === null) {
@@ -161,7 +153,7 @@ final class SetupCommand extends Command
         $project = Project::detect($root, $runner, $ddevTestDatabase);
         $this->line('Detected: '.$project->kind->value);
         $this->line('Runner: '.$project->runner->value);
-        $this->showProfile($profile);
+        $printout->profile($profile);
 
         if ($ddevTestDatabase && ! $project->usesDdev()) {
             $this->error('laravel.test_database is ddev, but this project does not run on DDEV (no .ddev/ directory, or laravel.runner is host): there is no DDEV database to test on. Set it to auto, or run the project on DDEV. Nothing was written.');
@@ -247,8 +239,8 @@ final class SetupCommand extends Command
             $this->warn($databaseNotice);
         }
 
-        $this->showAgentsInstall($root);
-        $this->showSuggestedSettings($project);
+        $printout->agentsInstall($root);
+        $printout->suggestedSettings($project);
 
         if ($plan->isEmpty()) {
             $this->info('No changes.');
@@ -257,7 +249,7 @@ final class SetupCommand extends Command
         }
 
         foreach ($plan->changes as $change) {
-            $this->show($change);
+            $printout->change($change);
         }
 
         foreach ($plan->actions as $action) {
@@ -306,120 +298,6 @@ final class SetupCommand extends Command
 
         return is_array($block) && is_string($block['type'] ?? null) && $block['type'] !== ''
             && (is_string($version) || is_int($version) || is_float($version)) && (string) $version !== '';
-    }
-
-    /**
-     * State where the options come from and list every effective option with its
-     * source, `(profile)` or `(default)`, on every run. Unknown keys under `laravel`
-     * are named, so a typo is not silent.
-     *
-     * @author michtio
-     */
-    private function showProfile(Profile $profile): void
-    {
-        if ($profile->exists()) {
-            $this->line('Profile: '.Profile::PATH);
-        } else {
-            $this->line('No profile found at '.Profile::PATH.'; using the defaults:');
-        }
-
-        foreach ($profile->effective() as $key => $value) {
-            $source = $profile->sets($key) ? 'profile' : 'default';
-            $this->line(OutputFormatter::escape('  '.$key.': '.$this->optionValue($key, $value).' ('.$source.')'));
-        }
-
-        foreach ($profile->unknownLaravelKeys() as $key) {
-            $this->warn(OutputFormatter::escape('Ignoring unknown profile key: laravel.'.$key));
-        }
-    }
-
-    /**
-     * An option's value as printed: booleans as true/false, a PHP matrix list joined
-     * by commas, the test pins as NAME=value (or `none`), the CI services joined by
-     * commas (or `none`).
-     *
-     * @author michtio
-     */
-    private function optionValue(string $key, mixed $value): string
-    {
-        if ($key === 'ci_services' && $value === []) {
-            return 'none';
-        }
-
-        if ($key === 'test_pins') {
-            if (! is_array($value) || $value === []) {
-                return 'none';
-            }
-
-            return implode(', ', array_map(
-                static fn (string|int $name, mixed $pin): string => $name.'='.(is_scalar($pin) ? (string) $pin : ''),
-                array_keys($value),
-                $value,
-            ));
-        }
-
-        return match (true) {
-            is_bool($value) => $value ? 'true' : 'false',
-            is_array($value) => implode(', ', array_map(static fn (mixed $item): string => is_scalar($item) ? (string) $item : '', $value)),
-            is_scalar($value) => (string) $value,
-            default => '',
-        };
-    }
-
-    /**
-     * Print the two Claude Code commands that install this pack's agents, unless the
-     * project's `.claude/settings.json` already enables the plugin. Printed text only:
-     * the setup never writes Claude Code's settings.
-     *
-     * @author michtio
-     */
-    private function showAgentsInstall(string $root): void
-    {
-        $settings = PlannedFile::read($root, '.claude/settings.json');
-        $decoded = $settings === null ? null : json_decode($settings, true);
-        $enabled = is_array($decoded) && is_array($decoded['enabledPlugins'] ?? null)
-            ? ($decoded['enabledPlugins'][self::PLUGIN] ?? null)
-            : null;
-
-        if ($enabled === true) {
-            return;
-        }
-
-        $this->line('The agents (builder, gate writer, reviewers) ship as a Claude Code plugin. In Claude Code, run:');
-        $this->line('  /plugin marketplace add '.self::MARKETPLACE);
-        $this->line('  /plugin install '.self::PLUGIN);
-    }
-
-    /**
-     * Print the Claude Code permissions suggested for the project's
-     * `.claude/settings.json`, on every run: the gate command as one exact rule
-     * (`Bash(composer test)`, `Bash(ddev composer test)` on DDEV), and the agents
-     * plugin. No wildcard rule: `ddev exec` runs its arguments through the
-     * container's `bash -c`, which expands `$(...)` even inside single quotes, and
-     * on the host `pest -c <file>` skips the pins and `pint *` can rewrite locked
-     * gate files. Printed text only: the setup never writes Claude Code's settings.
-     * Proven by tests/Profile/S9d1OutputTest.php ("prints suggested .claude/settings.json
-     * permissions", "never writes .claude/settings.json").
-     *
-     * @author michtio
-     */
-    private function showSuggestedSettings(Project $project): void
-    {
-        $settings = [
-            'permissions' => [
-                'allow' => ['Bash('.$project->composer().' test)'],
-            ],
-            'extraKnownMarketplaces' => [
-                'laravel-claude-skills' => ['source' => ['source' => 'github', 'repo' => self::MARKETPLACE]],
-            ],
-            'enabledPlugins' => [self::PLUGIN => true],
-        ];
-
-        $this->line('Suggested for .claude/settings.json (the setup never writes it; merge what you want):');
-
-        foreach (explode("\n", (string) json_encode($settings, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) as $line) {
-            $this->line(OutputFormatter::escape($line));
-        }
     }
 
     /**
@@ -482,46 +360,6 @@ final class SetupCommand extends Command
     }
 
     /**
-     * Print one change: the hand-edit warning and notes, then its diff.
-     *
-     * @author michtio
-     */
-    private function show(FileChange $change): void
-    {
-        $this->newLine();
-
-        if ($change->handEdited) {
-            $this->warn('edited by hand: '.$change->path);
-        }
-
-        foreach ($change->notes as $note) {
-            $this->line(OutputFormatter::escape($note));
-        }
-
-        foreach (UnifiedDiff::render($change->path, $change->before, $change->after) as $line) {
-            $this->output->writeln($this->styled($line));
-        }
-    }
-
-    /**
-     * Escape a diff line for the console and colour it by its first character.
-     *
-     * @author michtio
-     */
-    private function styled(string $line): string
-    {
-        $escaped = OutputFormatter::escape($line);
-
-        return match (true) {
-            str_starts_with($line, '+++'), str_starts_with($line, '---') => '<options=bold>'.$escaped.'</>',
-            str_starts_with($line, '@@') => '<fg=cyan>'.$escaped.'</>',
-            str_starts_with($line, '+') => '<fg=green>'.$escaped.'</>',
-            str_starts_with($line, '-') => '<fg=red>'.$escaped.'</>',
-            default => $escaped,
-        };
-    }
-
-    /**
      * Apply the file changes in order, then the actions, then the state file for the
      * files actually written, then the profile's extra steps, and finally the state
      * again with the steps that ran. Each file is checked again right before it is
@@ -544,7 +382,7 @@ final class SetupCommand extends Command
                 continue;
             }
 
-            $failure = $this->refusal($root, $change);
+            $failure = FileWriter::refusal($root, $change);
 
             if ($failure === null && ! $this->apply($root, $change)) {
                 $failure = 'Could not write '.$change->path.'.';
@@ -657,7 +495,7 @@ final class SetupCommand extends Command
     private function writeState(string $root, ?string $before, string $state): array
     {
         $change = new FileChange(SetupState::PATH, $before, $state);
-        $refusal = $this->refusal($root, $change);
+        $refusal = FileWriter::refusal($root, $change);
 
         if ($refusal !== null) {
             return [false, $refusal];
@@ -678,99 +516,27 @@ final class SetupCommand extends Command
      */
     private function runStep(string $root, string $command): bool
     {
-        try {
-            $process = new Process(['sh', '-c', $command], $root);
-            $process->setTimeout(null);
-            $write = $this->rawWriter();
-            $process->run(static function (string $type, string $buffer) use ($write): void {
-                $write($buffer);
-            });
-        } catch (\Throwable $exception) {
-            $this->rawWriter()($exception->getMessage()."\n");
-
-            return false;
-        }
-
-        return $process->isSuccessful();
+        return Streamed::run(['sh', '-c', $command], $root, $this->rawWriter());
     }
 
     /**
-     * Why a change must not be written now, or null: its path became unsafe, or the
-     * file no longer holds what the plan showed.
-     *
-     * @author michtio
-     */
-    private function refusal(string $root, FileChange $change): ?string
-    {
-        try {
-            PathGuard::assertSafe($root, $change->path);
-        } catch (SetupException $exception) {
-            return $exception->getMessage();
-        }
-
-        if (PlannedFile::read($root, $change->path) !== $change->before) {
-            return $change->path.' changed since the plan was shown; it was not written.';
-        }
-
-        return null;
-    }
-
-    /**
-     * Write or delete one file; false when the filesystem refused.
+     * Write or delete one file and print what was done; false when the filesystem refused.
      *
      * @author michtio
      */
     private function apply(string $root, FileChange $change): bool
     {
-        $file = $root.'/'.$change->path;
-
-        if ($change->after === null) {
-            if (is_file($file) && ! unlink($file)) {
-                return false;
-            }
-
-            $this->removeEmptyParents($root, dirname($change->path));
-
-            $this->line('Deleted '.$change->path);
-
-            return true;
-        }
-
-        $directory = dirname($file);
-
-        if (! is_dir($directory) && ! mkdir($directory, 0777, true) && ! is_dir($directory)) {
+        if (! FileWriter::write($root, $change)) {
             return false;
         }
 
-        if (file_put_contents($file, $change->after) === false) {
-            return false;
-        }
-
-        if ($change->executable && ! chmod($file, (fileperms($file) & 0777) | 0111)) {
-            return false;
-        }
-
-        $this->line(($change->before === null ? 'Created ' : 'Updated ').$change->path);
+        $verb = match (true) {
+            $change->after === null => 'Deleted',
+            $change->before === null => 'Created',
+            default => 'Updated',
+        };
+        $this->line($verb.' '.$change->path);
 
         return true;
-    }
-
-    /**
-     * Remove directories left empty by a deletion, up to (not including) .ai/guidelines/.
-     *
-     * @author michtio
-     */
-    private function removeEmptyParents(string $root, string $relative): void
-    {
-        while (! in_array($relative, ['.', '', '.ai', '.ai/guidelines'], true)) {
-            $directory = $root.'/'.$relative;
-
-            if (! is_dir($directory) || (new \FilesystemIterator($directory))->valid()) {
-                return;
-            }
-
-            rmdir($directory);
-            $relative = dirname($relative);
-        }
     }
 }
