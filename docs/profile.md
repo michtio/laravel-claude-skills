@@ -20,11 +20,13 @@ php artisan claude-skills:setup
 
 In a Testbench package, run `vendor/bin/testbench claude-skills:setup` (or `ddev exec vendor/bin/testbench claude-skills:setup`).
 
-Every run first prints what it detected, then every effective option with its source, `(profile)` or `(default)`, for example `  runner: ddev (profile)`, `  test_pins: none (default)` and `  ci_services: none (default)`, and the two Claude Code commands that install the agents (until `.claude/settings.json` enables the plugin). The setup then prints every change as a diff, every command it will run, and asks once. Options:
+Every run first prints what it detected, then every effective option with its source, `(profile)` or `(default)`, for example `  runner: ddev (profile)`, `  test_pins: none (default)`, `  ci_services: none (default)` and `  branches: develop, uat, production (default)`, and the two Claude Code commands that install the agents (until `.claude/settings.json` enables the plugin). The setup then prints every change as a diff, every command it will run, and asks once. Options:
 
-- `--check`: exit 1 when anything would change (a file, a command, a pending extra step), 0 when nothing would. It never asks, never writes and never runs anything. Use it in CI or from a team tool. Under DDEV (`ddev artisan claude-skills:setup --check`), DDEV follows that expected exit 1 with its own red `Failed to execute command ... exit status 1` line: that is DDEV reporting the exit code, not a crash. The plan before it ends with `<N> changes planned.` (`1 change planned.` for one).
+- `--check`: exit 1 when anything would change (a file, a command, a pending extra step) or an installed pack skill is stale, 0 when nothing would. It never asks, never writes and never runs anything. Use it in CI or from a team tool. Under DDEV (`ddev artisan claude-skills:setup --check`), DDEV follows that expected exit 1 with its own red `Failed to execute command ... exit status 1` line: that is DDEV reporting the exit code, not a crash. The plan before it ends with `<N> changes planned.` (`1 change planned.` for one).
 - `--yes`: apply without asking.
 - `--path=<dir>`: the project root.
+
+Every run also compares the pack skills Boost installed under `.claude/skills/` with the package's own copy, file for file (Boost copies them byte for byte). A missing or stale file is named by its path (`.claude/skills/laravel-pitfalls/references/testing.md`) with `boost:update` in the runner's form (`php artisan boost:update`, `ddev artisan boost:update`, or `ddev exec php vendor/bin/testbench boost:update` for a package on DDEV), and `--check` exits 1. Only `--check` fails on a stale copy: a `--yes` run prints the same lines and exits with the result of its apply. The setup never writes into `.claude/skills/`, `--yes` included: Boost owns those files. A pack skill Boost has not installed is not checked.
 
 Every run also prints suggested `.claude/settings.json` content: one exact `permissions.allow` rule for the gate command (`Bash(composer test)`, or `Bash(ddev composer test)` on DDEV), and the agents plugin's marketplace and `enabledPlugins` entry. It suggests no wildcard rule: `ddev exec` hands its arguments to the container's shell, which expands `$(...)` even inside single quotes, so a rule such as `Bash(ddev exec vendor/bin/pest *)` would approve any command; on the host, `pest -c <file>` can skip the test pins and `pint` can rewrite files it should not. The setup never writes `.claude/settings.json`: Claude Code's settings are yours, so merge what you want.
 
@@ -32,6 +34,7 @@ Some lines change nothing on disk and say what to do instead:
 
 - Boost output under the Testbench skeleton (`vendor/orchestra/testbench-core/laravel`): `boost:install` ran before the setup pointed `testbench.yaml` at the package root; run `boost:install` again after the setup.
 - On DDEV, when `CLAUDE.md` names another PHP version than DDEV's `php_version`: run `boost:update` in the runner's form.
+- When Boost's guidelines block in `CLAUDE.md` or `AGENTS.md` lacks the current runner guideline (`.ai/guidelines/claude-skills-runner.md`, after a pack upgrade or a runner change): run `boost:update` in the runner's form. This is advice only; `--check` still exits 0.
 - A hand-edited setup `phpstan.neon` next to your `.dist` config (see PHPStan below).
 - An existing package suite moving to the DDEV database (see Test database below).
 - When the suite runs on a database server: every workflow under `.github/workflows/` the setup does not own that runs the tests without a `services:` block, by name. The setup changes none of them; add a database service to each before the next push.
@@ -101,7 +104,7 @@ The full protocol (exit codes, the reset before each builder, the checks on the 
 
 ## Laravel options
 
-Each option has a default; a value in the profile takes precedence over the default. With no profile, the setup prints `No profile found at .ai/skills-profile.json; using the defaults:` and lists every option, `ci_services` included. Any other key under `laravel` is kept, ignored and named in an `Ignoring unknown profile key` line.
+Each option has a default; a value in the profile takes precedence over the default. With no profile, the setup prints `No profile found at .ai/skills-profile.json; using the defaults:` and lists every option, `ci_services` and `branches` included. Any other key under `laravel` is kept, ignored and named in an `Ignoring unknown profile key` line.
 
 | Option | Values | Default | Effect |
 |---|---|---|---|
@@ -114,6 +117,7 @@ Each option has a default; a value in the profile takes precedence over the defa
 | `php_matrix` | `auto`, or a list of `"X.Y"` strings | `auto` | The PHP versions the CI workflow tests on (see CI workflow below). |
 | `test_pins` | an object of pin name to value or `env` | `none` | Overrides single PHPUnit pins (see Test pins below). Isolation stays the default: every pin the profile does not name stays forced. |
 | `ci_services` | a list of service names: `redis` | `none` | Extra service containers for the CI workflow's gate job, beside the database (see CI workflow below). |
+| `branches` | a non-empty list of unique branch names (letters, digits, `.`, `_`, `/`, `-`) | `develop`, `uat`, `production` | The branches a push runs the CI workflow on (see CI workflow below); add `staging` when the client has that environment. |
 
 An empty list, `"laravel": []` (what PHP's `json_encode` writes for an empty map), counts as no options set. Booleans must be JSON booleans and `phpstan_level` a JSON integer: `"false"`, `0`, `null` or `"8"` are refused.
 
@@ -234,7 +238,7 @@ parameters:
 
 ## CI workflow
 
-With `"laravel": {"ci": true}` the setup writes `.github/workflows/claude-skills-gate.yml`, for an application or a Testbench package, whatever the runner. The workflow runs the same gate command as your machine, `composer test` (the script the setup writes), after `composer install`, on every push to the default branch and on every pull request, with read-only repository permissions. The default branch is the one origin's HEAD points to, else git's `init.defaultBranch`, else `main` (also `main` outside a git repository). A newer run cancels an older one for the same pull request; runs on the default branch always finish. It never runs Pint, PHPStan or the test runner on its own: the gate is the one command.
+With `"laravel": {"ci": true}` the setup writes `.github/workflows/claude-skills-gate.yml`, for an application or a Testbench package, whatever the runner. The workflow runs the same gate command as your machine, `composer test` (the script the setup writes), after `composer install`, on every push to the long-lived environment branches and on every pull request, with read-only repository permissions. The branches follow `branches`: by default `develop`, `uat` and `production`, in that order, whatever git's default branch is. A client with a staging environment lists it, `"branches": ["develop", "staging", "uat", "production"]`, and `staging` is then pushed too; the list replaces the default in its order. A newer run cancels an older one for the same pull request; runs on a pushed branch always finish. It never runs Pint, PHPStan or the test runner on its own: the gate is the one command.
 
 It also installs gitleaks (checksum verified), which the secret scan of `composer test` needs in CI, and, for a suite that runs on MySQL, MariaDB or PostgreSQL (an application, or a package with `"test_database": "ddev"`), starts a database service with the test database. On DDEV the service runs the engine and version of the `database:` block in `.ddev/config.yaml`; when the block is missing or names no version, the installed DDEV is asked which one it runs (`ddev describe -j`, `DDEV_DATABASE`, or the default `ddev config --help` prints). When DDEV cannot tell, the setup warns and uses DDEV's documented default (MariaDB 11.8) for a missing block or a mariadb block without a version, or the image's default version for a mysql or postgres block without one: add the block so CI tests the engine you run.
 
@@ -242,7 +246,7 @@ Extra services follow `ci_services`: `"ci_services": ["redis"]` starts a Redis s
 
 The PHP versions follow `php_matrix`. A list runs the job once per version, as a matrix (`fail-fast: false`). With `auto`, the default, a package is tested on every PHP minor from the composer.json require.php floor (its lowest X.Y version) up to the latest the setup knows; the DDEV PHP version does not decide it. With `auto`, an application runs one version, the first of: `php_version` in `.ddev/config.yaml` (and its `config.*.yaml` overrides), `config.platform.php` in `composer.json`, the lowest version `require.php` allows, else 8.4, each reduced to X.Y. Changing the matrix plans only the workflow.
 
-The setup owns the file like every file it writes: the plan shows it as a diff, a copy you changed is reported as `edited by hand: .github/workflows/claude-skills-gate.yml` and is only replaced after you confirm.
+The setup owns the file like every file it writes: the plan shows it as a diff, a copy you changed is reported as `edited by hand: .github/workflows/claude-skills-gate.yml` and is only replaced after you confirm. A setup-owned workflow takes no hand comments or edits: the next setup run overwrites them, so put what you need in the profile (`ci_services`, `php_matrix`, `branches`) or in a workflow of your own. When a hand edit holds a service `ci_services` can produce (`redis`) and the profile does not list it, the plan says `set laravel.ci_services: ["redis"] in .ai/skills-profile.json to keep it` beside the hand-edit line.
 
 ## Secret scan
 
@@ -255,7 +259,7 @@ The setup owns the file like every file it writes: the plan shows it as a diff, 
 
 The profile is meant to be updated by a tool and the setup rerun to keep a repository current. A rerun applies only the difference:
 
-- Changing one option plans only what follows from it: `ci`, `php_matrix` and `ci_services` plan only the workflow; `phpstan_level` plans only `phpstan.neon`; `test_pins` plans only the PHPUnit file; `test_database` plans the hook, the PHPUnit file and the workflow; `runner` plans only the runner-dependent files; `house_style` and `gate_tests` plan nothing.
+- Changing one option plans only what follows from it: `ci`, `php_matrix`, `ci_services` and `branches` plan only the workflow; `phpstan_level` plans only `phpstan.neon`; `test_pins` plans only the PHPUnit file; `test_database` plans the hook, the PHPUnit file and the workflow; `runner` plans only the runner-dependent files; `house_style` and `gate_tests` plan nothing.
 - Rewriting the profile with the same meaning (keys reordered, other formatting, `managed_by` added) plans nothing.
 - A rerun on an unchanged project reports `No changes` and `claude-skills:setup --check` exits 0.
 

@@ -108,6 +108,19 @@ npx skills add michtio/laravel-claude-skills
 
 Add `-a claude-code` to install for Claude Code only (into `.claude/skills/`), and `npx skills update` later to move them to the latest commit. This channel carries the skills and their references only: no guideline, no setup command, no PHPStan rules and no agents. In a Laravel project with Boost, prefer the Composer install above, which keeps the skills in step with the package version.
 
+## Upgrading
+
+Update the package, rerun the setup, refresh Boost's copies of the skills and guidelines, then check that nothing is left. On DDEV:
+
+```sh
+ddev composer update michtio/laravel-claude-skills
+ddev artisan claude-skills:setup
+ddev artisan boost:update
+ddev artisan claude-skills:setup --check
+```
+
+On the host, drop `ddev` (`composer update ...`, `php artisan ...`); in a Testbench package, run the artisan commands through `vendor/bin/testbench` (`ddev exec php vendor/bin/testbench boost:update`). The setup refreshes the files it owns (the runner guideline, the CI workflow, the PHPUnit pins). Boost keeps its own copies in `.claude/skills/` and in `CLAUDE.md` or `AGENTS.md`, and only `boost:update` refreshes them: until it runs, `--check` names each stale skill file and exits 1, and says when the composed `CLAUDE.md` lacks the current runner guideline.
+
 ## Using it with Spatie's guidelines
 
 [spatie/guidelines-skills](https://github.com/spatie/guidelines-skills) ships Spatie's code style for Laravel, PHP and JavaScript as Boost guidelines and skills. The two packages install side by side: their skill names do not overlap, and Boost keys each package's guideline by package name, so neither replaces the other. Spatie's PHP style contradicts this pack's house style (PHPDocs on every method, `@author`, `=========` section headers), so switch the house style off in `.ai/skills-profile.json`:

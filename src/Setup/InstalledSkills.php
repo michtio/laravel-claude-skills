@@ -1,0 +1,124 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Michtio\LaravelClaudeSkills\Setup;
+
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use SplFileInfo;
+
+/**
+ * Compares the pack skills Boost installed for Claude Code with the package's own
+ * copy. Boost copies Markdown skill files byte for byte
+ * (Laravel\Boost\Install\SkillWriter::copyFile), so each pack skill with a directory
+ * under `.claude/skills/` must hold every file of `resources/boost/skills/<name>/`
+ * with the same bytes. A pack skill with no directory there is not checked (Boost
+ * has not installed it). Read-only: the fix is Boost's own `boost:update`, and the
+ * setup never writes into files Boost generates (R4). Proven by
+ * tests/Profile/InstalledSkillsCheckTest.php.
+ *
+ * @author michtio
+ */
+final class InstalledSkills
+{
+    // Constants
+    // =========================================================================
+
+    /**
+     * Where Boost installs skills for Claude Code, relative to the project root.
+     */
+    public const INSTALLED = '.claude/skills';
+
+    /**
+     * The pack's skills, relative to the package root.
+     */
+    public const PACK = 'resources/boost/skills';
+
+    // Public Methods
+    // =========================================================================
+
+    /**
+     * The installed files that are missing or differ from the pack's copy, as
+     * project-relative paths (`.claude/skills/<name>/<path>`), sorted.
+     *
+     * @param string|null $packRoot The package root; this package's own by default.
+     * @return list<string>
+     * @author michtio
+     */
+    public static function stale(string $root, ?string $packRoot = null): array
+    {
+        $pack = ($packRoot ?? dirname(__DIR__, 2)).'/'.self::PACK;
+        $stale = [];
+
+        foreach (glob($pack.'/*', GLOB_ONLYDIR) ?: [] as $skillDir) {
+            $skill = basename($skillDir);
+            $installed = $root.'/'.self::INSTALLED.'/'.$skill;
+
+            if (! is_dir($installed)) {
+                continue;
+            }
+
+            foreach (self::files($skillDir) as $relative) {
+                $target = $installed.'/'.$relative;
+
+                if (! is_file($target) || is_link($target) || file_get_contents($target) !== file_get_contents($skillDir.'/'.$relative)) {
+                    $stale[] = self::INSTALLED.'/'.$skill.'/'.$relative;
+                }
+            }
+        }
+
+        sort($stale);
+
+        return $stale;
+    }
+
+    /**
+     * The lines that report stale installed skills, or none when every installed copy
+     * is current: one per file, then Boost's update command in the runner's form.
+     *
+     * @param list<string> $stale
+     * @return list<string>
+     * @author michtio
+     */
+    public static function lines(Project $project, array $stale): array
+    {
+        if ($stale === []) {
+            return [];
+        }
+
+        return [
+            'Installed skills differ from this package\'s copy (missing or stale; the setup never writes them):',
+            ...array_map(static fn (string $path): string => '  '.$path, $stale),
+            'Run `'.$project->artisan().' boost:update` to refresh them.',
+        ];
+    }
+
+    // Private Methods
+    // =========================================================================
+
+    /**
+     * Every file under a skill directory, relative to it, sorted.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    private static function files(string $dir): array
+    {
+        $files = [];
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS));
+
+        /** @var SplFileInfo $item */
+        foreach ($iterator as $item) {
+            // Boost renders a .blade.php skill file to .md, so only Markdown is compared byte for byte.
+            if ($item->isFile() && ! str_ends_with($item->getFilename(), '.blade.php')) {
+                $files[] = substr($item->getPathname(), strlen($dir) + 1);
+            }
+        }
+
+        sort($files);
+
+        return $files;
+    }
+}

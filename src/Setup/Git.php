@@ -8,7 +8,7 @@ use Symfony\Component\Process\Process;
 
 /**
  * Runs git in a project root for the planners that read or set git state
- * (the hooks path, the default branch).
+ * (the hooks path).
  *
  * @author michtio
  */

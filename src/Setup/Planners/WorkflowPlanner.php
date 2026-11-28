@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Michtio\LaravelClaudeSkills\Setup\Planners;
 
+use Michtio\LaravelClaudeSkills\Profile\ProfileValidator;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
-use Michtio\LaravelClaudeSkills\Setup\Git;
 use Michtio\LaravelClaudeSkills\Setup\PlannedFile;
 use Michtio\LaravelClaudeSkills\Setup\Project;
+use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Writes `.github/workflows/claude-skills-gate.yml` when the profile sets
@@ -23,9 +25,10 @@ use Michtio\LaravelClaudeSkills\Setup\Project;
  *   of `php_version` in the DDEV config (`.ddev/config.yaml` and its
  *   `config.*.yaml` overrides), of composer.json `config.platform.php`, the lowest
  *   X.Y of `require.php`, else 8.4;
- * - push: only to the default branch (origin's HEAD, else git's
- *   `init.defaultBranch`, else `main`; `main` outside a git repository), plus every
- *   pull request; a newer run cancels an older one only for pull requests;
+ * - push: only to the long-lived environment branches, the profile's
+ *   `laravel.branches` in its order, else `develop`, `uat`, `production`
+ *   (ProfileValidator::BRANCHES; never `main`, whatever git's default branch is),
+ *   plus every pull request; a newer run cancels an older one only for pull requests;
  * - database: for a suite that runs on MySQL, MariaDB or PostgreSQL (an app, or a
  *   package on the DDEV test database), a
  *   service container with the test database the PHPUnit pins name (the image of
@@ -73,11 +76,6 @@ final class WorkflowPlanner implements Planner
     public const PHP_MINORS = ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5'];
 
     /**
-     * The default branch when git names none.
-     */
-    public const DEFAULT_BRANCH = 'main';
-
-    /**
      * Database images: DDEV database type => [image, default version, port, user, password].
      */
     private const DATABASES = [
@@ -98,27 +96,84 @@ final class WorkflowPlanner implements Planner
     // =========================================================================
 
     /**
-     * Take the profile's `laravel.ci`, `laravel.php_matrix` and `laravel.ci_services` options.
+     * Take the profile's `laravel.ci`, `laravel.php_matrix`, `laravel.ci_services` and
+     * `laravel.branches` options.
      *
      * @param string|list<string> $phpMatrix `auto`, or the PHP versions to test on.
      * @param list<string> $services The extra service containers, names from SERVICES.
+     * @param list<string> $branches The branches a push runs the workflow on, validated by ProfileValidator::BRANCH_NAME.
      * @author michtio
      */
     public function __construct(
         private readonly bool $ci,
         private readonly string|array $phpMatrix = 'auto',
         private readonly array $services = [],
+        private readonly array $branches = ProfileValidator::BRANCHES,
     ) {
     }
 
     /**
-     * Plan the workflow, or its absence.
+     * Plan the workflow, or its absence. When the current workflow holds a service
+     * the profile could produce but does not list, the note shown beside a hand edit
+     * names the `laravel.ci_services` value that keeps it.
      *
      * @author michtio
      */
     public function plan(Project $project): PlannedFile
     {
-        return PlannedFile::whole($project->root, self::PATH, $this->ci ? $this->content($project) : null);
+        return PlannedFile::whole(
+            $project->root,
+            self::PATH,
+            $this->ci ? $this->content($project) : null,
+            replaceNote: $this->ci ? $this->servicesNote(PlannedFile::read($project->root, self::PATH)) : null,
+        );
+    }
+
+    /**
+     * The hint for services a hand edit added that `laravel.ci_services` produces
+     * (ProfileValidator::CI_SERVICES) but the profile does not list, or null. A service
+     * counts by its key or its image's name; one with no image in the setup
+     * (memcached) gets no hint. Proven by tests/Profile/WorkflowServiceHintTest.php.
+     *
+     * @author michtio
+     */
+    public function servicesNote(?string $current): ?string
+    {
+        if ($current === null) {
+            return null;
+        }
+
+        try {
+            $workflow = Yaml::parse($current);
+        } catch (ParseException) {
+            return null;
+        }
+
+        $jobs = is_array($workflow) && is_array($workflow['jobs'] ?? null) ? $workflow['jobs'] : [];
+        $found = [];
+
+        foreach ($jobs as $job) {
+            $services = is_array($job) && is_array($job['services'] ?? null) ? $job['services'] : [];
+
+            foreach ($services as $key => $service) {
+                $image = is_array($service) && is_string($service['image'] ?? null) ? $service['image'] : '';
+                $name = preg_replace('/[:@].*$/', '', basename($image));
+
+                foreach (ProfileValidator::CI_SERVICES as $known) {
+                    if (($key === $known || $name === $known) && ! in_array($known, $this->services, true)) {
+                        $found[$known] = true;
+                    }
+                }
+            }
+        }
+
+        if ($found === []) {
+            return null;
+        }
+
+        $keep = array_values(array_unique([...$this->services, ...array_keys($found)]));
+
+        return 'set laravel.ci_services: ["'.implode('", "', $keep).'"] in .ai/skills-profile.json to keep it';
     }
 
     /**
@@ -138,7 +193,7 @@ final class WorkflowPlanner implements Planner
             'on:',
             '  push:',
             '    branches:',
-            "      - '".$this->defaultBranch($project->root)."'",
+            ...array_map(static fn (string $branch): string => "      - '".$branch."'", $this->branches),
             '  pull_request:',
             '',
             'permissions:',
@@ -435,25 +490,5 @@ final class WorkflowPlanner implements Planner
         }
 
         return [$type, $version];
-    }
-
-    /**
-     * The branch the push trigger runs on: origin's HEAD (without `origin/`), else
-     * git's `init.defaultBranch`, else `main`. Outside a git repository (or with a
-     * name that is not a plain branch name) it is `main`.
-     *
-     * @author michtio
-     */
-    private function defaultBranch(string $root): string
-    {
-        if (Git::run($root, ['rev-parse', '--is-inside-work-tree']) !== 'true') {
-            return self::DEFAULT_BRANCH;
-        }
-
-        $origin = Git::run($root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
-        $branch = $origin !== null && str_starts_with($origin, 'origin/') ? substr($origin, 7) : null;
-        $branch ??= Git::run($root, ['config', '--get', 'init.defaultBranch']);
-
-        return $branch !== null && preg_match('#^[A-Za-z0-9][A-Za-z0-9._/-]*$#', $branch) === 1 ? $branch : self::DEFAULT_BRANCH;
     }
 }

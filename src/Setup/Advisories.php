@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Michtio\LaravelClaudeSkills\Setup;
 
 use Michtio\LaravelClaudeSkills\Setup\Planners\PhpunitPlanner;
+use Michtio\LaravelClaudeSkills\Setup\Planners\RunnerGuidelinePlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\WorkflowPlanner;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -20,6 +21,9 @@ use Symfony\Component\Yaml\Yaml;
  * - A PHP version change: on DDEV, when CLAUDE.md says Boost's "running on PHP
  *   X.Y" and DDEV's `php_version` is another version, `boost:update` in the
  *   runner's form refreshes the guidelines.
+ * - A stale composed guideline: when Boost's block in CLAUDE.md or AGENTS.md
+ *   lacks the pack's current runner guideline, `boost:update` in the runner's
+ *   form composes it in.
  * - An existing suite moved to the DDEV database: a package on
  *   `laravel.test_database: ddev` with test files whose PHPUnit file still pins
  *   in-memory sqlite (the move is not applied yet) is told about tables a test
@@ -61,6 +65,11 @@ final class Advisories
     public const BOOST_OUTPUT = ['CLAUDE.md', 'AGENTS.md', '.claude/skills'];
 
     /**
+     * The files Boost composes its guidelines into, at the project root.
+     */
+    public const BOOST_GUIDELINE_FILES = ['CLAUDE.md', 'AGENTS.md'];
+
+    /**
      * A workflow command that runs the test suite.
      */
     public const TEST_COMMAND = '/\bvendor\/bin\/(pest|phpunit|paratest)(?![\w:-])|\bartisan test(?![\w:-])|\bcomposer( run(-script)?)? test(?![\w:-])|\btestbench package:test(?![\w:-])/';
@@ -85,6 +94,7 @@ final class Advisories
         return array_values(array_filter([
             self::skeleton($project),
             self::boostUpdate($project),
+            self::runnerGuideline($project),
             self::movedSuite($project),
             self::workflowsWithoutDatabase($project),
         ]));
@@ -146,6 +156,51 @@ final class Advisories
             "CLAUDE.md says PHP %s, but DDEV runs PHP %s: run `%s boost:update` so Boost's guidelines name the version the project runs.",
             $match[1],
             $runs,
+            $project->artisan(),
+        );
+    }
+
+    /**
+     * The boost:update hint when Boost's composed CLAUDE.md or AGENTS.md (the
+     * `<laravel-boost-guidelines>` block) lacks the pack's current runner guideline,
+     * or null. Boost composes a Markdown guideline as written, trimmed
+     * (Laravel\Boost\Install\GuidelineComposer::guideline), so the block holds it
+     * verbatim once `boost:update` has run. An advisory, never a failure: only Boost
+     * writes those files (R4). A file without Boost's block is not read. Proven by
+     * tests/Profile/RunnerGuidelineAdvisoryTest.php.
+     *
+     * @author michtio
+     */
+    public static function runnerGuideline(Project $project): ?string
+    {
+        $guideline = (new RunnerGuidelinePlanner())->content($project);
+
+        if ($guideline === null) {
+            return null;
+        }
+
+        $stale = [];
+
+        foreach (self::BOOST_GUIDELINE_FILES as $file) {
+            $content = PlannedFile::read($project->root, $file);
+
+            if ($content === null || preg_match('/<laravel-boost-guidelines>(.*?)<\/laravel-boost-guidelines>/s', str_replace("\r\n", "\n", $content), $block) !== 1) {
+                continue;
+            }
+
+            if (! str_contains($block[1], trim($guideline))) {
+                $stale[] = $file;
+            }
+        }
+
+        if ($stale === []) {
+            return null;
+        }
+
+        return sprintf(
+            "%s lacks the current runner guideline (%s): once this setup is applied, run `%s boost:update` so Boost composes it in.",
+            implode(' and ', $stale),
+            RunnerGuidelinePlanner::PATH,
             $project->artisan(),
         );
     }

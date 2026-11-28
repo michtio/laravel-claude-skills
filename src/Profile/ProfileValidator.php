@@ -64,6 +64,32 @@ final class ProfileValidator
     ];
 
     /**
+     * Laravel options added after Profile::effective()'s key list was fixed: listed
+     * by Profile::laravel() only when the profile sets them, read through their own
+     * accessor, and printed after the effective options. `branches` (the branches the
+     * CI workflow runs on when pushed; BRANCHES by default).
+     */
+    public const LATER_DEFAULTS = [
+        'branches' => self::BRANCHES,
+    ];
+
+    /**
+     * The long-lived environment branches the CI workflow pushes on when the profile
+     * names none (gitflow, no `main`): `laravel.branches` replaces the list, so a
+     * client with a staging environment adds `staging`. Proven by
+     * tests/Profile/WorkflowBranchesTest.php.
+     */
+    public const BRANCHES = ['develop', 'uat', 'production'];
+
+    /**
+     * A branch name `laravel.branches` may hold, matched in full (`\z`, so a trailing
+     * newline is refused): letters, digits, `.`, `_`, `/` and `-`, starting with a
+     * letter or digit. The name is written into the workflow's YAML, so no space or
+     * quote gets through.
+     */
+    public const BRANCH_NAME = '#^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}\z#';
+
+    /**
      * The services `laravel.ci_services` may name: the ones the CI workflow has an
      * image for. Refusing any other
      * name is proven by tests/Profile/CiServicesValidationTest.php.
@@ -183,7 +209,8 @@ final class ProfileValidator
 
         return array_values(array_filter(
             array_map('strval', array_keys(get_object_vars($profile->laravel))),
-            static fn (string $key): bool => ! array_key_exists($key, self::LARAVEL_DEFAULTS) && ! array_key_exists($key, self::OPTIONAL_DEFAULTS),
+            static fn (string $key): bool => ! array_key_exists($key, self::LARAVEL_DEFAULTS) && ! array_key_exists($key, self::OPTIONAL_DEFAULTS)
+                && ! array_key_exists($key, self::LATER_DEFAULTS),
         ));
     }
 
@@ -426,6 +453,38 @@ final class ProfileValidator
 
         if (property_exists($laravel, 'ci_services')) {
             self::ciServices($laravel->ci_services);
+        }
+
+        if (property_exists($laravel, 'branches')) {
+            self::branches($laravel->branches);
+        }
+    }
+
+    /**
+     * Check `laravel.branches`: a non-empty list of unique branch names (BRANCH_NAME).
+     * Proven by tests/Profile/WorkflowBranchesTest.php.
+     *
+     * @throws ProfileException On the first invalid value.
+     * @author michtio
+     */
+    private static function branches(mixed $branches): void
+    {
+        if (! is_array($branches) || ! array_is_list($branches) || $branches === []) {
+            throw ProfileException::field('laravel.branches', 'must be a non-empty list of branch names');
+        }
+
+        $seen = [];
+
+        foreach ($branches as $index => $branch) {
+            if (! is_string($branch) || preg_match(self::BRANCH_NAME, $branch) !== 1) {
+                throw ProfileException::field('laravel.branches.'.$index, 'must be a branch name (letters, digits, ".", "_", "/" and "-")');
+            }
+
+            if (in_array($branch, $seen, true)) {
+                throw ProfileException::field('laravel.branches.'.$index, 'lists '.$branch.' twice');
+            }
+
+            $seen[] = $branch;
         }
     }
 
