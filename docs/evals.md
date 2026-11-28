@@ -28,6 +28,15 @@ git diff evals/routing-baseline.json
 
 A rank that got worse in that diff is a routing regression you are choosing to accept, so say why in the commit.
 
+The PHP side of the package has its own checks beside `check.sh`, run inside this repository's DDEV, as CI runs them:
+
+```sh
+ddev exec vendor/bin/pest                                             # the rule, setup and agent tests
+ddev exec vendor/bin/phpstan analyse                                  # Larastan at level 8 on src/ (phpstan.neon.dist, no baseline)
+ddev exec vendor/bin/phpstan analyse -c phpstan-dead-code.neon        # unused public code in src/
+python3 -m unittest discover -s tests/gate                            # the gate unit tests
+```
+
 ## Release evals
 
 The release evals run `claude -p` against the behavior cases in `evals/behavior-sets/*.json` and the trigger queries, with this working tree loaded as the plugin (`--plugin-dir`). They spend your seat's usage, so they run only at release time and only for what changed since the last `v*` tag.
