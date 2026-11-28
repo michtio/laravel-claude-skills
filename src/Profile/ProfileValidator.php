@@ -16,7 +16,7 @@ use stdClass;
  * `locked` or `builder-written`; `builders` and `setup.steps` are lists of objects
  * with string `name` and `command`, and a builder `name` matches BUILDER_NAME in full. The schema leaves `laravel` and `verdicts` as
  * open objects, so their entries are checked here: the Laravel options (the five
- * of LARAVEL_DEFAULTS and the four of OPTIONAL_DEFAULTS) and the fields of each
+ * of LARAVEL_DEFAULTS and the five of OPTIONAL_DEFAULTS) and the fields of each
  * verdict.
  *
  * Unknown keys are allowed at every level (the schema's "unknown keys are kept and
@@ -76,15 +76,18 @@ final class ProfileValidator
     /**
      * A branch name `laravel.branches` may hold, matched in full (`\z`, so a trailing
      * newline is refused): letters, digits, `.`, `_`, `/` and `-`, starting with a
-     * letter or digit, and none of the forms `git check-ref-format` refuses within
-     * those characters (`..`, `//`, a `.lock` suffix, a trailing `/` or `.`). The name
-     * is written into the workflow's YAML, so no space or quote gets through.
+     * letter or digit. Git's own refusals within those characters (`git check-ref-format`):
+     * `..`, `//`, a part starting with `.` or ending in `.lock`, a trailing `/` or `.`.
+     * The pack's own: a part starting with `-` (git accepts it after a `/`), so no part
+     * reads as an option. The name is written into the workflow's YAML, so no space or
+     * quote gets through.
      */
-    public const BRANCH_NAME = '#^(?!.*\.\.)(?!.*//)(?!.*\.lock\z)(?!.*[/.]\z)[A-Za-z0-9][A-Za-z0-9._/-]{0,99}\z#';
+    public const BRANCH_NAME = '#^(?!.*\.\.)(?!.*//)(?!.*\.lock(?:/|\z))(?!.*[/.]\z)(?!.*/[.-])[A-Za-z0-9][A-Za-z0-9._/-]{0,99}\z#';
 
     /**
-     * Branch names `laravel.branches` refuses even when listed: the team works in
-     * gitflow with environment branches and never a `main` or `master`.
+     * Branch names `laravel.branches` refuses even when listed, compared case-insensitively
+     * (`Main`, `MASTER`): the team works in gitflow with environment branches and never
+     * a `main` or `master`.
      */
     public const FORBIDDEN_BRANCHES = ['main', 'master'];
 
@@ -475,10 +478,10 @@ final class ProfileValidator
 
         foreach ($branches as $index => $branch) {
             if (! is_string($branch) || preg_match(self::BRANCH_NAME, $branch) !== 1) {
-                throw ProfileException::field('laravel.branches.'.$index, 'must be a branch name git accepts (letters, digits, ".", "_", "/" and "-"; no "..", "//", ".lock" suffix or trailing "/" or ".")');
+                throw ProfileException::field('laravel.branches.'.$index, 'must be a branch name (letters, digits, ".", "_", "/" and "-"; no "..", "//", part starting with "." or "-" or ending in ".lock", trailing "/" or ".")');
             }
 
-            if (in_array($branch, self::FORBIDDEN_BRANCHES, true)) {
+            if (in_array(strtolower($branch), self::FORBIDDEN_BRANCHES, true)) {
                 throw ProfileException::field('laravel.branches.'.$index, 'must not be '.$branch.': list the long-lived environment branches (develop, staging, uat, production)');
             }
 
