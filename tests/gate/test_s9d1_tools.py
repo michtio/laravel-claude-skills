@@ -49,8 +49,19 @@ def run_shell(script: str, timeout: int = 900) -> subprocess.CompletedProcess:
     return subprocess.run(["bash", "-c", script], cwd=REPO, capture_output=True, text=True, timeout=timeout)
 
 
+def committed_skill_files() -> list:
+    """Every file under resources/boost/skills in HEAD, the tree `git archive HEAD` installs from.
+
+    Amended in S11d (skills-gaps row 212): the expected set used to come from the working tree, so a slice
+    that adds a skill read red here until it was committed, with nothing wrong in it.
+    """
+    r = subprocess.run(["git", "ls-tree", "-r", "--name-only", "HEAD", "--", "resources/boost/skills"],
+                       cwd=REPO, capture_output=True, text=True)
+    return r.stdout.split() if r.returncode == 0 else []
+
+
 def shipped_skills() -> set:
-    return {p.parent.name for p in SKILLS.glob("*/SKILL.md")}
+    return {path.split("/")[3] for path in committed_skill_files() if path.count("/") == 4 and path.endswith("/SKILL.md")}
 
 
 @unittest.skipUnless(HAVE_DDEV or IN_CI, "needs ddev (or CI): npx never runs on the host")
@@ -78,9 +89,11 @@ class SkillsShInstall(unittest.TestCase):
         self.assertEqual(names, shipped_skills(), "skills.sh installs the shipped skills and nothing else (no fixture skill)")
 
     def test_references_come_with_the_skills(self):
-        for skill in shipped_skills():
-            for ref in (SKILLS / skill / "references").glob("*.md"):
-                self.assertIn(f"./{skill}/references/{ref.name}", self.installed, f"{skill}: references/{ref.name} not installed")
+        refs = [path for path in committed_skill_files() if re.fullmatch(r"resources/boost/skills/[^/]+/references/[^/]+\.md", path)]
+        self.assertTrue(refs, "HEAD ships no skill reference under resources/boost/skills/*/references")
+        for path in refs:
+            skill, name = path.split("/")[3], path.split("/")[5]
+            self.assertIn(f"./{skill}/references/{name}", self.installed, f"{skill}: references/{name} not installed")
 
 
 def dead_code_step() -> str:
