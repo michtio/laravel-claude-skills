@@ -9,11 +9,13 @@ Boost's testing skill covers how to name, structure and isolate a test. These no
 - Test files are named by feature (`TokenRulesTest.php`, `SignInThrottleTest.php`), never by the slice, round or ticket that wrote them.
 - Test descriptions read as sentences about behavior (`it('refuses a code that was already used')`), so a failure line explains itself.
 - R and AC ids go in Pest groups: `->group('R8', 'AC8')`, so traceability survives a rename and `--group=AC8` runs exactly that criterion.
-- Never put a slice or round id in a file, helper, class, constant or comment name: those ids mean nothing a month later.
+- Never put a slice or round id in a file, helper, class, constant or comment name, nor in string literals (routes, cache store names, container keys, temp file prefixes): those ids mean nothing a month later.
 - Run gates as `--group=<id>` (or a file path), not a word filter that depends on description prefixes: a plain `--filter` is a case-insensitive match on the generated test name, so it only works while every description happens to hold the word.
 - `vendor/bin/pest --list-tests --group=AC8` lists exactly the tests in that group: check the selector before you rely on it.
 - `->group()` chains anywhere on a test, before `->with()` or `->throws()` as well as after.
 - A rename script changes only the description line (the `it(` or `test(` line) and the closing `})` line of each test, so the diff is two lines per test and `git diff -M` still shows each renamed file as a move.
+- A rename also greps `src/` and the docs for the old test names and file names and updates every citation (a "Proven by" docblock, a README line) in the same change, or the citations point at tests that no longer exist.
+- Gate files named by feature replace Boost's file-layout rule (`{ClassName}Test.php` at the class's path, in testing-best-practices): a gate file covers one behavior across classes, so that Boost review item does not apply to gate files.
 - Split a gate file only together with its helpers: Pest loads every test file, so a global helper defined in two files is a fatal redeclare.
 - Global helper functions in a test file carry a prefix unique to their file (`tokenRulesMakeCode()`), so two files never define the same name.
 
@@ -36,9 +38,13 @@ Boost's testing skill covers how to name, structure and isolate a test. These no
 - A probe without the provider registered gives a false result: `app(Auditor::class)` resolved twice returns two objects, which looks like "not a singleton" when the provider simply never ran.
 - `uses(TestCase::class)` in test files plus a folder-level `pest()->extend(TestCase::class)` in `tests/Pest.php` throws `TestCaseAlreadyInUse` on every such file: pick one place for the base case.
 - `mergeConfigFrom` merges only the first level of a package config (an `array_merge`). Setting `config(['pkg.tokens.limit' => 5])` before the provider registers makes `pkg.tokens` a one-key array and drops its other defaults.
-- Set nested package config after the provider is registered, or set the whole sub-array.
+- Set nested package config after the provider is registered; when config must precede registration (a boot-refusal test), set whole sub-arrays (`config(['pkg.tokens' => ['limit' => 5, 'ttl' => 600]])`) with every key.
+- When the provider backfills missing nested keys from code constants, one test asserts the config file's nested defaults equal those code constants: a suite that always sets config before registration never runs on the published file's nested defaults, and the backfill hides any drift.
 - `app()['env'] = 'production'` makes `app()->environment('testing')` false for the rest of the test, so an outside-testing branch runs in-process; restore it in `afterEach` if later code needs it.
 - `app()->register(Provider::class, true)` (force) registers a fresh provider and, on a booted app, runs its boot again, so a boot-time refusal can be asserted per config value in one test.
+- A "cannot be resolved" branch is observable: bind the class to a closure that throws (`app()->bind(TokenThrottle::class, fn () => throw new RuntimeException('unresolvable'))`), force-register the provider, and assert the boot check's error for a resolution that failed. Try a throwing binding or a fake before calling a branch untestable.
+- `Mockery::mock('Vendor\\Missing\\Contract')` declares a type of that name for the rest of the process when none exists, so a swap test for an interface the slice adds would define it for every later test: check `interface_exists()` (or `class_exists()`) first, fail with a clear message, then mock.
+- A reflection test over source (every secret parameter carries `#[\SensitiveParameter]`) enumerates classes by namespace or directory, never a fixed class list: a method moved into a new class drops out of a list by name, and the test still passes with fewer assertions.
 
 ## Concurrency gates in a package
 
@@ -48,6 +54,8 @@ When a criterion needs real parallel requests (an exact limit, a single use), ru
 - The racers wait for a shared start time a few seconds ahead (a barrier), then work through the same items in the same order.
 - Shared state lives where every process sees it: the database or Redis cache store, not the array cache the PHPUnit pins set, which lives in one process.
 - Exact expected counts (5 sends for a limit of 5, one success per code), so a sequential run passes only when the rule holds, and a broken rule fails by a countable margin.
+- Each racer reports whether it arrived late (the clock already past `start_at` before it waited) in its `RESULT:` line, and the parent asserts no racer was late: a racer that boots after the barrier runs alone, and the exact counts still pass with no race.
+- Counter and window tests run on every store the package allows (database, Redis, file): stores return their own types (Redis gives numbers back as strings, see [single use and counters](single-use-and-counters.md)), so a window proved on one store can slide on another.
 - Each racer prints a `RESULT:` line last, and the parent requires it: a Testbench script that throws still exits 0 (see [package authoring](package-authoring.md)).
 - A guarded single-use update also gets an interleaving test (see [single use and counters](single-use-and-counters.md)): under MySQL's changed-rows count a racer can pass by accident.
 
@@ -56,7 +64,19 @@ When a criterion needs real parallel requests (an exact limit, a single use), ru
 - JSON test helpers (`getJson()`, `postJson()`, `json()`) send no cookies unless the test calls `withCredentials()`: a remember-me test that sets the recaller cookie and calls `getJson()` gets 401, which looks like a broken recaller.
 - Fixtures for case-sensitive identifiers need a `_bin` collation on MySQL (`->collation('utf8mb4_bin')`): under the default `_ci` collation the fixture table refuses `aBc` after `abc` as a duplicate before the code under test runs.
 - `travel()` moves Carbon, not file mtimes: the file session handler compares the session file's mtime with now minus the lifetime, so after a time travel every session written in the test reads back empty while its cookie stays.
+- Prove a fail-closed sign-out under a rolled-back consumer transaction on the file session driver, never the database one: the database driver's session row sits in the same database as the rolled-back work, so the follow-up request does not read what production would; on the file driver it reads the real stored session.
 - Prefer the database session driver for time-travel tests (it stores the timestamp in the row, which moves with Carbon), or design the code so a missing session value is handled.
+
+## PHP facts that break a test
+
+- Never call `forward_static_call()` outside a class: from a plain function (a file-level Pest helper) PHP throws `Cannot call forward_static_call() when no class scope is active`; use `call_user_func()`.
+- PHP refuses argument unpacking after named arguments (`new AuthEvent(name: 'login', ...[$field => $value])` does not compile), so a dataset that varies which named argument is set unpacks the whole set: `new AuthEvent(...['name' => 'login', $field => $value])`.
+- A locale test that does not pin copy renders the message in two locales (`App::setLocale('nl')`, build it, then the same for `en`) and requires every subject, action and line except the secret to differ: a missing key falls back to the default locale and fails it.
+
+## Scripts and runner output
+
+- Gate a shell setup script that talks to one external tool: copy the script into a temp checkout first, then put a fake tool first on PATH (a `ddev` script that logs `$*` and exits 0). The script runs to the end in the temp tree, the log pins the arguments it passes, and the real directory is never touched, which matters when the script's `--force` runs `rm -rf`.
+- A check that parses runner output for test names accepts laravel/pao's form: under an agent environment PHPUnit with laravel/pao prints one JSON object instead of the usual table, failing tests as `Tests\\Feature\\FooTest::test_name`, so parse that JSON.
 
 ## Several devices in one test
 

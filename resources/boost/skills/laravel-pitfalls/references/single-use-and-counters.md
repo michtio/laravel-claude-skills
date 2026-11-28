@@ -53,6 +53,7 @@ A marker-only design ("the token is used when its used-marker exists") passes tw
 - An exact "at most N" uses an atomic add plus increment without the reset (`Cache::add($key, 0, $ttl)`, then `Cache::increment($key)` and compare), a Redis Lua script, or a guarded UPDATE (`UPDATE ... SET hits = hits + 1 WHERE key = ? AND hits < ?`, and check the affected rows).
 - An add-plus-increment throttle fails open on stores that do not share or do not store: NullStore returns false from `put` and `increment`, ArrayStore lives for one request, and `FileStore::increment` is a read then a `put`, so parallel hits are lost. Check the throttle store's class at boot, as for single-use stores.
 - `DatabaseStore::increment` never checks the expiration column: only `get` and `add` drop an expired row, so a counter past its window keeps counting until something reads it. Set the expiry again when the increment returns 1, or read before you count.
+- A number read back from a cache store may be a string: `RedisStore` stores numbers raw and `get()` returns them as digit strings (Illuminate/Cache/RedisStore.php, `unserialize()` returns a numeric value as it came back), so `is_int($start)` is false only on Redis, the window start looks missing, and a fixed window restarts on every hit. Parse digit strings (`is_numeric($value) ? (int) $value : null`), never `is_int`.
 - With several throttle buckets (per address and per account), count them in a fixed order and stop at the first over the limit (short-circuit): counting all of them lets each bucket refuse a different request, so fewer than the limit get through.
 - Prove a counter with parallel processes and exact expected counts (see [testing](testing.md), the racer): a sequential test passes either way.
 
@@ -61,15 +62,34 @@ A marker-only design ("the token is used when its used-marker exists") passes tw
 `UPDATE codes SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL`, then "one affected row means I won", is the right guard. Proving it with parallel processes alone can pass by accident: PDO's MySQL driver reports changed rows, not matched rows, so two consumes in the same second that write the same timestamp both see 0 or 1 for reasons unrelated to the guard.
 
 - Prove the guard by interleaving: hook the first consume's read (`DB::listen` on its SELECT), run a second consume between the read and the update, and give the two updates different written values (move the clock one second). Remove the `IS NULL` guard and the test goes red.
+- A read-free claim (insert-or-ignore, then one guarded UPDATE, no SELECT) gives the interleave hook nothing to fire on: the test silently falls back to two sequential claims. It still catches a removed guard, but atomicity is proved only by the read-then-write mutation: turn the claim into a SELECT then an UPDATE, and the hook fires on the mutant and the test goes red. List the two as separate proofs, guard removed and read-then-write.
+- Eloquent's `Builder::update()` adds `updated_at` to every update (`addUpdatedAtColumn()`), so a guarded claim run through a model query also moves the row's last-write time, which can move it back under clock skew and shorten a retention window keyed on it. A guarded write that must leave `updated_at` alone goes through `->toBase()->update([...])` (the query builder adds no timestamp), or a model with timestamps off; the test asserts the timestamp did not move.
 
 ## Pitfall 7: burn then insert deadlocks
 
 "Mark the earlier codes burned, then insert the new one" inside `DB::transaction()` is the InnoDB gap-lock deadlock under REPEATABLE READ: the UPDATE locks every index record it scans and the gaps between them, the gap locks of two transactions coexist, and each INSERT then waits on the other's gap lock (MySQL manual, innodb-locking and innodb-locks-set).
 
 - An index on the supersede predicate does not stop the deadlock: an UPDATE that matches no row still takes a gap lock, and concurrent inserts into that gap deadlock (error 1213, "Deadlock found when trying to get lock").
-- Select the live ids with a plain read, update by primary key only when there are any, then insert, as separate statements; or insert first and burn rows with a lower id.
+- Insert first, then burn the live rows with a lower id (`UPDATE codes SET burned_at = ? WHERE member_id = ? AND id < ? AND consumed_at IS NULL AND burned_at IS NULL`). Select-then-update (select the live ids with a plain read, then update by primary key) avoids the deadlock but is not race-free on its own: two overlapping issuances each burn only the rows they saw, both new codes stay live, and once the newest is used the older one is the newest live row and is accepted until it expires.
 - Or retry on 1213: `DB::transaction($callback, attempts: 3)`. `DB::transaction()` retries a deadlock only when `attempts` is above 1, and the default is 1.
 - A NOT NULL `timestamp` column with no default gets `ON UPDATE CURRENT_TIMESTAMP` on MySQL 5.7 and on MariaDB before 10.10 (with `explicit_defaults_for_timestamp` off), and only on the first TIMESTAMP column in the table, so an expiry column that is the table's first TIMESTAMP moves on every update of the row: use `dateTime` for expiry columns.
+
+## Pitfall 8: a won claim burned by a side effect that failed
+
+A once-per-period claim ("alert once per new place", "one reminder a day") is won, then followed by side effects: queue the mail, fire the event, write the audit. When the queue push throws, the claim is spent and the side effect never happened; when the claim row also records the fact the claim was about (the place is now known), it never fires again.
+
+- Claim-then-side-effect flows release the claim when the side effect fails, touching only the row the claim stamped: catch around the side effects, give the claim back (delete the row this call inserted, or reset the claim column where it still equals this claim's stamp), then rethrow.
+- Run the side effects the package owns before the consumer-visible one: record the audit before dispatching the event a consumer listens to.
+- When the row's existence is itself the "known" flag, the give-back deletes the stamped row whoever inserted it: a racer whose insert was ignored can still win the guarded UPDATE, and resetting only the stamp leaves the row, so the place stays known with no alert sent. A losing racer can still re-insert the row after the delete, so the docs call the give-back best effort under concurrent requests, never a promise that the place stays new.
+- Test the release with a queue connection whose push throws: the database queue driver with no jobs table in the test database, then assert the claim is free again and a second attempt wins.
+
+## Pitfall 9: insert-or-ignore stores a truncated value that never matches
+
+`insertOrIgnore()` is `INSERT IGNORE` on MySQL, which downgrades errors to warnings, truncation included: a lookup that returns `Portugal` for a `char(2)` country column stores `Po`, every later exact-match read misses, and a claim keyed on it is new forever. A plain `insert()` would have failed loudly.
+
+- Validate width and form before insert-or-ignore: bound each value to its column length and expected shape (`mb_strlen`, an anchored pattern such as `/\A[A-Z]{2}\z/`) and refuse or normalize what does not fit, because INSERT IGNORE truncates silently.
+- Bound every column of the unique key, ids included, before insert-or-ignore: a member key longer than its column is truncated too, files a garbage row, and every exact-match read on the real key misses, with no error anywhere.
+- Test it on MySQL with a value one character over the column width and assert it is refused or normalized before the insert: sqlite does not enforce `char` and `varchar` widths, so the bug never shows there.
 
 ## How to test it
 
@@ -77,6 +97,7 @@ A marker-only design ("the token is used when its used-marker exists") passes tw
 - A naive `Cache::pull()` consume fails that test; an atomic `add` marker or a `Cache::lock()->get()` passes it.
 - Eviction: delete the used marker by hand after a successful consume, then consume again: it must be refused because the issued record is gone.
 - Counters and deadlocks: parallel processes on the real engine, with exact counts; see the racer in [testing](testing.md).
+- Burn order: issue two codes for one member (insert the older one live after the newer one to simulate the overlap), consume the newest code, then the older one is refused.
 
 ## Check
 
