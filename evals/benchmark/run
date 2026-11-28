@@ -27,7 +27,9 @@ For each task, in task-id order, the runner:
 --builder: a value matching ^[A-Za-z0-9._-]{1,64}$ that names a file in
 evals/fixtures/benchmark/bin/ runs that stub builder (no model); any other value is the
 builder command itself, shell source as in a project profile (docs/outside-builders.md). A
-program written as a relative path (./bin/build) is taken from the folder you run this from.
+program written as a relative path (./bin/build) is taken from the folder you run this from;
+only a leading ./ or ../ program word is resolved, so give any other path (an argument, a
+path after an interpreter such as `sh tools/build`) as an absolute path.
 
 Output, one line per task and a summary:
 
@@ -39,7 +41,9 @@ Output, one line per task and a summary:
 
 Exit codes: 0 every task passed, 1 any failed, 2 usage (no --builder, an unknown task, no
 fixture app, no ddev; nothing runs and no header is printed), 3 stopped at an unavailable
-builder (exit 3 from the builder ends the run as an error, not a scored failure).
+builder (exit 3 from the builder ends the run as an error, not a scored failure), 4 stopped
+at a runner error (preparing or resetting the copy, emptying its database, the gate commit
+failed: `<id>: ERROR ... | runner error: ...`, not counted as failed).
 
 Needs DDEV and the fixture app (bash scripts/make-fixture-app.sh). The project is left
 running for the next run unless --stop is given; stop it later with `ddev stop lcs-benchmark-<digest>`. Briefs,
@@ -76,7 +80,7 @@ COPY = WORK / "app"
 BASE_TAG = "benchmark-base"
 NAME = re.compile(r"[A-Za-z0-9._-]{1,64}")
 MAX_ROUNDS = 3
-EXIT_PASSED, EXIT_FAILED, EXIT_USAGE, EXIT_UNAVAILABLE = 0, 1, 2, 3
+EXIT_PASSED, EXIT_FAILED, EXIT_USAGE, EXIT_UNAVAILABLE, EXIT_RUNNER = 0, 1, 2, 3, 4
 RULES = ("Never edit a gate file.", "Stop at a passing gate.", "At most 3 rounds.",
          "Commit your work before writing the hand-back.")
 GATE_OUTPUT_TAIL = 6000
@@ -255,7 +259,8 @@ def reset(base: str) -> None:
     for path in flagged():
         git("update-index", "--no-skip-worktree", "--no-assume-unchanged", "--", path)
     must(git("reset", "-q", "--hard", base), "git reset")
-    must(git("clean", "-qfdx", "-e", "vendor", "-e", ".ddev"), "git clean")
+    # Anchored: only the top-level vendor/ and .ddev/ stay; resources/views/vendor/ and the like are cleaned.
+    must(git("clean", "-qfdx", "-e", "/vendor", "-e", "/.ddev"), "git clean")
     for rel in BASE_IGNORED:
         if (APP / rel).is_file():
             (COPY / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -400,13 +405,43 @@ def run_task(task: dict, base: str, command: str, timeout: float, run_dir: Path)
     return "FAIL", MAX_ROUNDS, "; ".join(reasons)
 
 
+def run_tasks(tasks: list, base: str, command: str, timeout: float, run_dir: Path) -> tuple:
+    """Run the tasks in order, one line each: (passed, failed, exit code so far, base).
+
+    A builder outcome is PASS or FAIL. An unavailable builder (exit 3) and a failure of the runner's own
+    steps (resetting the copy, emptying its database, the gate commit) are ERROR: not counted as failed, and
+    the run stops, with exit 3 or 4.
+    """
+    passed = failed = 0
+    code = EXIT_PASSED
+    for task in tasks:
+        t0 = time.monotonic()
+        try:
+            base = ensure_base(base)
+            status, rounds, reason = run_task(task, base, command, timeout, run_dir)
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
+            status, rounds, reason = "ERROR", 1, f"runner error: {' '.join(str(err).split())[:300]}"
+        line = f"{task['id']}: {status} | rounds: {rounds} | time: {time.monotonic() - t0:.1f}s"
+        print(line + (f" | {reason}" if reason else ""), flush=True)
+        if status == "PASS":
+            passed += 1
+        elif status == "FAIL":
+            failed += 1
+        else:
+            code = EXIT_RUNNER if reason.startswith("runner error") else EXIT_UNAVAILABLE
+            break
+    return passed, failed, code, base
+
+
 # ----------------------------------------------------------------------------
 # main
 # ----------------------------------------------------------------------------
 
 def main() -> int:
     ap = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--builder", required=True, help="a stub name from evals/fixtures/benchmark/bin, or a builder command")
+    ap.add_argument("--builder", required=True,
+                    help="a stub name from evals/fixtures/benchmark/bin, or a builder command; only a leading ./ or ../ "
+                         "program word is resolved from this folder, so give any other path as an absolute path")
     ap.add_argument("--task", help="comma-separated task ids (default: every task)")
     ap.add_argument("--timeout-minutes", type=float, default=30.0, help="per-round limit for the builder (default: 30)")
     ap.add_argument("--stop", action="store_true", help="stop the DDEV project when the run ends (default: leave it running)")
@@ -447,34 +482,19 @@ def main() -> int:
         if args.stop:
             sh(["ddev", "stop", PROJECT], WORK if WORK.is_dir() else REPO)
         handle.close()
-        return EXIT_FAILED
+        return EXIT_RUNNER
     run_dir = WORK / "last-run"
     shutil.rmtree(run_dir, ignore_errors=True)
     run_dir.mkdir(parents=True)
 
-    passed = failed = 0
-    code = EXIT_PASSED
     try:
-        for task in tasks:
-            t0 = time.monotonic()
-            try:
-                base = ensure_base(base)
-                status, rounds, reason = run_task(task, base, command, args.timeout_minutes, run_dir)
-            except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
-                status, rounds, reason = "FAIL", 1, f"runner error: {err}"
-            line = f"{task['id']}: {status} | rounds: {rounds} | time: {time.monotonic() - t0:.1f}s"
-            print(line + (f" | {reason}" if reason else ""), flush=True)
-            if status == "PASS":
-                passed += 1
-            elif status == "FAIL":
-                failed += 1
-            else:
-                code = EXIT_UNAVAILABLE
-                break
+        passed, failed, code, base = run_tasks(tasks, base, command, args.timeout_minutes, run_dir)
         print(f"passed: {passed}/{len(tasks)} | failed: {failed} | builder: {args.builder} "
               f"| time: {time.monotonic() - started:.1f}s", flush=True)
         if code == EXIT_UNAVAILABLE:
             print("stopped: the builder is unavailable (exit 3); no further task ran")
+        elif code == EXIT_RUNNER:
+            print("stopped: the runner failed (not the builder); no further task ran")
         print(f"briefs, hand-backs and builder logs: {run_dir}")
     finally:
         try:

@@ -56,7 +56,7 @@ model calls: 4 minimum, 8 at most (retries 1; repeated runs are not retried)
 
 **Repeated runs.** `--runs N` (at most 3) repeats only the cases that set `runs` above 1; such a case passes only when every run passes. A case that starts `laravel-builder` always runs once: a builder run writes code and costs a full build.
 
-**Usage limits.** A usage-limit message ("You've hit your 5-hour limit", "Claude usage limit reached", "You're out of extra usage") from a failed call is an error, never a failure. Only a failed call counts (a result marked as an error, or a nonzero exit), so an answer that discusses a rate limiter is scored as usual. An overloaded API is a harness error and is retried. The run stops at the first one, retries nothing and starts no further case:
+**Usage limits.** A usage-limit message ("You've hit your 5-hour limit", "Claude usage limit reached", "You're out of extra usage") from a failed call is an error, never a failure. Only a failed call counts (a result marked as an error, or a nonzero exit), and only its error result and its stderr are read, never the assistant's own text, so an answer that discusses a rate limiter is scored as usual. An overloaded API is a harness error and is retried. The run stops at the first one, retries nothing and starts no further case:
 
 ```
 passed: 0 (0 cached) | failed: 0 | errors: 1 (1 usage limit) | not run: 1 | model calls: 1
@@ -96,7 +96,7 @@ evals/benchmark/run --builder ./bin/my-builder          # your builder, from the
 evals/benchmark/run --builder "my-builder --quiet" --task throttled-export-route --timeout-minutes 20 --stop
 ```
 
-`--builder` takes a builder command, written as in a project profile: the runner calls it as `<command> <brief-file> <handback-file>` from the project copy, exactly as a gated build calls an outside builder ([outside-builders.md](outside-builders.md)). Since it runs from the copy, a program written as a relative path (`./bin/my-builder`, `../tools/build`) is first resolved against the folder you started the benchmark from; a bare name is looked up on your PATH. Any builder works: a local AI behind a wrapper script, a team tool or a person with an editor. It reads the brief ([brief-format.md](brief-format.md)), builds in the folder the brief names, commits, writes the hand-back and exits 0 (3 when it is unavailable). A name of a file in `evals/fixtures/benchmark/bin/` (such as `stub-ok`) runs that stub instead; the stubs call no model and exist to test the runner.
+`--builder` takes a builder command, written as in a project profile: the runner calls it as `<command> <brief-file> <handback-file>` from the project copy, exactly as a gated build calls an outside builder ([outside-builders.md](outside-builders.md)). Since it runs from the copy, a program written as a relative path (`./bin/my-builder`, `../tools/build`) is first resolved against the folder you started the benchmark from; a bare name is looked up on your PATH. Only a leading `./` or `../` program word is resolved: any other relative path (an argument, or a script after an interpreter, as in `sh tools/build`) would be read inside the copy, so give it as an absolute path. Any builder works: a local AI behind a wrapper script, a team tool or a person with an editor. It reads the brief ([brief-format.md](brief-format.md)), builds in the folder the brief names, commits, writes the hand-back and exits 0 (3 when it is unavailable). A name of a file in `evals/fixtures/benchmark/bin/` (such as `stub-ok`) runs that stub instead; the stubs call no model and exist to test the runner.
 
 A wrapper around a tool that takes a prompt can be this small:
 
@@ -127,7 +127,7 @@ payment-webhook-idempotency: FAIL | rounds: 3 | time: 312.8s | gate red
 passed: 5/6 | failed: 1 | builder: ./bin/my-builder | time: 1022.4s
 ```
 
-Each task line gives the result, the rounds used and the task's wall-clock time. A builder that exits 3 is an error, not a failure: the task line says `ERROR ... builder unavailable (exit 3)` and the run stops.
+Each task line gives the result, the rounds used and the task's wall-clock time. A builder that exits 3 is an error, not a failure: the task line says `ERROR ... builder unavailable (exit 3)` and the run stops. A failure of the runner's own steps (preparing or resetting the copy, emptying its database, the gate commit) is an error too, never the builder's failure: the task line says `ERROR ... runner error: <what failed>`, it is not counted as failed, and the run stops.
 
 | Exit | Meaning |
 |---|---|
@@ -135,9 +135,10 @@ Each task line gives the result, the rounds used and the task's wall-clock time.
 | 1 | a task failed |
 | 2 | usage error: no `--builder`, an unknown task, no fixture app, or no DDEV (nothing runs) |
 | 3 | stopped at an unavailable builder |
+| 4 | stopped at a runner error (the copy, its database or the gate commit could not be prepared) |
 
 The briefs, hand-backs and builder logs of the last run stay in `<temp>/lcs-benchmark-<digest>/last-run/`. The project keeps running for the next run, unless you pass `--stop`, which stops it when the run ends; stop it later with `ddev stop lcs-benchmark-<digest>` (the header line names it). After `bash scripts/make-fixture-app.sh --force`, the next run makes a fresh copy.
 
 ### Comparing before and after
 
-Run the same builder on the same tasks before and after your change, and compare the passed count, the rounds and the time per task. The tasks are small and fixed, so a change in rounds or a new failure points at the change, not at the task. To add a task, give it a kebab-case folder with `task.json`, acceptance tests named by their AC ids that fail on the bare fixture app, and a `solution/` that passes them without touching `tests/`; `evals/benchmark/run --builder stub-ok --task <id>` must pass and `--builder stub-claims-pass --task <id>` must fail with `gate red`.
+Run the same builder on the same tasks before and after your change, and compare the passed count, the rounds and the time per task. The tasks are small and fixed, so a change in rounds or a new failure points at the change, not at the task. To add a task, give it a kebab-case folder with `task.json`, acceptance tests named by their AC ids that fail as a whole on the bare fixture app (a guard test, such as one proving that other routes keep request-forgery protection, may pass on its own), and a `solution/` that passes them without touching `tests/`; `evals/benchmark/run --builder stub-ok --task <id>` must pass and `--builder stub-claims-pass --task <id>` must fail with `gate red`.

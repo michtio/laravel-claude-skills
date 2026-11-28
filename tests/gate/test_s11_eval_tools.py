@@ -186,6 +186,15 @@ class UsageLimitDetection(unittest.TestCase):
         self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
         self.assertEqual(len(log.read_text(encoding="utf-8").splitlines()), 1)
 
+    def test_the_assistant_text_of_a_failed_call_is_never_read_for_a_limit(self):
+        assistant = json.dumps({"type": "assistant", "message": {"content": [
+            {"type": "text", "text": "The limit resets every minute, so retry later."}]}})
+        body = "printf '%s\\n' '" + assistant + "'\nprintf '%s\\n' '{\"type\":\"result\",\"is_error\":true}'\nexit 1"
+        claude, _ = stub(self, body)
+        proc = self.release(claude, "--retries", "0")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertNotIn("usage limit", proc.stdout)
+
     def test_an_overloaded_api_is_a_retried_harness_error_not_a_limit(self):
         claude, log = stub(self, "echo 'API Error: 529 overloaded_error' >&2\nexit 1")
         proc = self.release(claude, "--retries", "1")
@@ -274,6 +283,8 @@ class BenchmarkCopyHygiene(unittest.TestCase):
         (copy / ".env").write_text("APP_ENV=changed-by-a-builder\n", encoding="utf-8")
         (copy / "vendor/kept.php").write_text("<?php\n", encoding="utf-8")
         (copy / ".ddev/kept.yaml").write_text("x: 1\n", encoding="utf-8")
+        (copy / "resources/views/vendor/mail").mkdir(parents=True)
+        (copy / "resources/views/vendor/mail/x.blade.php").write_text("published\n", encoding="utf-8")
         bench.APP, bench.COPY = app, copy
 
         bench.reset(base)
@@ -282,6 +293,7 @@ class BenchmarkCopyHygiene(unittest.TestCase):
         self.assertEqual((copy / ".env").read_text(encoding="utf-8"), "APP_ENV=local\n", ".env comes back from the app")
         self.assertTrue((copy / "vendor/kept.php").exists())
         self.assertTrue((copy / ".ddev/kept.yaml").exists())
+        self.assertFalse((copy / "resources/views/vendor").exists(), "only the top-level vendor/ is kept")
 
     def test_the_copy_is_rebuilt_before_a_task_when_its_packages_changed(self):
         bench = self.bench
@@ -298,9 +310,58 @@ class BenchmarkCopyHygiene(unittest.TestCase):
         self.assertEqual(bench.ensure_base("old-base"), "new-base")
         self.assertEqual(calls, [True])
 
+    def test_a_runner_failure_is_an_error_that_stops_the_run_not_a_builder_failure(self):
+        bench = self.bench
+        tasks = [{"id": "first-task"}, {"id": "second-task"}, {"id": "third-task"}]
+        calls = []
+
+        def ensure(base):
+            calls.append(base)
+            if len(calls) == 2:
+                raise RuntimeError("db:wipe in the copy failed (exit 1): no such container")
+            return base
+        bench.ensure_base = ensure
+        bench.run_task = lambda task, base, command, timeout, run_dir: ("PASS", 1, "")
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            passed, failed, code, _ = bench.run_tasks(tasks, "base", "stub", 1.0, Path(tempfile.gettempdir()))
+        self.assertEqual((passed, failed, code), (1, 0, 4))
+        self.assertEqual(code, bench.EXIT_RUNNER)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(len(lines), 2, "no task line after the runner error")
+        self.assertRegex(lines[1], r"^second-task: ERROR \| rounds: 1 \| time: [\d.]+s \| runner error: db:wipe")
+
     def test_stop_is_an_option(self):
         proc = subprocess.run([str(REPO / "evals/benchmark/run"), "--help"], capture_output=True, text=True)
         self.assertRegex(proc.stdout, r"(?m)^\s+--stop\s+stop the DDEV project when the run ends")
+
+
+@unittest.skipUnless(shutil.which("ddev"), "needs ddev: the benchmark runs in a DDEV copy of the fixture app")
+class BenchmarkStop(unittest.TestCase):
+    def test_stop_leaves_the_project_stopped(self):
+        sys.path.insert(0, str(REPO / "tests/gate"))
+        import ddev_lock
+        lock = ddev_lock.acquire()
+        self.addCleanup(ddev_lock.release, lock)
+        if not (REPO / "fixtures/app/.ddev/config.yaml").is_file():
+            self.skipTest("no fixture app: bash scripts/make-fixture-app.sh")
+        first = sorted(p.name for p in (REPO / "evals/benchmark/tasks").iterdir() if p.is_dir())[0]
+        proc = subprocess.run([str(REPO / "evals/benchmark/run"), "--builder", "stub-ok", "--task", first, "--stop"],
+                              cwd=REPO, capture_output=True, text=True, timeout=1800)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        project = ddev_lock.project("lcs-benchmark")
+        described = subprocess.run(["ddev", "describe", "-j", project], cwd=REPO, capture_output=True, text=True)
+        statuses = []
+        for line in (described.stdout + described.stderr).splitlines():
+            try:
+                data = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(data, dict) and isinstance(data.get("raw"), dict) and data["raw"].get("status"):
+                statuses.append(data["raw"]["status"])
+        self.assertEqual(statuses, ["stopped"], described.stdout + described.stderr)
 
 
 if __name__ == "__main__":

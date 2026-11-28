@@ -89,7 +89,7 @@ EXIT_LIMIT = 3
 LIMIT_RE = re.compile(
     r"(hit your (?:\d+-hour |weekly |session |opus |sonnet )?limit|usage limit|out of (?:\w+ )?usage|"
     r"limit (?:reached|resets)|quota exceeded)", re.I)
-# An overloaded API is a passing condition, not a limit: a harness error, retried like any other.
+# An overloaded API is a transient condition, not a usage limit: a harness error, retried like any other.
 OVERLOADED_RE = re.compile(r"\boverloaded(?:_error)?\b", re.I)
 
 
@@ -449,7 +449,7 @@ class Runner:
             return "", set(), "harness: timeout", []
         except OSError as e:
             return "", set(), f"harness: {e.strerror or e}", []
-        text, result, skills, agents, failed = [], "", set(), [], False
+        text, result, skills, agents, failed, error_result = [], "", set(), [], False, ""
         for line in proc.stdout.decode("utf-8", errors="replace").splitlines():
             try:
                 ev = json.loads(line)
@@ -459,7 +459,8 @@ class Runner:
                 continue
             if ev.get("type") == "result":
                 result = ev.get("result") or ""
-                failed = failed or bool(ev.get("is_error"))
+                if ev.get("is_error"):
+                    failed, error_result = True, str(ev.get("result") or "")
                 self.tokens[threading.get_ident()] = result_tokens(ev)
             elif ev.get("type") == "assistant":
                 for item in (ev.get("message") or {}).get("content", []) or []:
@@ -474,10 +475,11 @@ class Runner:
                         agents.append(agent_name((item.get("input") or {}).get("subagent_type", "?")))
         answer = result or "\n".join(text)
         stderr = proc.stderr.decode("utf-8", errors="replace")
-        # A limit message arrives as the answer of a failed result or on stderr of a failed call; a
-        # successful answer is always scored, whatever words it uses.
+        # A limit message arrives as the result text of an is_error event or on stderr of a failed call.
+        # The assistant's own text is never searched (it may discuss limits), and a successful answer is
+        # always scored, whatever words it uses.
         if failed or proc.returncode != 0:
-            said = stderr + "\n" + (answer if len(answer) < 400 else "")
+            said = stderr + "\n" + (error_result if len(error_result) < 400 else "")
             if LIMIT_RE.search(said):
                 return answer, skills, "usage limit", agents
             if OVERLOADED_RE.search(said):
