@@ -34,7 +34,7 @@ Then two more sections:
   - Stop at a passing gate.
   - At most 3 rounds.
   - Commit your work before writing the hand-back.
-  - No subagents: do the work yourself, one suite run at a time.
+  - Work alone: start no other builder or helper process to split the work, and run one suite at a time.
 
 When the suite is not isolated (the tests can reach the dev database), `## Rules` adds a sixth rule: "The suite is not isolated: never run a test that uses `RefreshDatabase`, `DatabaseMigrations`, `DatabaseTruncation` or `LazilyRefreshDatabase`, and never run `migrate:fresh` or `db:wipe`." A builder never changes the files that decide isolation (`phpunit.xml`, `phpunit.xml.dist`, `tests/Pest.php`, `tests/TestCase.php`, `.env`, `.env.testing`, `testbench.yaml`, `config/database.php` and the phpunit bootstrap file (unless it is under `vendor/`)); the caller compares them before every gate run, and a change disqualifies the builder.
 

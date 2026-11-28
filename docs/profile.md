@@ -117,7 +117,7 @@ Each option has a default; a value in the profile takes precedence over the defa
 | `php_matrix` | `auto`, or a list of `"X.Y"` strings | `auto` | The PHP versions the CI workflow tests on (see CI workflow below). |
 | `test_pins` | an object of pin name to value or `env` | `none` | Overrides single PHPUnit pins (see Test pins below). Isolation stays the default: every pin the profile does not name stays forced. |
 | `ci_services` | a list of service names: `redis` | `none` | Extra service containers for the CI workflow's gate job, beside the database (see CI workflow below). |
-| `branches` | a non-empty list of unique branch names (letters, digits, `.`, `_`, `/`, `-`; never `main` or `master`, and no name git refuses: `..`, `//`, a `.lock` suffix, a trailing `/` or `.`, a leading `-`) | `develop`, `uat`, `production` | The branches a push runs the CI workflow on (see CI workflow below); add `staging` when the client has that environment. |
+| `branches` | a non-empty list of unique branch names (letters, digits, `.`, `_`, `/`, `-`; a name of main or master is refused, as is any name git refuses: `..`, `//`, a `.lock` suffix, a trailing `/` or `.`, a leading `-`) | `develop`, `uat`, `production` | The branches a push runs the CI workflow on (see CI workflow below); add `staging` when the client has that environment. |
 
 An empty list, `"laravel": []` (what PHP's `json_encode` writes for an empty map), counts as no options set. Booleans must be JSON booleans and `phpstan_level` a JSON integer: `"false"`, `0`, `null` or `"8"` are refused.
 
