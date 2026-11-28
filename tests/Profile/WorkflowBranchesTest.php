@@ -9,7 +9,9 @@ declare(strict_types=1);
  * branches and no `main` (develop, staging where the client has it, uat, production), and
  * the setup still wrote `push: branches: [main]`. The profile option `laravel.branches` (a
  * non-empty list of unique branch names) replaces the default list; staging is pushed when
- * the profile names it.
+ * the profile names it. S11d review round 1 (orchestrator ruling, never a main branch): it
+ * refuses `main` and `master` even when listed, and every name `git check-ref-format` refuses
+ * (`..`, a `.lock` suffix, `//`, a trailing `/` or `.`, a leading `-`).
  * Contract: tests/S11d/CONTRACT.md, section 8.
  */
 
@@ -116,4 +118,13 @@ it('refuses branches that are not a non-empty list of unique branch names, and w
     'a quote in a name' => [["develop'"], 'laravel.branches.0'],
     'a trailing newline' => [["develop\n"], 'laravel.branches.0'],
     'not a string' => [[7], 'laravel.branches.0'],
+    'main' => [['main'], 'laravel.branches.0'],
+    'main beside the environment branches' => [['develop', 'uat', 'production', 'main'], 'laravel.branches.3'],
+    'master' => [['develop', 'master'], 'laravel.branches.1'],
+    'a double dot' => [['release..1'], 'laravel.branches.0'],
+    'a .lock suffix' => [['develop', 'uat.lock'], 'laravel.branches.1'],
+    'a double slash' => [['feature//x'], 'laravel.branches.0'],
+    'a trailing slash' => [['develop/'], 'laravel.branches.0'],
+    'a trailing dot' => [['develop.'], 'laravel.branches.0'],
+    'a leading dash' => [['-develop'], 'laravel.branches.0'],
 ])->group('R8', 'R11');
