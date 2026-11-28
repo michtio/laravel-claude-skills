@@ -109,7 +109,7 @@ final class Profile
     /**
      * The Laravel options: runner, house_style, phpstan_level, monitoring, ci;
      * profile values merged over the defaults, in that order. The optional options
-     * (test_database, php_matrix, test_pins, ci_services) follow, in that order, only when the
+     * (test_database, php_matrix, test_pins, ci_services, branches) follow, in that order, only when the
      * profile sets them. Contract API (tests/Profile/CONTRACT.md), proven by
      * tests/Profile/ProfileVerdictsTest.php and tests/Profile/ProfileLevelTest.php.
      *
@@ -125,7 +125,7 @@ final class Profile
     /**
      * Every Laravel option with its effective value: laravel() plus the defaults of
      * the optional options the profile leaves out, always in the canonical order
-     * (the five of LARAVEL_DEFAULTS, then test_database, php_matrix, test_pins, ci_services).
+     * (the five of LARAVEL_DEFAULTS, then test_database, php_matrix, test_pins, ci_services, branches).
      *
      * @return array<string, mixed>
      * @author michtio
@@ -185,6 +185,20 @@ final class Profile
         $services = $this->effective()['ci_services'];
 
         return is_array($services) ? array_values(array_map('strval', $services)) : [];
+    }
+
+    /**
+     * The branches the CI workflow runs on when pushed: `laravel.branches` in profile
+     * order, else ProfileValidator::BRANCHES (effective()). Proven by tests/Profile/WorkflowBranchesTest.php.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    public function branches(): array
+    {
+        $branches = $this->effective()['branches'];
+
+        return is_array($branches) && $branches !== [] ? array_values(array_map('strval', $branches)) : ProfileValidator::BRANCHES;
     }
 
     /**

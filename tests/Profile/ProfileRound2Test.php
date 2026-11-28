@@ -286,14 +286,14 @@ it('documents that steps are recorded by exact name and command', function () {
 // 5. Workflow triggers, concurrency, database name
 // =========================================================================
 
-it('runs on push to the default branch only, plus pull_request', function (bool $ddev) {
+it('runs on push to the long-lived branches only, plus pull_request', function (bool $ddev) {
     $dir = $this->applied('app', ['version' => 1, 'laravel' => ['ci' => true]], ddev: $ddev);
     $workflow = Yaml::parse((string) file_get_contents($dir.'/'.ProfileTestCase::WORKFLOW));
     $on = $workflow['on'] ?? $workflow[true];
 
     expect(array_keys($on))->toContain('push')
         ->toContain('pull_request')
-        ->and($on['push']['branches'])->toBe(['main']);
+        ->and($on['push']['branches'])->toBe(['develop', 'uat', 'production']);
 })->with([
     'ddev app' => [true],
     'host app' => [false],

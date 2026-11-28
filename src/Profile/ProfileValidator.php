@@ -16,7 +16,7 @@ use stdClass;
  * `locked` or `builder-written`; `builders` and `setup.steps` are lists of objects
  * with string `name` and `command`, and a builder `name` matches BUILDER_NAME in full. The schema leaves `laravel` and `verdicts` as
  * open objects, so their entries are checked here: the Laravel options (the five
- * of LARAVEL_DEFAULTS and the four of OPTIONAL_DEFAULTS) and the fields of each
+ * of LARAVEL_DEFAULTS and the five of OPTIONAL_DEFAULTS) and the fields of each
  * verdict.
  *
  * Unknown keys are allowed at every level (the schema's "unknown keys are kept and
@@ -53,15 +53,43 @@ final class ProfileValidator
      * The Laravel options that are listed by Profile::laravel() only when the profile
      * sets them, with their defaults, in that order: `test_database` (auto or ddev),
      * `php_matrix` (auto or a list of X.Y versions), `test_pins` (name => value
-     * or `env`; empty means no override) and `ci_services` (extra service containers
-     * for the CI workflow's gate job; empty means none).
+     * or `env`; empty means no override), `ci_services` (extra service containers
+     * for the CI workflow's gate job; empty means none) and `branches` (the branches
+     * a push runs the CI workflow on; BRANCHES by default).
      */
     public const OPTIONAL_DEFAULTS = [
         'test_database' => 'auto',
         'php_matrix' => 'auto',
         'test_pins' => [],
         'ci_services' => [],
+        'branches' => self::BRANCHES,
     ];
+
+    /**
+     * The long-lived environment branches the CI workflow pushes on when the profile
+     * names none (gitflow, no `main`): `laravel.branches` replaces the list, so a
+     * client with a staging environment adds `staging`. Proven by
+     * tests/Profile/WorkflowBranchesTest.php.
+     */
+    public const BRANCHES = ['develop', 'uat', 'production'];
+
+    /**
+     * A branch name `laravel.branches` may hold, matched in full (`\z`, so a trailing
+     * newline is refused): letters, digits, `.`, `_`, `/` and `-`, starting with a
+     * letter or digit. Git's own refusals within those characters (`git check-ref-format`):
+     * `..`, `//`, a part starting with `.` or ending in `.lock`, a trailing `/` or `.`.
+     * The pack's own: a part starting with `-` (git accepts it after a `/`), so no part
+     * reads as an option. The name is written into the workflow's YAML, so no space or
+     * quote gets through.
+     */
+    public const BRANCH_NAME = '#^(?!.*\.\.)(?!.*//)(?!.*\.lock(?:/|\z))(?!.*[/.]\z)(?!.*/[.-])[A-Za-z0-9][A-Za-z0-9._/-]{0,99}\z#';
+
+    /**
+     * Branch names `laravel.branches` refuses even when listed, compared case-insensitively
+     * (`Main`, `MASTER`): the team works in gitflow with environment branches and never
+     * a `main` or `master`.
+     */
+    public const FORBIDDEN_BRANCHES = ['main', 'master'];
 
     /**
      * The services `laravel.ci_services` may name: the ones the CI workflow has an
@@ -426,6 +454,42 @@ final class ProfileValidator
 
         if (property_exists($laravel, 'ci_services')) {
             self::ciServices($laravel->ci_services);
+        }
+
+        if (property_exists($laravel, 'branches')) {
+            self::branches($laravel->branches);
+        }
+    }
+
+    /**
+     * Check `laravel.branches`: a non-empty list of unique branch names (BRANCH_NAME).
+     * Proven by tests/Profile/WorkflowBranchesTest.php.
+     *
+     * @throws ProfileException On the first invalid value.
+     * @author michtio
+     */
+    private static function branches(mixed $branches): void
+    {
+        if (! is_array($branches) || ! array_is_list($branches) || $branches === []) {
+            throw ProfileException::field('laravel.branches', 'must be a non-empty list of branch names');
+        }
+
+        $seen = [];
+
+        foreach ($branches as $index => $branch) {
+            if (! is_string($branch) || preg_match(self::BRANCH_NAME, $branch) !== 1) {
+                throw ProfileException::field('laravel.branches.'.$index, 'must be a branch name (letters, digits, ".", "_", "/" and "-"; no "..", "//", part starting with "." or "-" or ending in ".lock", trailing "/" or ".")');
+            }
+
+            if (in_array(strtolower($branch), self::FORBIDDEN_BRANCHES, true)) {
+                throw ProfileException::field('laravel.branches.'.$index, 'must not be '.$branch.': list the long-lived environment branches (develop, staging, uat, production)');
+            }
+
+            if (in_array($branch, $seen, true)) {
+                throw ProfileException::field('laravel.branches.'.$index, 'lists '.$branch.' twice');
+            }
+
+            $seen[] = $branch;
         }
     }
 

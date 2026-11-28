@@ -74,6 +74,33 @@ DB::transaction(function () use ($customer, $invoice, $amount) {
 
 Take document numbers inside the transaction that creates the document, with one atomic statement. A number taken before the transaction is lost when the transaction fails, and leaves a gap in the sequence.
 
+## Pitfall 3: a caught query exception inside the caller's transaction
+
+A listener or service that catches `QueryException`, logs it and carries on is fine on its own, but not inside a transaction someone else opened: InnoDB rolls the whole transaction back on a deadlock (error 1213), and PostgreSQL aborts it on any failed statement (every later statement fails with "current transaction is aborted"). The caller then keeps writing outside its transaction, or into a dead one, without knowing.
+
+- A catch-and-log around a query rethrows the `QueryException` when the failing connection's `transactionLevel()` is above 0, so the code that opened the transaction sees the failure; or the README says the method must not be called inside a transaction.
+- Read the level on the connection that failed, never the default one: `DB::connection($e->getConnectionName())->transactionLevel()`. A database queue or cache store can have its own connection, so the default connection's level throws needlessly in an intact transaction and still swallows the error that broke a transaction on the other connection.
+- Why that recipe finds the right instance: `getConnectionName()` is what the connection passed in when it built the exception, `getNameWithReadWriteType()` (Illuminate/Database/Connection.php, lines 865 and 1588 in v13.44.1): the plain config name, or `name::read` and `name::write` only when the connection was itself resolved under that name, which `DB::connection()` caches under the same key.
+- When the catch block also holds a fail-closed step (sign the user out, refuse the device, clear a stamp), the rethrow comes after every fail-closed step in that catch: sign out first, then rethrow. A rethrow placed first skips the sign-out, and the session guard has already stored the login id before it fired `Login`, so the next request is signed in.
+
+```php
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+try {
+    $this->devices->record($user, $request);
+} catch (QueryException $e) {
+    Auth::guard('web')->logoutCurrentDevice(); // fail closed first
+    Log::warning('Device check failed; signed out.', ['user_id' => $user->getKey()]);
+
+    if (DB::connection($e->getConnectionName())->transactionLevel() > 0) {
+        throw $e; // the caller's transaction is already rolled back or aborted
+    }
+}
+```
+
 ## How to test it
 
 Fake the side effect, make the transaction fail after the point where the call is made, and assert nothing went out:
@@ -97,8 +124,10 @@ Move the `Http::post()` back inside the transaction, ahead of the failing step, 
 
 For pitfall 2, force the second step to throw and assert the first step's change is gone (`expect($customer->fresh()->credit_cents)->toBe($before)`).
 
+For pitfall 3, define a second connection in the test (a sqlite file database), open a transaction on it, make the caught query fail on that connection, and assert the exception reaches the caller; then make it fail with no transaction open and assert it is logged and swallowed. Read the level from the default connection instead and the first test goes red. For a catch with a fail-closed step, assert the follow-up request is a guest (on the file session driver, see [testing](testing.md)).
+
 ## Check
 
 `NoSideEffectInTransactionRule` (in `extension.neon`) reports every `Http::` or `Mail::` facade call written inside a closure or arrow function passed to `DB::transaction()`, nested closures included, except inside `DB::afterCommit()`. The message ends with `See laravel-pitfalls: transactions`. A call after the transaction is not reported.
 
-What the rule cannot see, and review has to: a side effect inside a method that the closure calls, the `DB::beginTransaction()` ... `DB::commit()` form, and pitfall 2.
+What the rule cannot see, and review has to: a side effect inside a method that the closure calls, the `DB::beginTransaction()` ... `DB::commit()` form, pitfall 2 and pitfall 3.

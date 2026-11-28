@@ -11,6 +11,7 @@ use Michtio\LaravelClaudeSkills\Setup\Advisories;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\DdevDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\FileChange;
+use Michtio\LaravelClaudeSkills\Setup\InstalledSkills;
 use Michtio\LaravelClaudeSkills\Setup\FileWriter;
 use Michtio\LaravelClaudeSkills\Setup\GitFiles;
 use Michtio\LaravelClaudeSkills\Setup\PathGuard;
@@ -66,8 +67,12 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  * Every run also prints the advisories (Advisories, PhpstanPlanner::shadowNotice())
  * and the suggested `.claude/settings.json`, which it never writes.
  *
+ * It also compares the pack skills Boost installed under `.claude/skills/` with the
+ * package's copy (InstalledSkills) and names each missing or stale file with
+ * `boost:update` in the runner's form; it never writes there.
+ *
  * Exit codes: 0 when done, declined or nothing to do; 1 with --check when
- * something would change, for an invalid profile, when a step or action fails,
+ * something would change or an installed pack skill is stale, for an invalid profile, when a step or action fails,
  * and when the project is in a state it refuses to touch.
  *
  * @author michtio
@@ -229,6 +234,12 @@ final class SetupCommand extends Command
             $this->warn(OutputFormatter::escape($advisory));
         }
 
+        $staleSkills = InstalledSkills::stale($root);
+
+        foreach (InstalledSkills::lines($project, $staleSkills) as $line) {
+            $this->warn(OutputFormatter::escape($line));
+        }
+
         if (CreatedOnceFilePlanner::claudeMd()->creates($project) && file_exists($root.'/AGENTS.md')) {
             $this->warn('AGENTS.md exists but CLAUDE.md does not: the setup creates an empty CLAUDE.md, so Boost writes its guidelines there and Claude Code reads them. AGENTS.md is left alone.');
         }
@@ -245,7 +256,8 @@ final class SetupCommand extends Command
         if ($plan->isEmpty()) {
             $this->info('No changes.');
 
-            return self::SUCCESS;
+            // A stale installed skill fails --check: only boost:update fixes it, never this setup.
+            return $this->option('check') && $staleSkills !== [] ? self::FAILURE : self::SUCCESS;
         }
 
         foreach ($plan->changes as $change) {
@@ -335,6 +347,7 @@ final class SetupCommand extends Command
             $options['ci'] === true,
             is_array($options['php_matrix']) ? array_values(array_map('strval', $options['php_matrix'])) : 'auto',
             $profile->ciServices(),
+            $profile->branches(),
         );
 
         return $planners;

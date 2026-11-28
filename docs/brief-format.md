@@ -29,13 +29,14 @@ A heading may carry a title after a colon or a dash (`## R5: Reject unknown stat
 Then two more sections:
 
 - `## Pointers`: file paths the builder reads before it writes code (the project's conventions and known pitfalls).
-- `## Rules`: always these four.
+- `## Rules`: always these five.
   - Never edit a gate file.
   - Stop at a passing gate.
   - At most 3 rounds.
   - Commit your work before writing the hand-back.
+  - Work alone: start no other builder or helper process to split the work, and run one suite at a time.
 
-When the suite is not isolated (the tests can reach the dev database), `## Rules` adds a fifth rule: "The suite is not isolated: never run a test that uses `RefreshDatabase`, `DatabaseMigrations`, `DatabaseTruncation` or `LazilyRefreshDatabase`, and never run `migrate:fresh` or `db:wipe`." A builder never changes the files that decide isolation (`phpunit.xml`, `phpunit.xml.dist`, `tests/Pest.php`, `tests/TestCase.php`, `.env`, `.env.testing`, `testbench.yaml`, `config/database.php` and the phpunit bootstrap file (unless it is under `vendor/`)); the caller compares them before every gate run, and a change disqualifies the builder.
+When the suite is not isolated (the tests can reach the dev database), `## Rules` adds a sixth rule: "The suite is not isolated: never run a test that uses `RefreshDatabase`, `DatabaseMigrations`, `DatabaseTruncation` or `LazilyRefreshDatabase`, and never run `migrate:fresh` or `db:wipe`." A builder never changes the files that decide isolation (`phpunit.xml`, `phpunit.xml.dist`, `tests/Pest.php`, `tests/TestCase.php`, `.env`, `.env.testing`, `testbench.yaml`, `config/database.php` and the phpunit bootstrap file (unless it is under `vendor/`)); the caller compares them before every gate run, and a change disqualifies the builder.
 
 A later round appends a `## Findings (round <n>)` section with what sent the slice back: uncommitted files, the hand-back checker's messages, the red gate output or review findings.
 

@@ -24,10 +24,28 @@ Every DDEV project's containers join the shared `ddev_default` network, where th
 - A resolving hostname (`getent hosts redis`) or a successful connect is never proof that the project has Redis: both succeed against another project's container.
 - When CI needs Redis too, start it there (the setup's `laravel.ci_services` option adds a Redis service to its workflow) instead of skipping the tests.
 
+## Pitfall 4: replacing a directory DDEV has mounted
+
+- Deleting and recopying a directory a running DDEV container mounts (an approot a script refreshes) leaves the container on the deleted inode: the next `ddev exec` fails with `OCI runtime exec failed: ... chdir to cwd ("/var/www/html") ... no such file or directory` (exit 127), which a runner then reports as a failing test. Run `ddev stop` before replacing the copy, or sync it in place (`rsync -a --delete` into the existing directory).
+
+## Pitfall 5: resetting a reused working copy
+
+`git reset --hard` plus `git clean -fd` keeps every ignored file the last run left behind (`.env` edits, caches, a sqlite file, compiled views), and a `composer require` changes `vendor/` beyond the reach of any clean.
+
+- A reused copy needs `git clean -fdx` (ignored files too) with vendor/ and .ddev/ excluded, the ignored base files such as `.env` restored from the source, its own dev database emptied, and a fresh `composer install` when `vendor/composer/installed.json` differs from the source's.
+- Anchor top-level exclusions: `git clean -fdx -e /vendor -e /.ddev`. An unanchored `-e vendor` excludes every path named vendor at any depth, so published views in `resources/views/vendor/` survive the reset.
+- This is a recipe for a person or a tool that owns the copy. Never run it on a project whose ignored files you did not create: they are someone's local setup.
+
+## Pitfall 6: check lines in a CI step
+
+- A GitHub Actions `run:` step runs under `bash -e {0}` by default (`shell: bash` adds `--noprofile --norc -eo pipefail`), so each bare check line (`jq -e '.require' composer.json`, `test -z "$(git ls-files composer.lock)"`) fails the step on its own when it exits non-zero. No `|| exit 1` is needed, and a line that must not stop the step needs `|| true`.
+
 ## How to test it
 
 - Engine parity: compare the image in `.ddev/config.yaml` with the CI service image; a test that depends on engine behavior (a collation, a lock) runs on the production engine in both.
 - Redis: assert in the suite's bootstrap that `REDIS_HOST` is not the bare `redis` on DDEV.
+- Reset: write an ignored file at the root and an untracked file under `resources/views/vendor/` into the copy, reset it, and assert both are gone while `vendor/` and `.ddev/` are untouched.
+- CI checks: break the checked file locally and run the step's lines under `bash -e`; the step must exit non-zero at the first broken check.
 
 ## Check
 

@@ -8,7 +8,8 @@ declare(strict_types=1);
  *
  *   F2  tests/Pest.php only for a Pest package that picks no base case yet; PHPStan `tests` follows it
  *   F1  a trailing newline is not a valid pin value or PHP version
- *   3   the effective options print in one canonical order
+ *   3   the effective options print in one canonical order; ci_services and branches join
+ *       Profile::effective() last (skills-gaps row 184 ruling, S11d review round 1), printed once
  *   4   a symlinked tests folder or CLAUDE.md is refused at plan time
  *   5   a hand-written server twin is not dropped silently when a pin moves to env
  *   6   with test_database ddev the CI service and the pins follow the DDEV database type and version
@@ -174,7 +175,7 @@ it('prints the effective options in one canonical order, whatever the profile se
 
     [, $output] = $this->setupRun($dir, ['--check' => true]);
 
-    $order = ['runner', 'house_style', 'phpstan_level', 'monitoring', 'ci', 'test_database', 'php_matrix', 'test_pins'];
+    $order = ['runner', 'house_style', 'phpstan_level', 'monitoring', 'ci', 'test_database', 'php_matrix', 'test_pins', 'ci_services', 'branches'];
     preg_match_all('/^  ([a-z_]+): /m', $output, $found);
     $seen = array_values(array_filter($found[1], static fn (string $key): bool => in_array($key, $order, true)));
 
@@ -182,7 +183,7 @@ it('prints the effective options in one canonical order, whatever the profile se
 })->with([
     'only php_matrix and test_pins' => [['test_pins' => ['SESSION_DRIVER' => 'file'], 'php_matrix' => ['8.3', '8.4']]],
     'pins first, then ci' => [['test_pins' => ['CACHE_STORE' => 'env'], 'ci' => true]],
-    'every key, scrambled' => [['test_pins' => ['MAIL_MAILER' => 'log'], 'ci' => true, 'php_matrix' => 'auto', 'runner' => 'host', 'test_database' => 'auto', 'monitoring' => 'none', 'house_style' => false, 'phpstan_level' => 6]],
+    'every key, scrambled' => [['test_pins' => ['MAIL_MAILER' => 'log'], 'branches' => ['develop', 'staging', 'uat', 'production'], 'ci' => true, 'php_matrix' => 'auto', 'ci_services' => ['redis'], 'runner' => 'host', 'test_database' => 'auto', 'monitoring' => 'none', 'house_style' => false, 'phpstan_level' => 6]],
     'none set' => [[]],
 ]);
 
@@ -192,8 +193,19 @@ it('gives Profile::effective the same order', function () {
 
     $effective = Profile::load($dir)->effective();
 
-    expect(array_keys($effective))->toBe(['runner', 'house_style', 'phpstan_level', 'monitoring', 'ci', 'test_database', 'php_matrix', 'test_pins', 'ci_services'])
-        ->and($effective['ci_services'])->toBe([]);
+    expect(array_keys($effective))->toBe(['runner', 'house_style', 'phpstan_level', 'monitoring', 'ci', 'test_database', 'php_matrix', 'test_pins', 'ci_services', 'branches'])
+        ->and($effective['ci_services'])->toBe([])
+        ->and($effective['branches'])->toBe(['develop', 'uat', 'production']);
+});
+
+it('returns the profile\'s branches through Profile::effective, last, in their order', function () {
+    $dir = $this->project('app');
+    $this->writeProfile($dir, ['version' => 1, 'laravel' => ['branches' => ['develop', 'staging', 'uat', 'production'], 'ci' => true]]);
+
+    $effective = Profile::load($dir)->effective();
+
+    expect(array_key_last($effective))->toBe('branches')
+        ->and($effective['branches'])->toBe(['develop', 'staging', 'uat', 'production']);
 });
 
 // 4. Symlinks are refused at plan time

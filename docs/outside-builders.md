@@ -26,7 +26,7 @@ Because the profile is a file in the repository, nothing in it reaches a shell u
 <command> <brief-file> <handback-file>
 ```
 
-The command receives two absolute paths, appended after whatever the profile's command already holds. It reads the brief, does the work in the project root named there, and writes the hand-back to the second path. It runs from the project root.
+The command receives two absolute paths, appended after whatever the profile's command already holds. `scripts/run_builder.py` runs it through `sh -c` (`sh -c '<command> "$1" "$2"' sh <brief-file> <handback-file>`), so the command is shell source, not an argument vector: an operator, a substitution or a redirect in it would run, which is why the trust check below refuses shell syntax. It reads the brief, does the work in the project root named there, and writes the hand-back to the second path. It runs from the project root.
 
 Because the command comes from a file in the repository, the caller prints every builder as `<name>: <command> (timeout <n> min)` and runs none of them without your explicit yes to that printed list, unless this machine already trusts it (below). A request counts as that yes only when it names every command exactly as the profile has it. Without a yes, with a partial yes, or in a run nobody can answer, no builder that is not trusted runs: the report says `Skipped: <name> (not confirmed)` for each, and when no trusted builder is left the package's own builder, `laravel-builder`, builds the slice. The caller runs only the builders it printed and you confirmed or trusted, and never reads the profile again during the run.
 

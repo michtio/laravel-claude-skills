@@ -6,7 +6,8 @@ Boost's skills are written for applications. A package runs inside apps it has n
 
 ## Pitfall 1: the package rules an app never needs
 
-- Declare every `illuminate/*` component the package touches in `require` (`illuminate/database` for Eloquent, `illuminate/support` for facades and the container), with the Laravel majors it supports; never lean on `laravel/framework` arriving through the app.
+- Declare every `illuminate/*` component the package touches in `require` (`illuminate/database` for Eloquent, `illuminate/support` for facades and the container), with the Laravel majors it supports; never lean on a component arriving through the app. For a Foundation package (below) `laravel/framework` provides those components, and listing them as well is allowed, since the framework replaces them.
+- A package that uses `Illuminate\Foundation` (the `Dispatchable` trait on events, helpers such as `config()`, `__()` and `storage_path()`, the HTTP kernel's middleware priority) requires `laravel/framework`: Foundation has no split package, so no set of split components provides it. Require only split components (`illuminate/*`) for a Foundation-free package, or keep the package off Foundation helpers and traits.
 - A library does not commit `composer.lock`: the consuming app resolves the versions, and a committed lock only hides what the package's own CI should test against.
 - In the service provider, register binds and merges config, boot reads config and wires routes, views, commands and schedules: never resolve another service or read config in `register`, where providers that load later have not bound theirs yet.
 - Validate the package config at boot and fail with a message that names the key, so a wrong value stops the app at start instead of failing later in a request.
@@ -67,9 +68,16 @@ A PHP script that boots Testbench's `Application::create()` and then throws can 
 - The package schedules `model:prune --model=...` for its own Prunable models itself (from its provider, with `callAfterResolving(Schedule::class, ...)`), or documents the schedule entry as a required install step.
 - A gate that calls `model:prune --model=...` directly passes either way: it does not prove a real app prunes the model.
 
+## Pitfall 6: a singleton that keeps what a test or an app swaps
+
+- A package singleton never captures a swappable collaborator (the event dispatcher, the mailer, a contract consumers rebind) in its constructor: it keeps the instance it was built with, so `Event::fake()` or `app()->instance(Geo::class, $fake)` after the service was first resolved never reaches it, and the event is dispatched but not recorded. Resolve such collaborators from the container per call (`$this->app->make(Dispatcher::class)` inside the method), or make the service non-shared.
+- Never alias a public class name you document as swappable: `Container::instance()` and `bind()` on an alias silently remove the alias (both drop it before binding), so `app()->instance(Auditor::class, $fake)` detaches the fake from everything that resolves the other name. To keep an old name and an interface in step, keep the class as its own singleton and bind the interface per resolution to it: `$this->app->bind(Audit::class, fn ($app) => $app->make(Auditor::class))`.
+
 ## How to test it
 
 - Dependencies: a CI job that installs the package with `--prefer-lowest` against each supported Laravel major.
+- Pin the framework in a CI matrix with `composer update --prefer-stable --with "laravel/framework:13.*"` (or `--prefer-lowest`), never `composer require --dev "laravel/framework:13.*" --no-update`: once `laravel/framework` is in `require`, `require --dev` moves it to require-dev, while `--with` applies the constraint for that run without editing composer.json.
+- Swaps: resolve the service once, then call `Event::fake()` or rebind a contract with `app()->instance()`, run the service and assert the fake saw the call; swap each documented name in turn and assert the package uses the swap.
 - Tagged services: register one sink that throws, and assert the others still receive the event.
 - Reach-ins: a canary test that subclasses the framework class and asserts the property and its shape; a second test that removes it and asserts the public API path runs.
 - Pruning: boot the package in Testbench, resolve the `Schedule`, and assert an event for `model:prune` with `--model` naming the package's model.
