@@ -60,6 +60,10 @@ def tail(r: subprocess.CompletedProcess, n: int = 3000) -> str:
     return plain(r.stdout + r.stderr)[-n:]
 
 
+# A download failure in Composer's output: a network flake, not a test failure (skills-gaps row 281).
+DOWNLOAD_ERROR = re.compile(r"curl error \d+|Failed to download|could not be downloaded", re.I)
+
+
 def build_project(directory: Path, project: str, database: str | None) -> None:
     """Copy the fixture package into `directory`, give it its own DDEV project and composer-install it.
 
@@ -77,9 +81,13 @@ def build_project(directory: Path, project: str, database: str | None) -> None:
         if r.returncode != 0:
             raise RuntimeError(f"ddev {' '.join(command)} failed: " + tail(r))
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=directory, check=True)
-    r = ddev(["composer", "update", "--no-interaction", "--no-progress", "-W"], directory)
+    update = ["composer", "update", "--no-interaction", "--no-progress", "-W"]
+    r = ddev(update, directory)
+    if r.returncode != 0 and DOWNLOAD_ERROR.search(r.stdout + r.stderr):
+        r = ddev(update, directory)  # one retry on a network failure (skills-gaps row 281, amended in S11d)
     if r.returncode != 0:
-        raise RuntimeError("composer update failed: " + tail(r))
+        kind = "environment error (download failed twice)" if DOWNLOAD_ERROR.search(r.stdout + r.stderr) else "composer update failed"
+        raise RuntimeError(f"{kind}: " + tail(r))
     (directory / "tests").mkdir(exist_ok=True)
 
 
