@@ -11,7 +11,10 @@ declare(strict_types=1);
  * non-empty list of unique branch names) replaces the default list; staging is pushed when
  * the profile names it. S11d review round 1 (orchestrator ruling, never a main branch): it
  * refuses `main` and `master` even when listed, and every name `git check-ref-format` refuses
- * (`..`, a `.lock` suffix, `//`, a trailing `/` or `.`, a leading `-`).
+ * (`..`, a `.lock` suffix, `//`, a trailing `/` or `.`, a leading `-`). Review round 2: case
+ * variants (`Main`, `MASTER`), a part starting with `.` or ending in `.lock` (git refuses both),
+ * and a part starting with `-` (git accepts it inside a path; the pack refuses it so no part
+ * reads as an option) are refused; `release/1.0`, `hotfix/1.0.1`, `feature/x.y`, `v1.2.3` pass.
  * Contract: tests/S11d/CONTRACT.md, section 8.
  */
 
@@ -127,4 +130,21 @@ it('refuses branches that are not a non-empty list of unique branch names, and w
     'a trailing slash' => [['develop/'], 'laravel.branches.0'],
     'a trailing dot' => [['develop.'], 'laravel.branches.0'],
     'a leading dash' => [['-develop'], 'laravel.branches.0'],
+    'a part starting with a dot' => [['feature/.x'], 'laravel.branches.0'],
+    'a part ending in .lock' => [['develop', 'a.lock/b'], 'laravel.branches.1'],
+    'a part starting with a dash' => [['a/-b'], 'laravel.branches.0'],
+    'Main' => [['develop', 'Main'], 'laravel.branches.1'],
+    'MASTER' => [['MASTER'], 'laravel.branches.0'],
 ])->group('R8', 'R11');
+
+it('accepts release, hotfix, dotted and version branch names, and pushes on them in order', function () {
+    $branches = ['develop', 'release/1.0', 'hotfix/1.0.1', 'feature/x.y', 'v1.2.3'];
+    $dir = $this->project('app');
+    $this->writeProfile($dir, ['version' => 1, 'laravel' => ['ci' => true, 'branches' => $branches]]);
+
+    [$code, $output] = $this->setupRun($dir, ['--yes' => true]);
+
+    expect($code)->toBe(0)
+        ->and($output)->not->toContain('Invalid profile')
+        ->and(workflowBranchesPushed($dir))->toBe($branches);
+})->group('R8', 'R11');
