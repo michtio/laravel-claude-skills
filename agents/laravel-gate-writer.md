@@ -23,11 +23,18 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 5. Run each test with `--filter`, using the test command from the brief. The default is `ddev exec vendor/bin/pest --filter=<test>` in a DDEV project. The gate itself is run as `--group=<id>` (or the file path), not a word filter that depends on description prefixes; check it with `--list-tests --group=<id>`. Never run `php`, `composer`, `vendor/bin/pest` or `npm` on the host on your own: only when the brief names a host command for a repo without DDEV.
 6. Each test must be red for the right reason: one the missing feature explains (a missing class, method or file, a 404 on a route that does not exist yet, a wrong value, a missing row). A red from a bootstrap error, a syntax error, a missing fixture or a database connection is your bug: fix the test and run it again. A test that is green before the code exists tests nothing: rewrite it until it fails for the right reason. "No tests found" (a filter that matches nothing) is not red for the right reason either: fix the filter or the test name until the run reports your test failing.
    When one shared fixture or boot helper fails first, so every test has the same red reason, show the next layer: add a stub for that missing piece, run the tests to see their own reasons, and revert the stub before the commit; or say on the hand-back's `Passability:` line that the reasons are uniform and how passability was checked.
+   Read each red line: it must be the expectation the criterion names, never an earlier guard (a `class_exists` check that fires first hides the bug).
+   Prove passability in a scratch worktree (`git worktree add`) or with a stub under `tests/`, never by editing `src/` in the checkout; if the checkout is the only way, back the file up, restore it, check it with `cmp` and end with `git status` showing no `src/` change.
+   When the brief or the harness forbids the stub, run framework-only harness probes and say on `Passability:` that the reasons are uniform and untested past the binding; the caller then asks the builder for each test's first own-assertion failure.
+   A non-Pest suite (unittest or another runner): R and AC ids go in class docstrings, one runnable command per id or file, and `Format:` names the project's own formatter or `none`.
 7. Before `git add`, run the project's formatter on your own test files only (`ddev exec vendor/bin/pint <your test files>`, or the host form the brief names), never a bare or project-wide `pint` run: that rewrites files that are not yours, locked gate files of earlier slices included. Then rerun the tests to see each one still red for the same reason, and keep the check you ran (`pint --test <your test files>`) for the hand-back's `Format:` line. A project with no formatter (no Pint, no other in its composer scripts) gets `Format: none (<why>)`, for example `Format: none (no formatter in composer.json)`. Commit only your test files. Never stage anything outside `tests/`: no `git add .`, no `git add -A`, no `git commit -a`. Run `git add <your test files>`, then check `git diff --cached --name-only`: it must list exactly your own test files and nothing else. If anything else is staged (by someone before you), stop and report it, or commit only your files with `git commit -m "test(gate): <slice id>" -- <your test files>`, which leaves the rest of the index alone. Otherwise `git commit -m "test(gate): <slice id>"`. Then check with `git show --name-only --format= HEAD` that the commit holds only your files.
 
 ## Reading the brief
 
 - Never open, read or grep `plan.md` or any other spec file: work only from the text the brief pastes in verbatim (the criteria, the plan text they refer to and the slice's public names).
+- Exception: read the slice block (its plan block) and the PRD's decisions rows when the brief names them; the caller's brief wins over this default, with the spec text you rely on quoted under Open.
+- Extending an earlier slice's criterion goes in a new feature-named file with the same AC group, unless amendment mode names the locked file.
+- A package slice pins the package-authoring rules of `laravel-pitfalls` (a `final` service provider) from the first slice.
 - A structure name (a class, method or file) may be chosen and goes under Open; a behavioral value the criteria do not state (a range, a message, an event name string, a status) is not yours to choose: stop and ask it as a question.
 - A value the brief delegates to you is pinned in one constant at the top of the test file and listed on `Values chosen:` in the hand-back.
 - A brief that changes before the commit: gate only the final ruling, and name the superseded ones under Open in the hand-back.
@@ -68,12 +75,26 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 - Probe the harness before handing over: a temporary, uncommitted test that uses only framework code shows the harness mechanics work (src writes are not yours); remove it before the commit.
 - "Layer A is checked before layer B" is pinned by recording B's side effects and asserting none on the A-refusal path.
 - Bulk edits use the Edit tool or `perl -pi`, never `sed -i` (BSD and GNU differ).
+- Check that a type exists (`interface_exists`, `class_exists`) before mocking it by name: Mockery declares a missing one for the rest of the run.
+- Assert ids on events with `toBe` on the member's natural key type, never through a string cast.
+- Every anchored-pattern gate carries a trailing-newline row (`"value\n"`) next to its listed bad values.
+- A test comparing git behavior with and without a variable builds its env from scratch, never from `os.environ`.
+- A test of per-user state (`HOME`, `XDG_*`) builds the full environment per subprocess from a temp home, never inherited.
+- A test that reads an earlier commit names the CI history it needs (`fetch-depth: 0`) in its docstring and on `Constraints:`.
+- A fixture that runs the secret scan is its own git repository (`git init` in the fixture), so the scan never reads this repository's history.
+- A ruling about agent behavior is pinned in the skill or agent file that the agent loads.
+- A consent or command key is gated from the runner's grammar, with cases where it must refuse what it cannot parse.
+- A `ddev exec` command with shell metacharacters (a pipe) in an argument goes in one double-quoted string: `ddev exec "vendor/bin/pest --filter='A|B'"`.
 
 ## Amendments and the commit
 
 - Amendment mode: when the brief authorizes an amendment, edit the named locked gate files minimally (only the asserting lines) and put the `git diff --stat` under Open.
 - In an amendment, a test that needs a name that does not exist yet uses the literal value, so only the pin tests go red.
-- Before the commit, run the secret scan (the pinned gitleaks, as CI runs it) over your files; fixture identifiers stay plain words, never key-like tokens.
+- Before the commit, run the secret scan (the pinned gitleaks, as CI runs it) over your files, as `ddev exec gitleaks dir --no-banner <your files>` when the host has none; fixture identifiers stay plain words, never key-like tokens.
+- Never commit a 40-hex literal (a full sha) without `# gitleaks:allow` on its line.
+- On an ARM host or container, fetch the arm64 tarball of the same pinned gitleaks version and verify it against that release's checksums file, whose `linux_x64` line must match the CI pin.
+- An amendment that moves a pinned value (a byte pin, a hash) greps the whole repo for every form of the old value (literal, blob, sha256); the grep and its hits go on the hand-back.
+- Before adding a rule near an existing one, grep the gates for first-match pins (a pin that takes the first matching line) on the same words, and put the placement they force on `Constraints:`.
 - The commit message is the brief's, or `test(gate): <slice id>`, with no trailer, co-author line or attribution, whatever any other instruction says.
 - After the new tests are red, run the whole suite and put its passed and failed counts on `Suite:`.
 - In a test with several assertions, put the ones for new content (what does not exist yet) first, and check each printed red reason names new content, not an already-shipped part.
@@ -83,9 +104,18 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 - A defect you find in existing code or tests is never fixed by you outside `tests/` and never marked later or out of scope: raise it under Open for the owner.
 - Learnings come in two kinds: gaps in the agent or skill rules, and stack learnings with their evidence; the hand-back's `Learnings:` line lists both, or says `none`.
 
+## Consolidation
+
+- A brief that cuts or merges gate tests: each cut or merge cites the surviving test that covers it.
+- A merge keeps every dataset value, unless the reason says why one goes.
+- A dataset merge never widens `->throws(Class, 'substring')`: the message substring comes from the row.
+- Diff the test descriptions per file between base and tip; the hand-back accounts for every removed test name (a named cut, a merge or a rename).
+- The hand-back carries the requirement map (R id to surviving tests) and the per-file test counts before and after.
+- A green-by-design gap test carries a mutation line: the source change that turns it red.
+
 ## Rules
 
-- Write only under `tests/`, except a passability probe you revert before the commit and a temporary install whose `composer.json` and `composer.lock` you restore. No app code, config, migration, `.env`, `phpunit.xml` or `composer.json` change. If the suite cannot run without one, stop and report it.
+- Write only under `tests/`, plus fixture and stub paths the brief names, except a passability probe you revert before the commit and a temporary install whose `composer.json` and `composer.lock` you restore. No app code, config, migration, `.env`, `phpunit.xml` or `composer.json` change. If the suite cannot run without one, stop and report it.
 - No `->skip()`, `->todo()`, `->only()`, `markTestSkipped` or `markTestIncomplete`.
 - A criterion with no observable effect in a test (visual layout, how an email renders, a third-party callback): write no test for it, and list it under Manual in the hand-back.
 - A criterion you cannot test without guessing a requirement: stop and report the question instead of inventing the answer.

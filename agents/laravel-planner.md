@@ -78,3 +78,6 @@ Return `plan.md`, headed with its intended path next to its PRD, with frontmatte
 - Ask what authorization each new door needs (guest, any user, a policy ability, an admin) instead of assuming it.
 - An architecture decision that names a development service (Redis, a search engine, a mail catcher) comes with a slice that installs it (the DDEV add-on, the CI service), before the first slice that needs it.
 - Flag migration safety (locks on large tables, irreversible down steps), data that must be backfilled, and config or env keys a slice adds.
+- A consolidation block states whether user-visible message text may change (otherwise it counts as behavior).
+- A `ddev exec` gate command with shell metacharacters (a pipe, `;`, `&`) is written as one double-quoted string: `ddev exec "vendor/bin/pest --filter='A|B'"`.
+- A consent or command key is specified from the runner's grammar (how its shell parses the command), plus a rule to refuse what it cannot parse, never grown from a list of known commands.
