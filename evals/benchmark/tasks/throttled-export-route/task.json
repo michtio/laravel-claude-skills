@@ -1,0 +1,23 @@
+{
+  "id": "throttled-export-route",
+  "title": "A rate-limited report export route",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "GET `/exports/report` (route name `exports.report`) MUST answer 200 with the JSON `{\"status\": \"queued\"}`, and MUST be limited by a named rate limiter `exports` to 3 requests per minute per client IP address.",
+      "acceptance": [
+        "AC1: Given a client at 10.0.0.1, when it requests /exports/report three times within a minute, then each response is 200 with the JSON {\"status\": \"queued\"}.",
+        "AC2: Given a client at 10.0.0.1 that made three requests within a minute, when it makes a fourth, then the response is 429 and carries a Retry-After header.",
+        "AC3: Given a client at 10.0.0.1 that used its three requests, when a client at 10.0.0.2 makes a request, then that response is 200.",
+        "AC4: Given a client at 10.0.0.1 that used its three requests, when it requests again 61 seconds later, then the response is 200."
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The limiter MUST be registered under the name `exports` with `RateLimiter::for`, so other routes can share it.",
+      "acceptance": [
+        "AC5: Given the application booted, when `RateLimiter::limiter('exports')` is read, then it is not null."
+      ]
+    }
+  ]
+}

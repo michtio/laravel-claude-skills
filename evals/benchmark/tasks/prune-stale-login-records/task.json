@@ -1,0 +1,28 @@
+{
+  "id": "prune-stale-login-records",
+  "title": "Login records that are deleted after 90 days",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The app MUST record logins in a `login_records` table (id, `user_id` referencing users, `ip_address`, timestamps) through an `App\\Models\\LoginRecord` model with `user_id` and `ip_address` mass assignable.",
+      "acceptance": [
+        "AC1: Given a user, when `LoginRecord::create(['user_id' => $user->id, 'ip_address' => '203.0.113.7'])` is called, then a login_records row holds that user id and IP address."
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A login record holds personal data (an IP address), so it MUST be prunable with Laravel's model pruning: `model:prune` MUST delete every record created more than 90 days ago and keep the rest.",
+      "acceptance": [
+        "AC2: Given records created 91 days ago and 89 days ago, when `model:prune --model=App\\Models\\LoginRecord` runs, then only the record created 89 days ago remains.",
+        "AC3: Given records created 91 days ago, when `model:prune --model=App\\Models\\LoginRecord --pretend` runs, then nothing is deleted and the output names LoginRecord."
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Pruning MUST be scheduled: the schedule MUST run `model:prune` for `App\\Models\\LoginRecord` once a day.",
+      "acceptance": [
+        "AC4: Given the application's schedule, when its events are listed, then one runs `model:prune` for LoginRecord with the cron expression `0 0 * * *`."
+      ]
+    }
+  ]
+}
