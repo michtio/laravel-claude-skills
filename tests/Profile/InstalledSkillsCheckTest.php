@@ -150,9 +150,7 @@ it('does not count a CRLF copy of a current file as stale', function () {
 })->group('R4', 'R8', 'R9');
 
 it('does not count a copy Boost\'s MarkdownFormatter wrote as stale', function () {
-    if (! class_exists(INSTALLED_SKILLS_FORMATTER)) {
-        test()->markTestSkipped('laravel/boost is not installed: '.INSTALLED_SKILLS_FORMATTER.' is absent, so the formatter-normalized copy cannot be built.');
-    }
+    expect(class_exists(INSTALLED_SKILLS_FORMATTER))->toBeTrue(INSTALLED_SKILLS_FORMATTER.' is absent: laravel/boost is in composer.json require, so run composer install; this test never skips the formatter path.');
 
     $dir = $this->project('app');
     $packRoot = $this->project('package');
