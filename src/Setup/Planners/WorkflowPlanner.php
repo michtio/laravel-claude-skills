@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Michtio\LaravelClaudeSkills\Setup\Planners;
 
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
+use Michtio\LaravelClaudeSkills\Setup\Git;
 use Michtio\LaravelClaudeSkills\Setup\PlannedFile;
 use Michtio\LaravelClaudeSkills\Setup\Project;
-use Symfony\Component\Process\Process;
 
 /**
  * Writes `.github/workflows/claude-skills-gate.yml` when the profile sets
@@ -446,36 +446,14 @@ final class WorkflowPlanner implements Planner
      */
     private function defaultBranch(string $root): string
     {
-        if ($this->git($root, ['rev-parse', '--is-inside-work-tree']) !== 'true') {
+        if (Git::run($root, ['rev-parse', '--is-inside-work-tree']) !== 'true') {
             return self::DEFAULT_BRANCH;
         }
 
-        $origin = $this->git($root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
+        $origin = Git::run($root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
         $branch = $origin !== null && str_starts_with($origin, 'origin/') ? substr($origin, 7) : null;
-        $branch ??= $this->git($root, ['config', '--get', 'init.defaultBranch']);
+        $branch ??= Git::run($root, ['config', '--get', 'init.defaultBranch']);
 
         return $branch !== null && preg_match('#^[A-Za-z0-9][A-Za-z0-9._/-]*$#', $branch) === 1 ? $branch : self::DEFAULT_BRANCH;
-    }
-
-    /**
-     * Run git in the project root; trimmed output, or null when git failed, printed
-     * nothing or is missing.
-     *
-     * @param list<string> $arguments
-     * @author michtio
-     */
-    private function git(string $root, array $arguments): ?string
-    {
-        try {
-            $process = new Process(['git', '-C', $root, ...$arguments]);
-            $process->setTimeout(30);
-            $process->run();
-        } catch (\Throwable) {
-            return null;
-        }
-
-        $output = trim($process->getOutput());
-
-        return $process->isSuccessful() && $output !== '' ? $output : null;
     }
 }

@@ -84,8 +84,8 @@ final class McpPlanner implements Planner
             self::PATH,
             $current,
             $desired,
-            $owned === null ? null : $this->fingerprint($owned),
-            $this->fingerprint($wanted),
+            $owned === null ? null : JsonFile::fingerprint($owned),
+            JsonFile::fingerprint($wanted),
             true,
             $existing !== null && $owned != $wanted && $this->isBoostDefault($existing)
                 ? 'boost:install reset the laravel-boost entry to its own default; setting it back to the runner'
@@ -115,17 +115,6 @@ final class McpPlanner implements Planner
         }
 
         return $config;
-    }
-
-    /**
-     * Fingerprint of a server entry.
-     *
-     * @param array<mixed> $entry
-     * @author michtio
-     */
-    private function fingerprint(array $entry): string
-    {
-        return JsonFile::fingerprint($entry);
     }
 
     /**

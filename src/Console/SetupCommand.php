@@ -11,6 +11,7 @@ use Michtio\LaravelClaudeSkills\Setup\Advisories;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\DdevDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\FileChange;
+use Michtio\LaravelClaudeSkills\Setup\FileWriter;
 use Michtio\LaravelClaudeSkills\Setup\GitFiles;
 use Michtio\LaravelClaudeSkills\Setup\PathGuard;
 use Michtio\LaravelClaudeSkills\Setup\PlannedFile;
@@ -544,7 +545,7 @@ final class SetupCommand extends Command
                 continue;
             }
 
-            $failure = $this->refusal($root, $change);
+            $failure = FileWriter::refusal($root, $change);
 
             if ($failure === null && ! $this->apply($root, $change)) {
                 $failure = 'Could not write '.$change->path.'.';
@@ -657,7 +658,7 @@ final class SetupCommand extends Command
     private function writeState(string $root, ?string $before, string $state): array
     {
         $change = new FileChange(SetupState::PATH, $before, $state);
-        $refusal = $this->refusal($root, $change);
+        $refusal = FileWriter::refusal($root, $change);
 
         if ($refusal !== null) {
             return [false, $refusal];
@@ -695,82 +696,23 @@ final class SetupCommand extends Command
     }
 
     /**
-     * Why a change must not be written now, or null: its path became unsafe, or the
-     * file no longer holds what the plan showed.
-     *
-     * @author michtio
-     */
-    private function refusal(string $root, FileChange $change): ?string
-    {
-        try {
-            PathGuard::assertSafe($root, $change->path);
-        } catch (SetupException $exception) {
-            return $exception->getMessage();
-        }
-
-        if (PlannedFile::read($root, $change->path) !== $change->before) {
-            return $change->path.' changed since the plan was shown; it was not written.';
-        }
-
-        return null;
-    }
-
-    /**
-     * Write or delete one file; false when the filesystem refused.
+     * Write or delete one file and print what was done; false when the filesystem refused.
      *
      * @author michtio
      */
     private function apply(string $root, FileChange $change): bool
     {
-        $file = $root.'/'.$change->path;
-
-        if ($change->after === null) {
-            if (is_file($file) && ! unlink($file)) {
-                return false;
-            }
-
-            $this->removeEmptyParents($root, dirname($change->path));
-
-            $this->line('Deleted '.$change->path);
-
-            return true;
-        }
-
-        $directory = dirname($file);
-
-        if (! is_dir($directory) && ! mkdir($directory, 0777, true) && ! is_dir($directory)) {
+        if (! FileWriter::write($root, $change)) {
             return false;
         }
 
-        if (file_put_contents($file, $change->after) === false) {
-            return false;
-        }
-
-        if ($change->executable && ! chmod($file, (fileperms($file) & 0777) | 0111)) {
-            return false;
-        }
-
-        $this->line(($change->before === null ? 'Created ' : 'Updated ').$change->path);
+        $verb = match (true) {
+            $change->after === null => 'Deleted',
+            $change->before === null => 'Created',
+            default => 'Updated',
+        };
+        $this->line($verb.' '.$change->path);
 
         return true;
-    }
-
-    /**
-     * Remove directories left empty by a deletion, up to (not including) .ai/guidelines/.
-     *
-     * @author michtio
-     */
-    private function removeEmptyParents(string $root, string $relative): void
-    {
-        while (! in_array($relative, ['.', '', '.ai', '.ai/guidelines'], true)) {
-            $directory = $root.'/'.$relative;
-
-            if (! is_dir($directory) || (new \FilesystemIterator($directory))->valid()) {
-                return;
-            }
-
-            rmdir($directory);
-            $relative = dirname($relative);
-        }
     }
 }
