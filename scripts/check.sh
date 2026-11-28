@@ -22,6 +22,12 @@
 #                  by scripts/refresh-laravel-data.sh, read here without it)
 #   hand-back      scripts/handback_check.py (an outside builder's hand-back has every
 #                  required line; docs/brief-format.md)
+#   lexical        scripts/lexical_route.py (BM25 of evals/trigger-sets against the skill
+#                  listings, checked against evals/routing-baseline.json)
+#   facts          scripts/facts_check.py (every behaviour case in evals/behavior-sets pins
+#                  the text its answer depends on; builder cases run once)
+#   release        scripts/release_evals.py with a stub claude that answers with a usage
+#                  limit: the run must stop as an error (exit 3), never score a failure
 # Each check must also FAIL on its bad fixture in evals/fixtures/; those negative
 # tests run here too, so a check that silently stops checking turns CI red.
 # Later slices append their gates.
@@ -121,6 +127,39 @@ gate      "hand-back checker passes on evals/fixtures/handback/complete.md" pyth
 must_fail "hand-back self-test (no working-tree lock line)" "missing line: Lock check (working tree)" python3 scripts/handback_check.py --brief evals/fixtures/handback/brief.md evals/fixtures/handback/missing-lock-line.md
 gate      "agent rules pass on evals/fixtures/valid" python3 scripts/agent_budget.py --root evals/fixtures/valid
 gate      "skill rules pass on evals/fixtures/valid" bash scripts/validate-skills.sh --root evals/fixtures/valid
+
+# must_stop NAME PATTERN COMMAND...: the command must exit 3 (stopped at a usage limit, never a scored
+# failure) and its output must match PATTERN.
+must_stop() {
+    name=$1
+    pattern=$2
+    shift 2
+    "$@" >"$log" 2>&1
+    code=$?
+    if [ "$code" -ne 3 ]; then
+        printf 'FAIL  %s (expected exit 3, got %s)\n' "$name" "$code"
+        sed 's/^/      /' "$log"
+        failed=1
+    elif ! grep -qF -- "$pattern" "$log"; then
+        printf 'FAIL  %s (output did not contain: %s)\n' "$name" "$pattern"
+        sed 's/^/      /' "$log"
+        failed=1
+    else
+        printf 'ok    %s\n' "$name"
+    fi
+}
+
+# Evals (S11): the lexical routing baseline, the facts every behaviour case pins, and the release
+# runner's usage-limit stop. No model call: the release line runs the stub claude-limit.
+gate      "lexical routing (trigger queries hold their ranks in evals/routing-baseline.json)" python3 scripts/lexical_route.py
+must_fail "lexical self-test (a listing flooded with its siblings' text)" "routing regression" python3 scripts/lexical_route.py --self-test
+gate      "facts (every behaviour case pins the text its answer depends on)" python3 scripts/facts_check.py
+must_fail "facts self-test (builder case with runs 2)" "on a builder case" python3 scripts/facts_check.py evals/fixtures/facts/builder-runs-2.json
+must_fail "facts self-test (case with no facts)" "no facts" python3 scripts/facts_check.py evals/fixtures/facts/no-facts.json
+must_fail "facts self-test (pattern gone from its file)" "no longer contains" python3 scripts/facts_check.py evals/fixtures/facts/stale-fact.json
+must_stop "release evals self-test (a usage limit stops the run as an error, exit 3)" "stopped at a usage limit" \
+    python3 scripts/release_evals.py --only planner-avoid-verdict --workers 1 --retries 1 --no-cache \
+    --claude-bin evals/fixtures/stub-claude/claude-limit
 
 if [ "$failed" -ne 0 ]; then
     echo "check.sh: FAILED"

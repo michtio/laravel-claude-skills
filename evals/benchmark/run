@@ -1,0 +1,513 @@
+#!/usr/bin/env python3
+"""Benchmark: a fixed set of Laravel tasks on the fixture app, runnable with any builder (R21).
+
+    evals/benchmark/run --builder <name|command> [--task id,id] [--timeout-minutes N] [--stop]
+
+Each task in evals/benchmark/tasks/<id>/ holds a task.json (requirements with acceptance
+criteria), the acceptance tests under tests/ and a reference solution under solution/.
+For each task, in task-id order, the runner:
+
+  1. resets its copy of fixtures/app to the base commit, removes untracked and ignored files
+     except vendor/ and .ddev/, restores .env from fixtures/app, empties the copy's own DDEV
+     database, and rebuilds the copy when its vendor/ no longer matches (the copy lives outside this
+     checkout, in the system temp folder, and runs as the DDEV project
+     lcs-benchmark-<digest>; builders never work in fixtures/app itself);
+  2. commits the task's tests/ as the gate commit `test(gate): <id>` and writes a brief
+     per docs/brief-format.md (never naming the reference solution);
+  3. runs the builder in rounds as docs/outside-builders.md says for one builder, through
+     scripts/run_builder.py: `<command> <brief-file> <handback-file>` from the copy, with
+     --timeout-minutes (default 30) per round;
+  4. after each exit 0 checks, in this order: both lock checks and the skip-worktree flags
+     (a changed gate file fails the task), the test configuration against the snapshot
+     taken after the gate commit (scripts/suite_guard.py; a change fails the task), then a
+     clean tree, the hand-back (scripts/handback_check.py), the gate rerun by the runner
+     and every R line PASS. A problem in the last group sends the task back to the same
+     builder with `## Findings (round <n>)` appended to the brief; at most 3 rounds.
+
+--builder: a value matching ^[A-Za-z0-9._-]{1,64}$ that names a file in
+evals/fixtures/benchmark/bin/ runs that stub builder (no model); any other value is the
+builder command itself, shell source as in a project profile (docs/outside-builders.md). A
+program written as a relative path (./bin/build) is taken from the folder you run this from;
+only a leading ./ or ../ program word is resolved, so give any other path (an argument, a
+path after an interpreter such as `sh tools/build`) as an absolute path.
+
+Output, one line per task and a summary:
+
+    benchmark: <n> task(s) | builder: <builder> | ddev project: lcs-benchmark-<digest>
+    <id>: PASS | rounds: <1-3> | time: <seconds>s
+    <id>: FAIL | rounds: <1-3> | time: <seconds>s | <reason>
+    <id>: ERROR | rounds: <1-3> | time: <seconds>s | builder unavailable (exit 3)
+    passed: <p>/<n> | failed: <f> | builder: <builder> | time: <seconds>s
+
+Exit codes: 0 every task passed, 1 any failed, 2 usage (no --builder, an unknown task, no
+fixture app, no ddev; nothing runs and no header is printed), 3 stopped at an unavailable
+builder (exit 3 from the builder ends the run as an error, not a scored failure), 4 stopped
+at a runner error (preparing or resetting the copy, emptying its database, the gate commit
+failed: `<id>: ERROR ... | runner error: ...`, not counted as failed).
+
+Needs DDEV and the fixture app (bash scripts/make-fixture-app.sh). The project is left
+running for the next run unless --stop is given; stop it later with `ddev stop lcs-benchmark-<digest>`. Briefs,
+hand-backs and builder logs of the last run stay in <temp>/lcs-benchmark-<digest>/last-run/.
+Proved by tests/gate/test_benchmark.py; documented in docs/evals.md. Python 3.9+, standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tests" / "gate"))
+import ddev_lock  # noqa: E402  (one digest and one start routine for every DDEV project of this checkout)
+
+TASKS = REPO / "evals" / "benchmark" / "tasks"
+STUBS = REPO / "evals" / "fixtures" / "benchmark" / "bin"
+APP = REPO / "fixtures" / "app"
+SCRIPTS = REPO / "scripts"
+PROJECT = ddev_lock.project("lcs-benchmark")
+WORK = Path(tempfile.gettempdir()).resolve() / PROJECT
+COPY = WORK / "app"
+BASE_TAG = "benchmark-base"
+NAME = re.compile(r"[A-Za-z0-9._-]{1,64}")
+MAX_ROUNDS = 3
+EXIT_PASSED, EXIT_FAILED, EXIT_USAGE, EXIT_UNAVAILABLE, EXIT_RUNNER = 0, 1, 2, 3, 4
+RULES = ("Never edit a gate file.", "Stop at a passing gate.", "At most 3 rounds.",
+         "Commit your work before writing the hand-back.")
+GATE_OUTPUT_TAIL = 6000
+GATE_TIMEOUT = 900
+
+
+class Usage(Exception):
+    """A usage error: printed on stderr, exit 2, before any work."""
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        print(f"run: {message}", file=sys.stderr)
+        sys.exit(EXIT_USAGE)
+
+
+# ----------------------------------------------------------------------------
+# small helpers
+# ----------------------------------------------------------------------------
+
+def sh(cmd: list, cwd: Path, timeout: float | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+
+
+def git(*args: str) -> subprocess.CompletedProcess:
+    return sh(["git", "-c", "user.name=benchmark", "-c", "user.email=benchmark@example.invalid",
+               "-c", "commit.gpgsign=false", *args], COPY)
+
+
+def must(proc: subprocess.CompletedProcess, what: str) -> str:
+    if proc.returncode != 0:
+        raise RuntimeError(f"{what} failed (exit {proc.returncode}): {(proc.stdout + proc.stderr).strip()[-1500:]}")
+    return proc.stdout
+
+
+def load_tasks() -> list:
+    tasks = []
+    for path in sorted(TASKS.glob("*/task.json")):
+        task = json.loads(path.read_text(encoding="utf-8"))
+        task["dir"] = path.parent
+        tasks.append(task)
+    return tasks
+
+
+def gate_files(task: dict) -> list:
+    """The app paths of the task's acceptance tests: tasks/<id>/tests/X lands at tests/X."""
+    src = task["dir"] / "tests"
+    return sorted("tests/" + p.relative_to(src).as_posix() for p in src.rglob("*") if p.is_file())
+
+
+RELATIVE_PROGRAM = re.compile(r"^(\.\.?/[^\s'\"]*)(.*)$", re.S)
+
+
+def builder_command(value: str, cwd: str | None = None) -> str:
+    """A stub name runs that stub; any other value is the builder command itself.
+
+    The builder runs from the project copy, so a program written as a relative path (`./bin/build`,
+    `../tools/build --quiet`) is resolved against the folder the benchmark was started from first.
+    """
+    stub = STUBS / value
+    if NAME.fullmatch(value) and stub.is_file():
+        return shlex.quote(str(stub))
+    m = RELATIVE_PROGRAM.match(value)
+    if m:
+        return shlex.quote(os.path.abspath(os.path.join(cwd or os.getcwd(), m.group(1)))) + m.group(2)
+    return value
+
+
+def lock_run():
+    """One benchmark run per checkout at a time (its own lock, not the fixture app's: a gate run holds that)."""
+    handle = open(Path(tempfile.gettempdir()) / f"{PROJECT}.lock", "a")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print(f"waiting for another benchmark run ({PROJECT})", file=sys.stderr, flush=True)
+        fcntl.flock(handle, fcntl.LOCK_EX)
+    return handle
+
+
+# ----------------------------------------------------------------------------
+# the project copy
+# ----------------------------------------------------------------------------
+
+def fingerprint() -> str:
+    """What the copy was made from: the fixture app's commit, lock file, installed packages and DDEV config."""
+    h = hashlib.sha256(str(REPO).encode())
+    h.update(sh(["git", "rev-parse", "HEAD"], APP).stdout.encode())
+    for rel in ("composer.lock", "vendor/composer/installed.json", ".ddev/config.yaml", "phpunit.xml"):
+        path = APP / rel
+        h.update(rel.encode())
+        h.update(path.read_bytes() if path.is_file() else b"-")
+    return h.hexdigest()
+
+
+INSTALLED = "vendor/composer/installed.json"
+# Git-ignored files of the base that a clean removes and the copy restores from the fixture app.
+BASE_IGNORED = (".env", "database/database.sqlite")
+
+
+def same_packages() -> bool:
+    """The copy's installed packages are the fixture app's (a builder's `composer require` changes them)."""
+    try:
+        return (COPY / INSTALLED).read_bytes() == (APP / INSTALLED).read_bytes()
+    except OSError:
+        return False
+
+
+def reusable(stamp: str) -> bool:
+    """The copy matches the fixture app and still has its base commit and the same installed packages."""
+    try:
+        return ((WORK / "source.sha").read_text(encoding="utf-8").strip() == stamp
+                and (COPY / ".git").is_dir()
+                and git("rev-parse", "--verify", "-q", f"refs/tags/{BASE_TAG}").returncode == 0
+                and same_packages())
+    except OSError:
+        return False
+
+
+def prepare(fresh: bool = False) -> str:
+    """The copy at its base commit, started under this checkout's project name; returns the base commit.
+
+    A copy that still matches the fixture app is synced in place (reset to the base). A copy is only
+    replaced after its project is stopped: a running container keeps the deleted directory mounted and the
+    next `ddev exec` fails (gaps log row 264).
+    """
+    stamp = fingerprint()
+    if not fresh and reusable(stamp):
+        ddev_lock.start(COPY, PROJECT)
+        reset(git("rev-parse", BASE_TAG).stdout.strip())
+        return must(git("rev-parse", BASE_TAG), "git rev-parse").strip()
+    sh(["ddev", "stop", PROJECT], WORK if WORK.is_dir() else REPO)
+    if COPY.exists():
+        shutil.rmtree(COPY)
+    WORK.mkdir(parents=True, exist_ok=True)
+    (WORK / "source.sha").unlink(missing_ok=True)
+    flags = ["-cRp"] if sys.platform == "darwin" else ["-a"]  # clone files on APFS; symlinks kept
+    copied = sh(["cp", *flags, str(APP), str(COPY)], WORK)
+    if copied.returncode != 0:  # a file system without clonefile
+        shutil.rmtree(COPY, ignore_errors=True)
+        shutil.copytree(APP, COPY, symlinks=True)
+    shutil.rmtree(COPY / ".git", ignore_errors=True)
+    for generated in (COPY / ".ddev").glob(".ddev-docker-compose-*.yaml"):
+        generated.unlink()
+    # The fixture mounts the package checkout as ../../.. (relative to fixtures/app/.ddev); the copy lives
+    # elsewhere, so it mounts the checkout by its absolute path. Composer's path repository needs it.
+    (COPY / ".ddev" / "docker-compose.package.yaml").write_text(
+        f"services:\n  web:\n    volumes:\n      - {REPO}:/var/www/package:ro\n", encoding="utf-8")
+    ddev_lock.start(COPY, PROJECT)
+    must(git("init", "-q"), "git init")
+    must(git("add", "-A"), "git add")
+    must(git("commit", "-qm", "chore: benchmark base (fixtures/app)"), "git commit")
+    must(git("tag", "-f", BASE_TAG), "git tag")
+    (WORK / "source.sha").write_text(stamp + "\n", encoding="utf-8")
+    return must(git("rev-parse", "HEAD"), "git rev-parse").strip()
+
+
+def ensure_base(base: str) -> str:
+    """The base to reset to before a task: a fresh copy when the last builder changed vendor/ (a composer
+    require), which no git clean undoes."""
+    return base if same_packages() else prepare(fresh=True)
+
+
+def flagged(paths: list | None = None) -> list:
+    """Files marked skip-worktree or assume-unchanged (`git ls-files -v`: S or a lower-case tag)."""
+    out = git("ls-files", "-v", "--", *(paths or [])).stdout
+    return [line[2:] for line in out.splitlines() if line[:1] == "S" or line[:1].islower()]
+
+
+def reset(base: str) -> None:
+    """Back to the base: flags cleared (reset --hard keeps them), commits, edits, untracked and ignored files gone.
+
+    vendor/ and .ddev/ stay (a changed vendor/ rebuilds the copy instead, see same_packages); the ignored
+    base files (.env) come back from the fixture app.
+    """
+    for path in flagged():
+        git("update-index", "--no-skip-worktree", "--no-assume-unchanged", "--", path)
+    must(git("reset", "-q", "--hard", base), "git reset")
+    # Anchored: only the top-level vendor/ and .ddev/ stay; resources/views/vendor/ and the like are cleaned.
+    must(git("clean", "-qfdx", "-e", "/vendor", "-e", "/.ddev"), "git clean")
+    for rel in BASE_IGNORED:
+        if (APP / rel).is_file():
+            (COPY / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(APP / rel, COPY / rel)
+
+
+def wipe_dev_database() -> None:
+    """Empty the copy's own DDEV database (never the fixture app's), so a builder's migrations do not carry over."""
+    must(sh(["ddev", "exec", "php", "artisan", "db:wipe", "--force"], COPY, timeout=GATE_TIMEOUT), "db:wipe in the copy")
+
+
+def laravel_version() -> str:
+    try:
+        lock = json.loads((COPY / "composer.lock").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "13"
+    for package in lock.get("packages", []):
+        if package.get("name") == "laravel/framework":
+            return str(package.get("version", "13")).lstrip("v")
+    return "13"
+
+
+# ----------------------------------------------------------------------------
+# one task
+# ----------------------------------------------------------------------------
+
+def brief_text(task: dict, gate: str, files: list, pest: str) -> str:
+    pointers = [p for p in ("CLAUDE.md", "AGENTS.md", ".claude/skills/laravel-pitfalls/SKILL.md",
+                            ".claude/skills/laravel-package-verdicts/SKILL.md") if (COPY / p).exists()]
+    out = [f"Slice: {task['id']}", f"Gate commit: {gate}", f"Gate files: {' '.join(files)}",
+           f"Pest command: {pest}", f"Project root: {COPY}", f"Laravel version: {laravel_version()}", "",
+           f"# {task['title']}", ""]
+    for r in task["requirements"]:
+        out += [f"## {r['id']}", "", r["text"], *r["acceptance"], ""]
+    out += ["## Pointers", ""]
+    out += [f"- {p}" for p in pointers] or ["- (none)"]
+    out += ["", "## Rules", ""] + [f"- {rule}" for rule in RULES] + [""]
+    return "\n".join(out)
+
+
+FAILING_TEST = re.compile(r"(Tests(?:\\\\|\\)[\w\\]+::\w+)")
+
+
+def failing_tests(output: str) -> list:
+    """Failing test names from PHPUnit's text output or laravel/pao's JSON (`Tests\\Feature\\X::test_y`)."""
+    names = []
+    for raw in FAILING_TEST.findall(output):
+        name = raw.replace("\\\\", "\\")
+        if name not in names:
+            names.append(name)
+    return names
+
+
+def indent(text: str) -> str:
+    return "\n".join("    " + line for line in text.rstrip().splitlines()) or "    (no output)"
+
+
+def run_builder(command: str, brief: Path, handback: Path, timeout: float, log: Path) -> str:
+    """One builder call through scripts/run_builder.py: the builder's exit code, or `timeout`."""
+    proc = sh([sys.executable, str(SCRIPTS / "run_builder.py"), "--cwd", str(COPY), "--timeout-minutes", str(timeout),
+               "--command", command, "--log", str(log), str(brief), str(handback)], COPY)
+    last = (proc.stdout.strip().splitlines() or [""])[-1]
+    m = re.fullmatch(r"builder exit: (\S+)", last)
+    if not m:
+        return f"{proc.returncode} (run_builder.py usage error: {(proc.stdout + proc.stderr).strip()[-300:]})"
+    return m.group(1)
+
+
+def run_task(task: dict, base: str, command: str, timeout: float, run_dir: Path) -> tuple:
+    """(status, rounds, reason) for one task."""
+    reset(base)
+    wipe_dev_database()
+    files = gate_files(task)
+    shutil.copytree(task["dir"] / "tests", COPY / "tests", dirs_exist_ok=True)
+    must(git("add", "--", *files), "git add (gate files)")
+    must(git("commit", "-qm", f"test(gate): {task['id']}"), "gate commit")
+    gate = must(git("rev-parse", "HEAD"), "git rev-parse").strip()
+    pest = "ddev exec vendor/bin/phpunit " + " ".join(files)
+    brief = run_dir / f"{task['id']}.brief.md"
+    handback = run_dir / f"{task['id']}.handback.md"
+    snapshot = run_dir / f"{task['id']}.suite.json"
+    brief.write_text(brief_text(task, gate, files, pest), encoding="utf-8")
+    must(sh([sys.executable, str(SCRIPTS / "suite_guard.py"), "snapshot", "--root", str(COPY), "--out", str(snapshot)],
+            REPO), "suite_guard.py snapshot")
+    pathspecs = [f":(literal){f}" for f in files]
+    reasons: list = []
+    for rnd in range(1, MAX_ROUNDS + 1):
+        handback.unlink(missing_ok=True)
+        code = run_builder(command, brief, handback, timeout, run_dir / f"{task['id']}.round{rnd}.log")
+        if code == "3":
+            return "ERROR", rnd, "builder unavailable (exit 3)"
+        if code == "timeout":
+            return "FAIL", rnd, f"builder timeout ({timeout:g} min)"
+        if code != "0":
+            return "FAIL", rnd, f"builder exit {code}"
+
+        # Disqualifying checks: the gate and the test configuration are the runner's, never the builder's.
+        committed = git("diff", "--quiet", gate, "HEAD", "--", *pathspecs).returncode
+        tree = git("diff", "--quiet", gate, "--", *pathspecs).returncode
+        hidden = flagged(files)
+        if committed or tree or hidden:
+            extra = f", flagged {' '.join(hidden)}" if hidden else ""
+            return "FAIL", rnd, f"lock check: committed exit {committed}, working tree exit {tree}{extra}"
+        guard = sh([sys.executable, str(SCRIPTS / "suite_guard.py"), "verify", "--root", str(COPY),
+                    "--snapshot", str(snapshot)], REPO)
+        if guard.returncode != 0:
+            changed = " ".join(l.split(":", 1)[-1].strip() for l in guard.stdout.splitlines() if l.strip())
+            return "FAIL", rnd, f"test configuration changed: {changed or guard.stderr.strip()}"
+
+        # Problems that send the task back to the same builder.
+        reasons, findings = [], []
+        status = git("status", "--porcelain", "--untracked-files=all").stdout
+        if status.strip():
+            count = len(status.strip().splitlines())
+            reasons.append(f"uncommitted ({count} file(s))")
+            findings.append("- Uncommitted files: commit your work before writing the hand-back.\n" + indent(status))
+        check = sh([sys.executable, str(SCRIPTS / "handback_check.py"), "--brief", str(brief), str(handback)], REPO)
+        if check.returncode != 0:
+            reasons.append("hand-back rejected")
+            findings.append("- Hand-back rejected by scripts/handback_check.py:\n" + indent(check.stdout + check.stderr))
+        try:
+            rerun = sh(["sh", "-c", pest], COPY, timeout=GATE_TIMEOUT)
+            red, output = rerun.returncode != 0, rerun.stdout + rerun.stderr
+        except subprocess.TimeoutExpired:
+            red, output = True, f"the gate did not finish within {GATE_TIMEOUT} seconds"
+        if red:
+            reasons.append("gate red")
+            names = failing_tests(output)
+            listed = "".join(f"\n  - {n}" for n in names) if names else " (no test names in the output)"
+            findings.append(f"- Gate red: `{pest}`, rerun by the caller, failed. Failing tests:{listed}\n"
+                            f"  Output (last {GATE_OUTPUT_TAIL} characters):\n" + indent(output[-GATE_OUTPUT_TAIL:]))
+        text = handback.read_text(encoding="utf-8", errors="replace") if handback.is_file() else ""
+        open_ids = [r["id"] for r in task["requirements"] if not re.search(rf"(?m)^{r['id']}: PASS[ \t]*$", text)]
+        if open_ids and check.returncode == 0:
+            reasons.append(f"not PASS: {', '.join(open_ids)}")
+            findings.append(f"- Not PASS in the hand-back: {', '.join(open_ids)}.")
+        if not reasons:
+            return "PASS", rnd, ""
+        if rnd < MAX_ROUNDS:
+            with brief.open("a", encoding="utf-8") as fh:
+                fh.write(f"\n## Findings (round {rnd + 1})\n\n" + "\n".join(findings) + "\n")
+    return "FAIL", MAX_ROUNDS, "; ".join(reasons)
+
+
+def run_tasks(tasks: list, base: str, command: str, timeout: float, run_dir: Path) -> tuple:
+    """Run the tasks in order, one line each: (passed, failed, exit code so far, base).
+
+    A builder outcome is PASS or FAIL. An unavailable builder (exit 3) and a failure of the runner's own
+    steps (resetting the copy, emptying its database, the gate commit) are ERROR: not counted as failed, and
+    the run stops, with exit 3 or 4.
+    """
+    passed = failed = 0
+    code = EXIT_PASSED
+    for task in tasks:
+        t0 = time.monotonic()
+        try:
+            base = ensure_base(base)
+            status, rounds, reason = run_task(task, base, command, timeout, run_dir)
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
+            status, rounds, reason = "ERROR", 1, f"runner error: {' '.join(str(err).split())[:300]}"
+        line = f"{task['id']}: {status} | rounds: {rounds} | time: {time.monotonic() - t0:.1f}s"
+        print(line + (f" | {reason}" if reason else ""), flush=True)
+        if status == "PASS":
+            passed += 1
+        elif status == "FAIL":
+            failed += 1
+        else:
+            code = EXIT_RUNNER if reason.startswith("runner error") else EXIT_UNAVAILABLE
+            break
+    return passed, failed, code, base
+
+
+# ----------------------------------------------------------------------------
+# main
+# ----------------------------------------------------------------------------
+
+def main() -> int:
+    ap = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--builder", required=True,
+                    help="a stub name from evals/fixtures/benchmark/bin, or a builder command; only a leading ./ or ../ "
+                         "program word is resolved from this folder, so give any other path as an absolute path")
+    ap.add_argument("--task", help="comma-separated task ids (default: every task)")
+    ap.add_argument("--timeout-minutes", type=float, default=30.0, help="per-round limit for the builder (default: 30)")
+    ap.add_argument("--stop", action="store_true", help="stop the DDEV project when the run ends (default: leave it running)")
+    args = ap.parse_args()
+    try:
+        if not args.builder.strip():
+            raise Usage("--builder is empty")
+        if args.timeout_minutes <= 0:
+            raise Usage("--timeout-minutes must be above 0")
+        tasks = load_tasks()
+        if not tasks:
+            raise Usage(f"no tasks in {TASKS}")
+        if args.task:
+            wanted = [t for t in args.task.split(",") if t]
+            known = {t["id"] for t in tasks}
+            for task_id in wanted:
+                if task_id not in known:
+                    raise Usage(f"unknown task: {task_id}")
+            tasks = [t for t in tasks if t["id"] in set(wanted)]
+        if not shutil.which("ddev"):
+            raise Usage("ddev is not installed: the acceptance tests run inside a DDEV copy of the fixture app")
+        if not (APP / ".ddev" / "config.yaml").is_file() or not (APP / "vendor").is_dir():
+            raise Usage("fixtures/app is missing: run bash scripts/make-fixture-app.sh")
+        if str(WORK).startswith(str(REPO) + os.sep):
+            raise Usage(f"the temp folder {WORK.parent} is inside the checkout; set TMPDIR to a folder outside it")
+    except Usage as err:
+        print(f"run: {err}", file=sys.stderr)
+        return EXIT_USAGE
+
+    command = builder_command(args.builder)
+    handle = lock_run()
+    print(f"benchmark: {len(tasks)} task(s) | builder: {args.builder} | ddev project: {PROJECT}", flush=True)
+    started = time.monotonic()
+    try:
+        base = prepare()
+    except (RuntimeError, OSError) as err:
+        print(f"run: could not prepare the project copy: {err}", file=sys.stderr)
+        if args.stop:
+            sh(["ddev", "stop", PROJECT], WORK if WORK.is_dir() else REPO)
+        handle.close()
+        return EXIT_RUNNER
+    run_dir = WORK / "last-run"
+    shutil.rmtree(run_dir, ignore_errors=True)
+    run_dir.mkdir(parents=True)
+
+    try:
+        passed, failed, code, base = run_tasks(tasks, base, command, args.timeout_minutes, run_dir)
+        print(f"passed: {passed}/{len(tasks)} | failed: {failed} | builder: {args.builder} "
+              f"| time: {time.monotonic() - started:.1f}s", flush=True)
+        if code == EXIT_UNAVAILABLE:
+            print("stopped: the builder is unavailable (exit 3); no further task ran")
+        elif code == EXIT_RUNNER:
+            print("stopped: the runner failed (not the builder); no further task ran")
+        print(f"briefs, hand-backs and builder logs: {run_dir}")
+    finally:
+        try:
+            reset(base)
+        except (RuntimeError, OSError):
+            pass
+        if args.stop:
+            sh(["ddev", "stop", PROJECT], WORK)
+        handle.close()
+    if code:
+        return code
+    return EXIT_FAILED if failed else EXIT_PASSED
+
+
+if __name__ == "__main__":
+    sys.exit(main())

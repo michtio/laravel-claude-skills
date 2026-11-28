@@ -1,0 +1,8 @@
+#!/bin/sh
+# Stub `claude` for the release-eval tests: every call answers with the seat's
+# usage-limit message as a stream-json result event, as `claude -p` does once
+# the limit is hit, and exits 1. When STUB_CLAUDE_LOG names a file, each call
+# appends one line to it, so a test can count the calls itself.
+[ -n "${STUB_CLAUDE_LOG:-}" ] && printf 'call\n' >> "$STUB_CLAUDE_LOG"
+printf '%s\n' '{"type":"result","subtype":"success","is_error":true,"result":"You'"'"'ve hit your 5-hour limit · resets 7:10am"}'
+exit 1

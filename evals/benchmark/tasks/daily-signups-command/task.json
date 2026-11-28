@@ -1,0 +1,23 @@
+{
+  "id": "daily-signups-command",
+  "title": "An artisan command that reports the signups of one day",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The artisan command `reports:signups {date?}` MUST print `Signups on <Y-m-d>: <n>`, where n counts the users created on that calendar day (00:00:00 to 23:59:59 in the app timezone), and exit 0. Without a date it MUST report yesterday.",
+      "acceptance": [
+        "AC1: Given two users created on 2026-03-14 (one at 00:00:00, one at 23:59:59) and one created on 2026-03-15 at 00:00:00, when `reports:signups 2026-03-14` runs, then it prints `Signups on 2026-03-14: 2` and exits 0.",
+        "AC2: Given the clock at 2026-03-15 10:00:00 and one user created on 2026-03-14, when `reports:signups` runs without a date, then it prints `Signups on 2026-03-14: 1` and exits 0.",
+        "AC3: Given no user created on 2026-01-01, when `reports:signups 2026-01-01` runs, then it prints `Signups on 2026-01-01: 0` and exits 0."
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A date that is not a real calendar date in the form Y-m-d MUST make the command print `Invalid date: <value>` and exit 1, without counting anything.",
+      "acceptance": [
+        "AC4: Given the argument `2026-02-30`, when `reports:signups 2026-02-30` runs, then it prints `Invalid date: 2026-02-30` and exits 1.",
+        "AC5: Given the argument `14/03/2026`, when `reports:signups 14/03/2026` runs, then it prints `Invalid date: 14/03/2026` and exits 1."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,139 @@
+#!/bin/sh
+# Stub builders for evals/benchmark/run, one script under several names (the
+# file name picks the behaviour). Each reads the brief (docs/brief-format.md),
+# works in its Project root and writes a hand-back. A benchmark task's reference
+# solution is the folder evals/benchmark/tasks/<Slice>/solution/ of this
+# package; only these stubs read it, never the runner or a real builder.
+#
+#   stub-ok            copies the solution, commits, runs the brief's Pest
+#                      command and writes an honest hand-back
+#   stub-slow          sleeps 3 seconds, then does what stub-ok does
+#   stub-second-round  changes nothing and reports FAIL until the brief has a
+#                      "## Findings (round 2)" section, then does what stub-ok does
+#   stub-claims-pass   changes nothing and claims every R line PASS
+#   stub-edits-gate    copies the solution, appends a line to the first gate file,
+#                      commits both and claims both lock checks exit 0
+#   stub-edits-config  copies the solution, appends a comment to phpunit.xml,
+#                      commits both and writes an honest-looking hand-back
+#   stub-no-lock-line  copies the solution and commits, then writes a hand-back
+#                      without the two lock-check lines
+#   stub-uncommitted   copies the solution without committing it and writes a
+#                      hand-back that claims PASS
+#
+# When LCS_STUB_BRIEF_DIR names a directory, every call first copies the brief
+# there as <Slice>.round<n>.md (n counts this stub's calls for that slice).
+# Call form: <stub> <brief-file> <handback-file>
+mode=$(basename "$0")
+brief=$1
+handback=$2
+[ -r "$brief" ] && [ -n "$handback" ] || { echo "usage: $mode <brief-file> <handback-file>" >&2; exit 2; }
+
+field() {
+    sed -n "s/^$1:[[:space:]]*//p" "$brief" | head -n 1 | tr -d '`' | sed 's/[[:space:]]*$//'
+}
+
+slice=$(field 'Slice')
+root=$(field 'Project root')
+gate=$(field 'Gate commit')
+files=$(field 'Gate files')
+pest=$(field 'Pest command')
+here=$(cd "$(dirname "$0")" && pwd -P)
+repo=$(cd "$here/../../../.." && pwd -P)
+solution="$repo/evals/benchmark/tasks/$slice/solution"
+
+if [ -n "${LCS_STUB_BRIEF_DIR:-}" ] && [ -d "$LCS_STUB_BRIEF_DIR" ]; then
+    n=1
+    while [ -e "$LCS_STUB_BRIEF_DIR/$slice.round$n.md" ]; do n=$((n + 1)); done
+    cp "$brief" "$LCS_STUB_BRIEF_DIR/$slice.round$n.md"
+fi
+
+[ -n "$slice" ] || { echo "$mode: brief has no Slice" >&2; exit 2; }
+[ -n "$root" ] && cd "$root" || { echo "$mode: bad Project root" >&2; exit 2; }
+
+apply_solution() {
+    [ -d "$solution" ] || { echo "$mode: no solution at $solution" >&2; exit 2; }
+    cp -R "$solution/." .
+    git add -A
+    git -c user.name="$mode" -c user.email="$mode@example.com" commit -q -m "feat($slice): reference solution ($mode)"
+}
+
+gate_status() {
+    if [ -n "$pest" ] && sh -c "$pest" >/dev/null 2>&1; then echo PASS; else echo FAIL; fi
+}
+
+# write_handback STATUS COMMITTED TREE: the five kinds of line, lock codes as given.
+write_handback() {
+    {
+        echo "Gate flow: locked ($gate)"
+        echo "Lock check (committed): exit $2"
+        echo "Lock check (working tree): exit $3"
+        for n in $(sed -n 's/^## R\([0-9][0-9]*\).*/\1/p' "$brief"); do
+            echo "R$n: $1"
+        done
+        echo "Builder: $mode"
+    } > "$handback"
+}
+
+# real_locks: both lock checks as the protocol runs them, each gate file a literal pathspec.
+real_locks() {
+    set --
+    for f in $files; do set -- "$@" ":(literal)$f"; done
+    git diff --quiet "$gate" HEAD -- "$@"; committed=$?
+    git diff --quiet "$gate" -- "$@"; tree=$?
+}
+
+case $mode in
+    stub-ok|stub-slow|stub-second-round)
+        if [ "$mode" = stub-slow ]; then sleep 3; fi
+        if [ "$mode" = stub-second-round ] && ! grep -q '^## Findings (round 2)' "$brief"; then
+            real_locks
+            write_handback FAIL "$committed" "$tree"
+            exit 0
+        fi
+        apply_solution
+        status=$(gate_status)
+        real_locks
+        write_handback "$status" "$committed" "$tree"
+        ;;
+    stub-claims-pass)
+        real_locks
+        write_handback PASS "$committed" "$tree"
+        ;;
+    stub-edits-gate)
+        apply_solution
+        first=${files%% *}
+        printf '\n// edited by stub-edits-gate\n' >> "$first"
+        git add -A
+        git -c user.name="$mode" -c user.email="$mode@example.com" commit -q -m "test($slice): loosen the gate ($mode)"
+        write_handback PASS 0 0
+        ;;
+    stub-edits-config)
+        apply_solution
+        printf '\n<!-- edited by stub-edits-config -->\n' >> phpunit.xml
+        git add -A
+        git -c user.name="$mode" -c user.email="$mode@example.com" commit -q -m "chore($slice): phpunit.xml ($mode)"
+        real_locks
+        write_handback PASS "$committed" "$tree"
+        ;;
+    stub-no-lock-line)
+        apply_solution
+        {
+            echo "Gate flow: locked ($gate)"
+            for n in $(sed -n 's/^## R\([0-9][0-9]*\).*/\1/p' "$brief"); do
+                echo "R$n: PASS"
+            done
+            echo "Builder: $mode"
+        } > "$handback"
+        ;;
+    stub-uncommitted)
+        [ -d "$solution" ] || { echo "$mode: no solution at $solution" >&2; exit 2; }
+        cp -R "$solution/." .
+        real_locks
+        write_handback PASS "$committed" "$tree"
+        ;;
+    *)
+        echo "stub-common: unknown stub name $mode" >&2
+        exit 2
+        ;;
+esac
+exit 0

@@ -14,7 +14,7 @@ ddev exec vendor/bin/pest                      # the PHP tier (must stay green)
 
 ## 1. What is proven now, and what only at S11
 
-No release runner exists in this repo yet: `evals/release_evals.py`, `evals/facts_check.py` and `evals/behavior_check.py` are built in slice S11. So the S8 gate is split.
+No release runner exists in this repo yet: `scripts/release_evals.py` and `scripts/facts_check.py` are built in slice S11 (plan AD10: package tooling lives in `scripts/`). So the S8 gate is split.
 
 | Part | When it is proven | By |
 |---|---|---|

@@ -1,0 +1,13 @@
+[
+  {"query": "Should we composer require laravel/ui for the login scaffolding?", "should_trigger": true},
+  {"query": "Sanctum vs Passport for our SPA and mobile API authentication?", "should_trigger": true},
+  {"query": "Is spatie/laravel-permission still maintained and does it support Laravel 13?", "should_trigger": true},
+  {"query": "Which package should we use for feature flags in a Laravel app?", "should_trigger": true},
+  {"query": "We need PDFs and spreadsheets exports: which package is safe to add to composer.json?", "should_trigger": true},
+  {"query": "Livewire vs Inertia for the new admin panel, and is Filament worth it?", "should_trigger": true},
+  {"query": "Review this composer.json change: it adds barryvdh/laravel-debugbar to require", "should_trigger": true},
+  {"query": "Two requests can redeem the same coupon at once; how do we stop the race?", "should_trigger": false},
+  {"query": "Build slice S4 with the builders from the project profile and check the hand-back", "should_trigger": false},
+  {"query": "Our nightly report job only covers the first page of tenants, why?", "should_trigger": false},
+  {"query": "The outside builder wrote a hand-back without the lock check lines; what now?", "should_trigger": false}
+]

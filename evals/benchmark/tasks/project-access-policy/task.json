@@ -1,0 +1,24 @@
+{
+  "id": "project-access-policy",
+  "title": "Projects that only their owner can read",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The app MUST store projects in a `projects` table (id, `user_id` referencing users, `name`, timestamps) through an `App\\Models\\Project` model with `name` and `user_id` mass assignable and an `owner()` relation to `App\\Models\\User`.",
+      "acceptance": [
+        "AC1: Given a user, when `Project::create(['user_id' => $user->id, 'name' => 'Apollo'])` is called, then the project's owner is that user."
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "GET `/projects/{project}` MUST require a signed-in user and answer the project's owner with 200 and the JSON `{\"id\": <id>, \"name\": <name>}`. The decision MUST live in a `ProjectPolicy` `view` ability: any other signed-in user gets 403, a guest asking for JSON gets 401, and an unknown id gets 404.",
+      "acceptance": [
+        "AC2: Given a project owned by Ada, when Ada requests /projects/{id} as JSON, then the response is 200 with the JSON {\"id\": <id>, \"name\": \"Apollo\"}.",
+        "AC3: Given a project owned by Ada, when Bob requests it as JSON, then the response is 403.",
+        "AC4: Given a project, when a guest requests it as JSON, then the response is 401.",
+        "AC5: Given no project with id 999, when Ada requests /projects/999 as JSON, then the response is 404.",
+        "AC6: Given a project owned by Ada, when the gate is asked whether Bob and Ada may `view` it, then Bob is denied and Ada is allowed."
+      ]
+    }
+  ]
+}

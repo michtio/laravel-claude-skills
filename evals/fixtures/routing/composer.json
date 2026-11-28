@@ -1,0 +1,9 @@
+{
+    "name": "acme/routing-fixture",
+    "description": "A minimal Laravel project the trigger queries of scripts/release_evals.py run in, so the pack's skills resolve through .claude/skills as after boost:install. It is not a real app.",
+    "type": "project",
+    "require": {
+        "php": "^8.3",
+        "laravel/framework": "^13.0"
+    }
+}

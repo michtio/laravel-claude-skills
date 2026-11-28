@@ -1,0 +1,10 @@
+[
+  {
+    "id": "self-test-no-facts",
+    "note": "Self-test: a behaviour case that pins no facts must fail the facts check (R19: a facts pin for every behaviour case).",
+    "prompt": "unused",
+    "expect_agent": "laravel-claude-skills:laravel-planner",
+    "runs": 1,
+    "facts": []
+  }
+]

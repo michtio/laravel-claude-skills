@@ -1,0 +1,36 @@
+{
+  "id": "payment-webhook-idempotency",
+  "title": "An idempotent payment webhook endpoint",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "POST `/webhooks/payments` MUST accept a JSON delivery `{\"id\": string, \"type\": string, \"amount\": integer}` and store it once in a `payment_events` table (id, a unique `event_id`, `type`, `amount`, timestamps) through an `App\\Models\\PaymentEvent` model, answering 200 with `{\"status\": \"stored\"}`.",
+      "acceptance": [
+        "AC1: Given a delivery {\"id\": \"evt_1\", \"type\": \"payment.succeeded\", \"amount\": 1250}, when it is posted to /webhooks/payments, then the response is 200 with the JSON {\"status\": \"stored\"} and payment_events holds one row with event_id evt_1, type payment.succeeded and amount 1250."
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "A repeated delivery of the same event id MUST NOT store a second row and MUST answer 200 with `{\"status\": \"duplicate\"}`, so the provider stops retrying. It MUST rely on the unique `event_id` index, not only on a lookup before the insert.",
+      "acceptance": [
+        "AC2: Given evt_1 was stored, when the same delivery is posted again, then the response is 200 with the JSON {\"status\": \"duplicate\"} and payment_events still holds one row.",
+        "AC3: Given the payment_events table, when two rows with the same event_id are inserted directly, then the database refuses the second with a unique constraint violation."
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "A delivery without a string `id`, a string `type` or an integer `amount` MUST answer 422 with a validation error for each missing field and store nothing.",
+      "acceptance": [
+        "AC4: Given a delivery {\"type\": \"payment.succeeded\"}, when it is posted, then the response is 422 with validation errors for id and amount, and payment_events is empty."
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The provider sends no CSRF token, so this route MUST be excluded from request-forgery protection, and only this route: every other POST route MUST still refuse a request without a token.",
+      "acceptance": [
+        "AC5: Given the app outside the testing environment, when a delivery is posted without a CSRF token, then the response is 200, not 419.",
+        "AC6: Given the app outside the testing environment and another POST route in the web group, when it is posted to without a CSRF token, then the response is 419."
+      ]
+    }
+  ]
+}

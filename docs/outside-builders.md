@@ -103,3 +103,7 @@ After every exit 0, in every round, the caller checks in this order:
 ## Order and fallback
 
 Builders run in the order listed in the project profile. When all of them are unavailable, failed, timed out, were disqualified or were not confirmed or trusted, the package's own builder, `laravel-builder`, builds the slice from the same brief, against the same gate commit. A gated build never stops silently: the report names each builder tried with its exit code or outcome, and the builder whose work passed on a `Builder: <name>` line.
+
+## Benchmark
+
+The package's benchmark runs a builder command through this protocol on fixed Laravel tasks and reports per task the result, the rounds used and the time taken: `evals/benchmark/run --builder <command>` from a checkout of this repository. See [evals.md](evals.md#benchmark).
