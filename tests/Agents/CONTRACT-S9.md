@@ -16,7 +16,7 @@ Set `GATE_DISCIPLINE_RULES=<path to the reference's scripts/pack_check/rules.tsv
 
 ## 1. What is proven now, and what only at S11
 
-The release runner (`evals/release_evals.py`, `facts_check.py`, `behavior_check.py`) is built in slice S11, so S9 splits as S8 did.
+The release runner (`scripts/release_evals.py`, `scripts/facts_check.py`) is built in slice S11, so S9 splits as S8 did.
 
 | Part | When it is proven | By |
 |---|---|---|
