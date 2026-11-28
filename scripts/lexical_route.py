@@ -79,10 +79,15 @@ def frontmatter_value(text: str, key: str) -> str:
     return raw.strip("'")
 
 
+def listing(text: str) -> tuple:
+    """The listing fields of a SKILL.md, (description, when_to_use): the one parser the routing and eval tools share."""
+    head = text.split("\n---", 1)[0]
+    return frontmatter_value(head, "description"), frontmatter_value(head, "when_to_use")
+
+
 def listing_of(text: str) -> str:
     """The listing of a SKILL.md: description, then ` - ` and when_to_use when it has one."""
-    head = text.split("\n---", 1)[0]
-    desc, when = frontmatter_value(head, "description"), frontmatter_value(head, "when_to_use")
+    desc, when = listing(text)
     return desc + (" - " + when if when else "")
 
 
