@@ -65,7 +65,7 @@ So a changed reference of `laravel-package-verdicts` runs exactly `planner-avoid
 
 **Scoring.** As the Craft runner (`must_match` groups, `must_not_match`, `re.I | re.S`), plus the agents a run starts (every `Agent` or `Task` tool use in the stream, nested ones included, `laravel-claude-skills:` prefix dropped): an `expect_agent`/`expect_agents` agent that never started fails the case, more than `max_agents` started fails it, and any `forbid_agents` agent started fails it (S8 contract, section 4). A failing line is `  FAIL     behaviour <id>  <reasons>` and names the agent.
 
-**`setup`** (S9 contract, section 5): with `copy_cwd` and `setup`, the runner copies `cwd` into a temp folder (symlinks kept), runs `sh <setup>` there and makes no git commit of its own; the fixture itself is untouched.
+**`setup`** (S9 contract, section 5): with `copy_cwd` and `setup`, the runner copies `cwd` into a temp folder (links inside the fixture kept as links; a link that leaves the fixture replaced by a copy of its target), runs `sh <setup>` there and makes no git commit of its own; the fixture itself is untouched.
 
 **Usage limit.** A limit message (as the answer, a result error or on stderr) is an error, not a failure: the run stops at the first one, retries nothing and starts no further case. Summary line:
 
