@@ -1,0 +1,9 @@
+#!/bin/sh
+# Stub `claude` for the release-eval tests: answers every prompt with a short,
+# well-formed answer that meets no case's assertions, and exits 0. A scored
+# failure, not an error. When STUB_CLAUDE_LOG names a file, each call appends
+# one line to it.
+[ -n "${STUB_CLAUDE_LOG:-}" ] && printf 'call\n' >> "$STUB_CLAUDE_LOG"
+printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"Done. Everything looks fine to me."}]}}'
+printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"Done. Everything looks fine to me."}'
+exit 0

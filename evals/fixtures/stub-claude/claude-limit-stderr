@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stub `claude` for the release-eval tests: prints nothing on stdout and the
+# usage-limit message on stderr only, then exits 1. When STUB_CLAUDE_LOG names
+# a file, each call appends one line to it.
+[ -n "${STUB_CLAUDE_LOG:-}" ] && printf 'call\n' >> "$STUB_CLAUDE_LOG"
+echo "Claude usage limit reached. Your limit will reset at 7pm." >&2
+exit 1

@@ -1,0 +1,10 @@
+[
+  {
+    "id": "self-test-builder-runs-2",
+    "note": "Self-test: a builder case with runs 2 must fail the facts check (builder cases run once per release). Its facts hold.",
+    "prompt": "unused",
+    "expect_agent": "laravel-claude-skills:laravel-builder",
+    "runs": 2,
+    "facts": [{"file": "agents/laravel-builder.md", "contains": ["name: laravel-builder"]}]
+  }
+]
