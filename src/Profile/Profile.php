@@ -109,7 +109,7 @@ final class Profile
     /**
      * The Laravel options: runner, house_style, phpstan_level, monitoring, ci;
      * profile values merged over the defaults, in that order. The optional options
-     * (test_database, php_matrix, test_pins, ci_services, then branches) follow, in that order, only when the
+     * (test_database, php_matrix, test_pins, ci_services, branches) follow, in that order, only when the
      * profile sets them. Contract API (tests/Profile/CONTRACT.md), proven by
      * tests/Profile/ProfileVerdictsTest.php and tests/Profile/ProfileLevelTest.php.
      *
@@ -125,7 +125,7 @@ final class Profile
     /**
      * Every Laravel option with its effective value: laravel() plus the defaults of
      * the optional options the profile leaves out, always in the canonical order
-     * (the five of LARAVEL_DEFAULTS, then test_database, php_matrix, test_pins, ci_services; `branches` has its own accessor, branches()).
+     * (the five of LARAVEL_DEFAULTS, then test_database, php_matrix, test_pins, ci_services, branches).
      *
      * @return array<string, mixed>
      * @author michtio
@@ -189,14 +189,14 @@ final class Profile
 
     /**
      * The branches the CI workflow runs on when pushed: `laravel.branches` in profile
-     * order, else ProfileValidator::BRANCHES. Proven by tests/Profile/WorkflowBranchesTest.php.
+     * order, else ProfileValidator::BRANCHES (effective()). Proven by tests/Profile/WorkflowBranchesTest.php.
      *
      * @return list<string>
      * @author michtio
      */
     public function branches(): array
     {
-        $branches = $this->laravel['branches'] ?? null;
+        $branches = $this->effective()['branches'];
 
         return is_array($branches) && $branches !== [] ? array_values(array_map('strval', $branches)) : ProfileValidator::BRANCHES;
     }
@@ -236,7 +236,7 @@ final class Profile
             }
         }
 
-        foreach ([...array_keys(ProfileValidator::OPTIONAL_DEFAULTS), ...array_keys(ProfileValidator::LATER_DEFAULTS)] as $key) {
+        foreach (array_keys(ProfileValidator::OPTIONAL_DEFAULTS) as $key) {
             if (property_exists($profile->laravel, $key)) {
                 $value = $profile->laravel->{$key};
                 $options[$key] = $value instanceof stdClass ? array_map('strval', get_object_vars($value)) : $value;
@@ -259,7 +259,7 @@ final class Profile
         }
 
         return array_values(array_filter(
-            [...array_keys(ProfileValidator::LARAVEL_DEFAULTS), ...array_keys(ProfileValidator::OPTIONAL_DEFAULTS), ...array_keys(ProfileValidator::LATER_DEFAULTS)],
+            [...array_keys(ProfileValidator::LARAVEL_DEFAULTS), ...array_keys(ProfileValidator::OPTIONAL_DEFAULTS)],
             static fn (string $key): bool => property_exists($profile->laravel, $key),
         ));
     }

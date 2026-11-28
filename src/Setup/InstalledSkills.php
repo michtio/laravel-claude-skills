@@ -11,11 +11,13 @@ use SplFileInfo;
 
 /**
  * Compares the pack skills Boost installed for Claude Code with the package's own
- * copy. Boost copies Markdown skill files byte for byte
+ * copy. Boost writes a Markdown skill file as `MarkdownFormatter::format(trim($content))."\n"`
  * (Laravel\Boost\Install\SkillWriter::copyFile), so each pack skill with a directory
- * under `.claude/skills/` must hold every file of `resources/boost/skills/<name>/`
- * with the same bytes. A pack skill with no directory there is not checked (Boost
- * has not installed it). Read-only: the fix is Boost's own `boost:update`, and the
+ * under `.claude/skills/` must hold every file of `resources/boost/skills/<name>/`,
+ * current when it equals the pack file or the pack file as that formatter writes it
+ * (when Boost is installed), with CRLF read as LF on the installed side. A file
+ * symlink is read through to its content; a dangling one is stale. A pack skill with
+ * no directory there is not checked (Boost has not installed it). Read-only: the fix is Boost's own `boost:update`, and the
  * setup never writes into files Boost generates (R4). Proven by
  * tests/Profile/InstalledSkillsCheckTest.php.
  *
@@ -35,6 +37,11 @@ final class InstalledSkills
      * The pack's skills, relative to the package root.
      */
     public const PACK = 'resources/boost/skills';
+
+    /**
+     * Boost's Markdown formatter, applied to every Markdown skill file it writes.
+     */
+    public const FORMATTER = 'Laravel\\Boost\\Install\\MarkdownFormatter';
 
     // Public Methods
     // =========================================================================
@@ -63,7 +70,7 @@ final class InstalledSkills
             foreach (self::files($skillDir) as $relative) {
                 $target = $installed.'/'.$relative;
 
-                if (! is_file($target) || is_link($target) || file_get_contents($target) !== file_get_contents($skillDir.'/'.$relative)) {
+                if (! self::current($target, (string) file_get_contents($skillDir.'/'.$relative))) {
                     $stale[] = self::INSTALLED.'/'.$skill.'/'.$relative;
                 }
             }
@@ -97,6 +104,37 @@ final class InstalledSkills
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Whether an installed file (read through a symlink) holds the pack file's
+     * content: the same text, or the text Boost's formatter writes for it, with CRLF
+     * on the installed side read as LF.
+     *
+     * @author michtio
+     */
+    private static function current(string $target, string $pack): bool
+    {
+        $installed = is_file($target) ? file_get_contents($target) : false;
+
+        if ($installed === false) {
+            return false;
+        }
+
+        $installed = str_replace("\r\n", "\n", $installed);
+
+        if ($installed === $pack) {
+            return true;
+        }
+
+        if (! class_exists(self::FORMATTER)) {
+            return false;
+        }
+
+        /** @var callable(string): string $format */
+        $format = [self::FORMATTER, 'format'];
+
+        return $installed === $format(trim($pack))."\n";
+    }
 
     /**
      * Every file under a skill directory, relative to it, sorted.

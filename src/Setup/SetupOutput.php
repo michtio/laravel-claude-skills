@@ -63,8 +63,6 @@ final class SetupOutput
             $this->command->line(OutputFormatter::escape('  '.$key.': '.self::optionValue($key, $value).' ('.$source.')'));
         }
 
-        $this->command->line(OutputFormatter::escape('  branches: '.implode(', ', $profile->branches()).' ('.($profile->sets('branches') ? 'profile' : 'default').')'));
-
         foreach ($profile->unknownLaravelKeys() as $key) {
             $this->command->warn(OutputFormatter::escape('Ignoring unknown profile key: laravel.'.$key));
         }

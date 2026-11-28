@@ -53,23 +53,15 @@ final class ProfileValidator
      * The Laravel options that are listed by Profile::laravel() only when the profile
      * sets them, with their defaults, in that order: `test_database` (auto or ddev),
      * `php_matrix` (auto or a list of X.Y versions), `test_pins` (name => value
-     * or `env`; empty means no override) and `ci_services` (extra service containers
-     * for the CI workflow's gate job; empty means none).
+     * or `env`; empty means no override), `ci_services` (extra service containers
+     * for the CI workflow's gate job; empty means none) and `branches` (the branches
+     * a push runs the CI workflow on; BRANCHES by default).
      */
     public const OPTIONAL_DEFAULTS = [
         'test_database' => 'auto',
         'php_matrix' => 'auto',
         'test_pins' => [],
         'ci_services' => [],
-    ];
-
-    /**
-     * Laravel options added after Profile::effective()'s key list was fixed: listed
-     * by Profile::laravel() only when the profile sets them, read through their own
-     * accessor, and printed after the effective options. `branches` (the branches the
-     * CI workflow runs on when pushed; BRANCHES by default).
-     */
-    public const LATER_DEFAULTS = [
         'branches' => self::BRANCHES,
     ];
 
@@ -84,10 +76,17 @@ final class ProfileValidator
     /**
      * A branch name `laravel.branches` may hold, matched in full (`\z`, so a trailing
      * newline is refused): letters, digits, `.`, `_`, `/` and `-`, starting with a
-     * letter or digit. The name is written into the workflow's YAML, so no space or
-     * quote gets through.
+     * letter or digit, and none of the forms `git check-ref-format` refuses within
+     * those characters (`..`, `//`, a `.lock` suffix, a trailing `/` or `.`). The name
+     * is written into the workflow's YAML, so no space or quote gets through.
      */
-    public const BRANCH_NAME = '#^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}\z#';
+    public const BRANCH_NAME = '#^(?!.*\.\.)(?!.*//)(?!.*\.lock\z)(?!.*[/.]\z)[A-Za-z0-9][A-Za-z0-9._/-]{0,99}\z#';
+
+    /**
+     * Branch names `laravel.branches` refuses even when listed: the team works in
+     * gitflow with environment branches and never a `main` or `master`.
+     */
+    public const FORBIDDEN_BRANCHES = ['main', 'master'];
 
     /**
      * The services `laravel.ci_services` may name: the ones the CI workflow has an
@@ -209,8 +208,7 @@ final class ProfileValidator
 
         return array_values(array_filter(
             array_map('strval', array_keys(get_object_vars($profile->laravel))),
-            static fn (string $key): bool => ! array_key_exists($key, self::LARAVEL_DEFAULTS) && ! array_key_exists($key, self::OPTIONAL_DEFAULTS)
-                && ! array_key_exists($key, self::LATER_DEFAULTS),
+            static fn (string $key): bool => ! array_key_exists($key, self::LARAVEL_DEFAULTS) && ! array_key_exists($key, self::OPTIONAL_DEFAULTS),
         ));
     }
 
@@ -477,7 +475,11 @@ final class ProfileValidator
 
         foreach ($branches as $index => $branch) {
             if (! is_string($branch) || preg_match(self::BRANCH_NAME, $branch) !== 1) {
-                throw ProfileException::field('laravel.branches.'.$index, 'must be a branch name (letters, digits, ".", "_", "/" and "-")');
+                throw ProfileException::field('laravel.branches.'.$index, 'must be a branch name git accepts (letters, digits, ".", "_", "/" and "-"; no "..", "//", ".lock" suffix or trailing "/" or ".")');
+            }
+
+            if (in_array($branch, self::FORBIDDEN_BRANCHES, true)) {
+                throw ProfileException::field('laravel.branches.'.$index, 'must not be '.$branch.': list the long-lived environment branches (develop, staging, uat, production)');
             }
 
             if (in_array($branch, $seen, true)) {

@@ -97,7 +97,7 @@ final class RunnerGuidelinePlanner implements Planner
             $lines[] = '- Node: instead of `npm <command>`, run `ddev npm <command>`, for example `ddev npm run build` or `ddev npm run dev`; `npx` becomes `ddev npx` and `yarn` becomes `ddev yarn`.';
             $lines[] = '- Vendor binaries: instead of `vendor/bin/<tool>`, run `ddev exec vendor/bin/<tool>`, for example `ddev exec vendor/bin/pint --dirty` or `ddev exec vendor/bin/pest`.';
             $lines[] = '- PHP scripts: instead of `php <script>`, run `ddev exec php <script>`.';
-            $lines[] = '- Shell metacharacters: `ddev exec` hands its arguments to the container\'s `bash -c` with the quotes gone, so a command with a pipe, `;`, `&`, `<` or `>` goes in one double-quoted string (a `$` still needs `--raw --`, as for tinker), for example `ddev exec "vendor/bin/pest --filter=\'A|B\'"`.';
+            $lines[] = '- Shell metacharacters: `ddev exec` hands its arguments to the container\'s `bash -c` with the quotes gone, so a command with a pipe, `;`, `&`, `<` or `>` goes in one double-quoted string, for example `ddev exec "vendor/bin/pest --filter=\'A|B\'"`.';
             $lines[] = '- The Laravel Boost MCP server already runs inside DDEV (see `.mcp.json`); use its tools as usual.';
         } else {
             $lines[] = '- Composer, npm and vendor binaries run as usual from the package root.';
