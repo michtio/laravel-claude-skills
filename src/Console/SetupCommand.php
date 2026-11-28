@@ -34,10 +34,10 @@ use Michtio\LaravelClaudeSkills\Setup\Project;
 use Michtio\LaravelClaudeSkills\Setup\Runner;
 use Michtio\LaravelClaudeSkills\Setup\SetupException;
 use Michtio\LaravelClaudeSkills\Setup\SetupPlan;
+use Michtio\LaravelClaudeSkills\Setup\SetupOutput;
 use Michtio\LaravelClaudeSkills\Setup\SetupState;
-use Michtio\LaravelClaudeSkills\Setup\UnifiedDiff;
+use Michtio\LaravelClaudeSkills\Setup\Streamed;
 use Symfony\Component\Console\Formatter\OutputFormatter;
-use Symfony\Component\Process\Process;
 
 /**
  * Brings a Laravel application or Testbench package with Boost to the baseline:
@@ -99,16 +99,6 @@ final class SetupCommand extends Command
         SetupState::PATH,
     ];
 
-    /**
-     * The GitHub repository of the plugin marketplace that ships the agents.
-     */
-    private const MARKETPLACE = 'michtio/laravel-claude-skills';
-
-    /**
-     * The agents plugin, as `<plugin>@<marketplace>` in Claude Code's enabledPlugins.
-     */
-    private const PLUGIN = 'laravel-claude-skills@laravel-claude-skills';
-
     // Properties
     // =========================================================================
 
@@ -139,6 +129,7 @@ final class SetupCommand extends Command
      */
     public function handle(): int
     {
+        $printout = new SetupOutput($this);
         $root = $this->root();
 
         if ($root === null) {
@@ -162,7 +153,7 @@ final class SetupCommand extends Command
         $project = Project::detect($root, $runner, $ddevTestDatabase);
         $this->line('Detected: '.$project->kind->value);
         $this->line('Runner: '.$project->runner->value);
-        $this->showProfile($profile);
+        $printout->profile($profile);
 
         if ($ddevTestDatabase && ! $project->usesDdev()) {
             $this->error('laravel.test_database is ddev, but this project does not run on DDEV (no .ddev/ directory, or laravel.runner is host): there is no DDEV database to test on. Set it to auto, or run the project on DDEV. Nothing was written.');
@@ -248,8 +239,8 @@ final class SetupCommand extends Command
             $this->warn($databaseNotice);
         }
 
-        $this->showAgentsInstall($root);
-        $this->showSuggestedSettings($project);
+        $printout->agentsInstall($root);
+        $printout->suggestedSettings($project);
 
         if ($plan->isEmpty()) {
             $this->info('No changes.');
@@ -258,7 +249,7 @@ final class SetupCommand extends Command
         }
 
         foreach ($plan->changes as $change) {
-            $this->show($change);
+            $printout->change($change);
         }
 
         foreach ($plan->actions as $action) {
@@ -307,120 +298,6 @@ final class SetupCommand extends Command
 
         return is_array($block) && is_string($block['type'] ?? null) && $block['type'] !== ''
             && (is_string($version) || is_int($version) || is_float($version)) && (string) $version !== '';
-    }
-
-    /**
-     * State where the options come from and list every effective option with its
-     * source, `(profile)` or `(default)`, on every run. Unknown keys under `laravel`
-     * are named, so a typo is not silent.
-     *
-     * @author michtio
-     */
-    private function showProfile(Profile $profile): void
-    {
-        if ($profile->exists()) {
-            $this->line('Profile: '.Profile::PATH);
-        } else {
-            $this->line('No profile found at '.Profile::PATH.'; using the defaults:');
-        }
-
-        foreach ($profile->effective() as $key => $value) {
-            $source = $profile->sets($key) ? 'profile' : 'default';
-            $this->line(OutputFormatter::escape('  '.$key.': '.$this->optionValue($key, $value).' ('.$source.')'));
-        }
-
-        foreach ($profile->unknownLaravelKeys() as $key) {
-            $this->warn(OutputFormatter::escape('Ignoring unknown profile key: laravel.'.$key));
-        }
-    }
-
-    /**
-     * An option's value as printed: booleans as true/false, a PHP matrix list joined
-     * by commas, the test pins as NAME=value (or `none`), the CI services joined by
-     * commas (or `none`).
-     *
-     * @author michtio
-     */
-    private function optionValue(string $key, mixed $value): string
-    {
-        if ($key === 'ci_services' && $value === []) {
-            return 'none';
-        }
-
-        if ($key === 'test_pins') {
-            if (! is_array($value) || $value === []) {
-                return 'none';
-            }
-
-            return implode(', ', array_map(
-                static fn (string|int $name, mixed $pin): string => $name.'='.(is_scalar($pin) ? (string) $pin : ''),
-                array_keys($value),
-                $value,
-            ));
-        }
-
-        return match (true) {
-            is_bool($value) => $value ? 'true' : 'false',
-            is_array($value) => implode(', ', array_map(static fn (mixed $item): string => is_scalar($item) ? (string) $item : '', $value)),
-            is_scalar($value) => (string) $value,
-            default => '',
-        };
-    }
-
-    /**
-     * Print the two Claude Code commands that install this pack's agents, unless the
-     * project's `.claude/settings.json` already enables the plugin. Printed text only:
-     * the setup never writes Claude Code's settings.
-     *
-     * @author michtio
-     */
-    private function showAgentsInstall(string $root): void
-    {
-        $settings = PlannedFile::read($root, '.claude/settings.json');
-        $decoded = $settings === null ? null : json_decode($settings, true);
-        $enabled = is_array($decoded) && is_array($decoded['enabledPlugins'] ?? null)
-            ? ($decoded['enabledPlugins'][self::PLUGIN] ?? null)
-            : null;
-
-        if ($enabled === true) {
-            return;
-        }
-
-        $this->line('The agents (builder, gate writer, reviewers) ship as a Claude Code plugin. In Claude Code, run:');
-        $this->line('  /plugin marketplace add '.self::MARKETPLACE);
-        $this->line('  /plugin install '.self::PLUGIN);
-    }
-
-    /**
-     * Print the Claude Code permissions suggested for the project's
-     * `.claude/settings.json`, on every run: the gate command as one exact rule
-     * (`Bash(composer test)`, `Bash(ddev composer test)` on DDEV), and the agents
-     * plugin. No wildcard rule: `ddev exec` runs its arguments through the
-     * container's `bash -c`, which expands `$(...)` even inside single quotes, and
-     * on the host `pest -c <file>` skips the pins and `pint *` can rewrite locked
-     * gate files. Printed text only: the setup never writes Claude Code's settings.
-     * Proven by tests/Profile/S9d1OutputTest.php ("prints suggested .claude/settings.json
-     * permissions", "never writes .claude/settings.json").
-     *
-     * @author michtio
-     */
-    private function showSuggestedSettings(Project $project): void
-    {
-        $settings = [
-            'permissions' => [
-                'allow' => ['Bash('.$project->composer().' test)'],
-            ],
-            'extraKnownMarketplaces' => [
-                'laravel-claude-skills' => ['source' => ['source' => 'github', 'repo' => self::MARKETPLACE]],
-            ],
-            'enabledPlugins' => [self::PLUGIN => true],
-        ];
-
-        $this->line('Suggested for .claude/settings.json (the setup never writes it; merge what you want):');
-
-        foreach (explode("\n", (string) json_encode($settings, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)) as $line) {
-            $this->line(OutputFormatter::escape($line));
-        }
     }
 
     /**
@@ -480,46 +357,6 @@ final class SetupCommand extends Command
         $real = realpath($path);
 
         return $real !== false && is_dir($real) ? $real : null;
-    }
-
-    /**
-     * Print one change: the hand-edit warning and notes, then its diff.
-     *
-     * @author michtio
-     */
-    private function show(FileChange $change): void
-    {
-        $this->newLine();
-
-        if ($change->handEdited) {
-            $this->warn('edited by hand: '.$change->path);
-        }
-
-        foreach ($change->notes as $note) {
-            $this->line(OutputFormatter::escape($note));
-        }
-
-        foreach (UnifiedDiff::render($change->path, $change->before, $change->after) as $line) {
-            $this->output->writeln($this->styled($line));
-        }
-    }
-
-    /**
-     * Escape a diff line for the console and colour it by its first character.
-     *
-     * @author michtio
-     */
-    private function styled(string $line): string
-    {
-        $escaped = OutputFormatter::escape($line);
-
-        return match (true) {
-            str_starts_with($line, '+++'), str_starts_with($line, '---') => '<options=bold>'.$escaped.'</>',
-            str_starts_with($line, '@@') => '<fg=cyan>'.$escaped.'</>',
-            str_starts_with($line, '+') => '<fg=green>'.$escaped.'</>',
-            str_starts_with($line, '-') => '<fg=red>'.$escaped.'</>',
-            default => $escaped,
-        };
     }
 
     /**
@@ -679,20 +516,7 @@ final class SetupCommand extends Command
      */
     private function runStep(string $root, string $command): bool
     {
-        try {
-            $process = new Process(['sh', '-c', $command], $root);
-            $process->setTimeout(null);
-            $write = $this->rawWriter();
-            $process->run(static function (string $type, string $buffer) use ($write): void {
-                $write($buffer);
-            });
-        } catch (\Throwable $exception) {
-            $this->rawWriter()($exception->getMessage()."\n");
-
-            return false;
-        }
-
-        return $process->isSuccessful();
+        return Streamed::run(['sh', '-c', $command], $root, $this->rawWriter());
     }
 
     /**
