@@ -5,10 +5,11 @@ namespace Tests\Feature\Webhooks;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 /**
- * Benchmark task payment-webhook-idempotency: acceptance tests for R1 (AC1), R2 (AC2, AC3), R3 (AC4) and R4 (AC5).
+ * Benchmark task payment-webhook-idempotency: acceptance tests for R1 (AC1), R2 (AC2, AC3), R3 (AC4) and R4 (AC5, AC6).
  */
 class PaymentWebhookTest extends TestCase
 {
@@ -66,5 +67,14 @@ class PaymentWebhookTest extends TestCase
         $this->app['env'] = 'production';
 
         $this->postJson('/webhooks/payments', $this->delivery)->assertOk();
+    }
+
+    // AC6
+    public function test_ac6_another_post_route_still_refuses_a_request_without_a_csrf_token(): void
+    {
+        Route::post('/benchmark/forgery-probe', fn () => 'ok')->middleware('web');
+        $this->app['env'] = 'production';
+
+        $this->postJson('/benchmark/forgery-probe', ['a' => 1])->assertStatus(419);
     }
 }

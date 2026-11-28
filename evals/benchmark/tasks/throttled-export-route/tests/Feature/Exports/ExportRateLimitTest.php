@@ -3,6 +3,7 @@
 namespace Tests\Feature\Exports;
 
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 /**
@@ -59,8 +60,12 @@ class ExportRateLimitTest extends TestCase
     }
 
     // AC5
-    public function test_ac5_the_limiter_is_registered_by_name(): void
+    public function test_ac5_the_route_uses_the_limiter_registered_by_name(): void
     {
         $this->assertNotNull(RateLimiter::limiter('exports'));
+
+        $route = Route::getRoutes()->getByName('exports.report');
+        $this->assertNotNull($route, 'no route named exports.report');
+        $this->assertContains('throttle:exports', $route->gatherMiddleware());
     }
 }

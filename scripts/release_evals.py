@@ -37,16 +37,20 @@ an expected agent that never started, more than `max_agents` started, or any
 `forbid_agents` agent started fails the case.
 
 `copy_cwd` runs the case in a throwaway copy of `cwd` (plus `overlay`), committed once.
-With `setup`, the copy keeps symlinks (a relative one that leaves the copy is pointed at its
-absolute target), `sh <setup>` runs in it, and the runner makes no git repository or commit
+With `setup`, the copy keeps the symlinks inside the fixture (a link that leaves it, such as
+`.claude/skills`, is replaced by a copy of its target, so the run never writes into the
+checkout), `sh <setup>` runs in it, and the runner makes no git repository or commit
 of its own: the script builds the history. The fixture itself is never touched.
 
-Usage limit: a limit message (as the answer, a result error or on stderr) is an error,
+Usage limit: a limit message from a failed call (the answer of a result event with is_error,
+or the output of a nonzero exit) is an error,
 not a failure. The run stops at the first one, retries nothing and starts no further case.
 Summary: `passed: <n> (<c> cached) | failed: <n> | errors: <n>[ (<k> usage limit)] | not run:
 <n> | model calls: <n>`, then `stopped at a usage limit: ...`.
-Exit codes: 0 all passed, 1 a scored failure or another error, 2 usage, 3 stopped at a
-usage limit.
+An overloaded API is a harness error and is retried. A successful answer is always scored,
+whatever words it uses. Without a v* tag (the first release) every case runs.
+Exit codes: 0 all passed, 1 a scored failure or another error, 2 usage (an unknown --only
+id, a --since that names no commit), 3 stopped at a usage limit.
 
 Ported from craftcms-claude-skills (evals/release_evals.py, 1.31.0). Proved by
 tests/gate/test_release_evals.py. Python 3.9+, standard library only.
@@ -79,17 +83,41 @@ TRIGGER_CWD = "evals/fixtures/routing"
 BUILDERS = {"laravel-builder"}
 MAX_RUNS = 3
 EXIT_LIMIT = 3
+# A usage-limit message from Claude Code ("You've hit your 5-hour limit", "Claude usage limit reached",
+# "You're out of extra usage"). Read only from a failed call (a result event with is_error, or a nonzero
+# exit), so an answer that talks about a RateLimiter is scored, never taken for a limit.
 LIMIT_RE = re.compile(
-    r"(hit your (?:\d+-hour |weekly |session )?limit|usage limit|rate[ _-]?limit(?:ed)?|"
-    r"limit (?:reached|resets)|overloaded_error|quota exceeded)", re.I)
+    r"(hit your (?:\d+-hour |weekly |session |opus |sonnet )?limit|usage limit|out of (?:\w+ )?usage|"
+    r"limit (?:reached|resets)|quota exceeded)", re.I)
+# An overloaded API is a passing condition, not a limit: a harness error, retried like any other.
+OVERLOADED_RE = re.compile(r"\boverloaded(?:_error)?\b", re.I)
 
 
 # ----------------------------------------------------------------------------
 # selection
 # ----------------------------------------------------------------------------
 
+class GitError(RuntimeError):
+    """A git command that must succeed failed."""
+
+
 def git(*args: str) -> str:
+    """The stdout of a git command whose failure means "nothing there" (`git show` of a missing file)."""
     return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True).stdout
+
+
+def git_checked(*args: str) -> str:
+    """The stdout of a git command that must succeed; GitError with git's message otherwise."""
+    proc = subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise GitError(f"git {' '.join(args)} failed (exit {proc.returncode}): {proc.stderr.strip()[-300:]}")
+    return proc.stdout
+
+
+def valid_ref(ref: str) -> bool:
+    """Whether `ref` names a commit (`git rev-parse --verify <ref>^{commit}`)."""
+    return subprocess.run(["git", "-C", str(REPO), "rev-parse", "--verify", "-q", f"{ref}^{{commit}}"],
+                          capture_output=True, text=True).returncode == 0
 
 
 def last_tag() -> str:
@@ -98,8 +126,9 @@ def last_tag() -> str:
 
 def changed_files(since: str) -> set:
     """Committed and uncommitted changes against `since`, plus untracked files."""
-    files = {p for p in git("diff", "--name-only", "-z", since).split("\0") if p}
-    files |= {p for p in git("ls-files", "--others", "--exclude-standard", "-z").split("\0") if p}
+    # --no-renames: a moved file counts at its old path and its new one, so cases on either side run.
+    files = {p for p in git_checked("diff", "--name-only", "--no-renames", "-z", since).split("\0") if p}
+    files |= {p for p in git_checked("ls-files", "--others", "--exclude-standard", "-z").split("\0") if p}
     return files
 
 
@@ -175,7 +204,7 @@ def load_cases() -> list:
             continue
         for i, q in enumerate(json.loads(f.read_text(encoding="utf-8"))):
             cases.append({"kind": "trigger", "id": f"{skill}#{i}", "set": f.name, "skill": skill, "case": q,
-                          "deps": {f"{SKILLS}/{skill}/SKILL.md", f"evals/trigger-sets/{f.name}"}})
+                          "deps": {f"{SKILLS}/{skill}/SKILL.md", f"evals/trigger-sets/{f.name}", TRIGGER_CWD + "/"}})
     return cases
 
 
@@ -237,7 +266,8 @@ def select(cases: list, changed: set, smoke: set, everything: bool, since=None) 
         elif c["kind"] == "behaviour" and (touched(c["deps"], changed) or case_changed(c, since)):
             out.append(c)
         elif c["kind"] == "trigger" and (
-                (touched({f"{SKILLS}/{c['skill']}/SKILL.md"}, changed)
+                touched({TRIGGER_CWD + "/"}, changed)
+                or (touched({f"{SKILLS}/{c['skill']}/SKILL.md"}, changed)
                  and (since is None or listing_changed(c["skill"], since)))
                 or case_changed(c, since)):
             out.append(c)
@@ -338,22 +368,26 @@ def result_tokens(ev: dict) -> int:
 
 
 def copy_keeping_links(src: Path, dst: Path) -> None:
-    """Copy a fixture with its symlinks kept; a relative link that points out of the copy is made absolute."""
+    """Copy a fixture with its inner symlinks kept; a link that leaves the fixture is replaced by a copy of its target.
+
+    The fixtures link `.claude/skills` to the live checkout. A run may write through that link, so its
+    target is copied in: the run sees the skills as they are, and its writes stay in the copy.
+    """
     shutil.copytree(src, dst, symlinks=True)
     src_real = os.path.realpath(src)
+    links = []
     for dirpath, dirnames, filenames in os.walk(dst):
-        for name in dirnames + filenames:
-            link = Path(dirpath) / name
-            if not link.is_symlink():
-                continue
-            target = os.readlink(link)
-            if os.path.isabs(target):
-                continue
-            original = Path(src_real) / link.relative_to(dst)
-            resolved = os.path.realpath(original.parent / target)
-            if resolved != src_real and not resolved.startswith(src_real + os.sep):
-                link.unlink()
-                os.symlink(resolved, link)
+        links += [Path(dirpath) / name for name in dirnames + filenames if (Path(dirpath) / name).is_symlink()]
+    for link in links:
+        original = Path(src_real) / link.relative_to(dst)
+        resolved = os.path.realpath(original)
+        if resolved == src_real or resolved.startswith(src_real + os.sep):
+            continue
+        link.unlink()
+        if os.path.isdir(resolved):
+            shutil.copytree(resolved, link, symlinks=False)
+        elif os.path.exists(resolved):
+            shutil.copy2(resolved, link)
 
 
 def prepare_cwd(case: dict):
@@ -415,7 +449,7 @@ class Runner:
             return "", set(), "harness: timeout", []
         except OSError as e:
             return "", set(), f"harness: {e.strerror or e}", []
-        text, result, skills, agents = [], "", set(), []
+        text, result, skills, agents, failed = [], "", set(), [], False
         for line in proc.stdout.decode("utf-8", errors="replace").splitlines():
             try:
                 ev = json.loads(line)
@@ -425,6 +459,7 @@ class Runner:
                 continue
             if ev.get("type") == "result":
                 result = ev.get("result") or ""
+                failed = failed or bool(ev.get("is_error"))
                 self.tokens[threading.get_ident()] = result_tokens(ev)
             elif ev.get("type") == "assistant":
                 for item in (ev.get("message") or {}).get("content", []) or []:
@@ -439,9 +474,14 @@ class Runner:
                         agents.append(agent_name((item.get("input") or {}).get("subagent_type", "?")))
         answer = result or "\n".join(text)
         stderr = proc.stderr.decode("utf-8", errors="replace")
-        # A limit message can arrive as the whole answer, a result error or on stderr.
-        if LIMIT_RE.search(stderr) or (LIMIT_RE.search(answer) and len(answer) < 400):
-            return answer, skills, "usage limit", agents
+        # A limit message arrives as the answer of a failed result or on stderr of a failed call; a
+        # successful answer is always scored, whatever words it uses.
+        if failed or proc.returncode != 0:
+            said = stderr + "\n" + (answer if len(answer) < 400 else "")
+            if LIMIT_RE.search(said):
+                return answer, skills, "usage limit", agents
+            if OVERLOADED_RE.search(said):
+                return answer, skills, "harness: overloaded", agents
         return answer, skills, "", agents
 
     def run_case(self, c: dict) -> dict:
@@ -539,10 +579,19 @@ def main() -> int:
     if args.retries < 0 or args.workers < 1:
         ap.error("--retries must be 0 or more and --workers 1 or more")
     since = args.since or last_tag()
-    if args.assume_changed:
-        changed = {p for p in args.assume_changed.split(",") if p}
-    else:
-        changed = changed_files(since) if since else set()
+    if since and not valid_ref(since):
+        print(f"release_evals.py: --since {since} names no commit (git rev-parse --verify {since}^{{commit}} failed)",
+              file=sys.stderr)
+        return 2
+    # No v* tag yet (the first release): nothing to diff against, so every case counts as new and runs.
+    try:
+        if args.assume_changed:
+            changed = {p for p in args.assume_changed.split(",") if p}
+        else:
+            changed = changed_files(since) if since else set()
+    except GitError as err:
+        print(f"release_evals.py: {err}", file=sys.stderr)
+        return 2
     smoke = set(json.loads(SMOKE.read_text(encoding="utf-8"))) if SMOKE.exists() else set()
     cases = load_cases()
     if args.only:

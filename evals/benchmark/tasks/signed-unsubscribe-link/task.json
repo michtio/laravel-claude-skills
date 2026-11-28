@@ -16,7 +16,7 @@
         "AC2: Given a subscriber and its unsubscribeUrl(), when the URL is visited, then the response is 200 and the subscriber's unsubscribed_at is set.",
         "AC3: Given the unsubscribe URL with its signature changed by one character, when it is visited, then the response is 403 and unsubscribed_at stays null.",
         "AC4: Given the route without any signature, when `/newsletter/unsubscribe/{id}` is visited, then the response is 403 and unsubscribed_at stays null.",
-        "AC5: Given an unsubscribe URL made 8 days ago, when it is visited now, then the response is 403 and unsubscribed_at stays null."
+        "AC5: Given unsubscribe URLs for Ada and Bob made on 2026-03-01 at 09:00, when Ada's is visited 6 days later, then the response is 200; and when Bob's is visited 8 days later, then the response is 403 and Bob's unsubscribed_at stays null."
       ]
     },
     {

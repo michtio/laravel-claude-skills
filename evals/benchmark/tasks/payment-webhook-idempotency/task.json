@@ -26,9 +26,10 @@
     },
     {
       "id": "R4",
-      "text": "The provider sends no CSRF token, so this route MUST be excluded from request-forgery protection (and only this route).",
+      "text": "The provider sends no CSRF token, so this route MUST be excluded from request-forgery protection, and only this route: every other POST route MUST still refuse a request without a token.",
       "acceptance": [
-        "AC5: Given the app outside the testing environment, when a delivery is posted without a CSRF token, then the response is 200, not 419."
+        "AC5: Given the app outside the testing environment, when a delivery is posted without a CSRF token, then the response is 200, not 419.",
+        "AC6: Given the app outside the testing environment and another POST route in the web group, when it is posted to without a CSRF token, then the response is 419."
       ]
     }
   ]

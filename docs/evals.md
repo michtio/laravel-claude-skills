@@ -40,21 +40,23 @@ python3 scripts/release_evals.py --only review-weakened-tests,debugger-hypothese
 python3 scripts/scenario_check.py --changed    # routing scenarios for changed listings
 ```
 
-**What runs.** The changed files are `git diff --name-only <since>` plus untracked files. A behavior case runs when one of these changed: a file its `facts` name (a file in a skill's folder counts as the whole skill), its `cwd` or `overlay` folder, the agent it expects (`agents/<agent>.md`) or a skill that agent preloads in its `skills:` frontmatter, or the case itself. A trigger query runs when its skill's listing changed or the query is new; a change to a skill's body or references runs no trigger query. The smoke set in `evals/smoke.json` (at most 10 ids) always runs too. A dry run prints the selection, one line per case:
+**What runs.** The changed files are `git diff --name-only --no-renames <since>` plus untracked files (a moved file counts at both paths). Before the first release there is no `v*` tag to diff against, so every case runs; a `--since` that names no commit is a usage error. A behavior case runs when one of these changed: a file its `facts` name (a file in a skill's folder counts as the whole skill), its `cwd` or `overlay` folder, the agent it expects (`agents/<agent>.md`) or a skill that agent preloads in its `skills:` frontmatter, or the case itself. A trigger query runs when its skill's listing changed, the query is new, or the project the queries run in (`evals/fixtures/routing/`) changed; a change to a skill's body or references runs no trigger query. The smoke set in `evals/smoke.json` (at most 10 ids) always runs too. A dry run prints the selection, then one line per case to run. With a changed reference of `laravel-package-verdicts`, the one case that depends on it (`planner-avoid-verdict`, whose agent preloads that skill) is also in the smoke set:
 
 ```
 since v1.0.0-beta.1: 1 changed file(s); skills: laravel-package-verdicts
-selected 5 case(s) (4 smoke), 0 cached pass(es), 5 to run: 1 behaviour, 4 trigger
-model calls: 5 minimum, 10 at most (retries 1; repeated runs are not retried)
+selected 4 case(s) (4 smoke), 0 cached pass(es), 4 to run: 1 behaviour, 3 trigger
+model calls: 4 minimum, 8 at most (retries 1; repeated runs are not retried)
   behaviour planner-avoid-verdict  runs: 1
   trigger   laravel-gated-build#0
+  trigger   laravel-package-verdicts#0
+  trigger   laravel-pitfalls#0
 ```
 
-**Scoring.** A behavior case passes when every `must_match` group matches one of its alternatives and no `must_not_match` pattern matches, and when the right agents ran: an agent named in `expect_agent` or `expect_agents` that never started, more agents than `max_agents`, or any agent in `forbid_agents` fails the case. A case with `copy_cwd` runs in a throwaway copy of its fixture; with `setup`, the runner runs that script in the copy and lets it build the git history. A failure is retried once (`--retries`). A passing result is cached in `evals/.cache/` (git-ignored) until the case or a file it depends on changes; `--no-cache` ignores the cache.
+**Scoring.** A behavior case passes when every `must_match` group matches one of its alternatives and no `must_not_match` pattern matches, and when the right agents ran: an agent named in `expect_agent` or `expect_agents` that never started, more agents than `max_agents`, or any agent in `forbid_agents` fails the case. A case with `copy_cwd` runs in a throwaway copy of its fixture; with `setup`, the runner runs that script in the copy and lets it build the git history. A link in the fixture that points outside it, such as `.claude/skills`, is replaced in the copy by a copy of its target, so nothing a run writes reaches your checkout. A failure is retried once (`--retries`). A passing result is cached in `evals/.cache/` (git-ignored) until the case or a file it depends on changes; `--no-cache` ignores the cache.
 
 **Repeated runs.** `--runs N` (at most 3) repeats only the cases that set `runs` above 1; such a case passes only when every run passes. A case that starts `laravel-builder` always runs once: a builder run writes code and costs a full build.
 
-**Usage limits.** A usage-limit message is an error, never a failure. The run stops at the first one, retries nothing and starts no further case:
+**Usage limits.** A usage-limit message ("You've hit your 5-hour limit", "Claude usage limit reached", "You're out of extra usage") from a failed call is an error, never a failure. Only a failed call counts (a result marked as an error, or a nonzero exit), so an answer that discusses a rate limiter is scored as usual. An overloaded API is a harness error and is retried. The run stops at the first one, retries nothing and starts no further case:
 
 ```
 passed: 0 (0 cached) | failed: 0 | errors: 1 (1 usage limit) | not run: 1 | model calls: 1
@@ -65,10 +67,10 @@ stopped at a usage limit: rerun after the reset; cached passes are kept
 |---|---|
 | 0 | every selected case passed |
 | 1 | a case failed, or another error (a timeout, no answer) |
-| 2 | usage error (an unknown `--only` id, `--runs` outside 1 to 3) |
+| 2 | usage error (an unknown `--only` id, a `--since` that names no commit, `--runs` outside 1 to 3) |
 | 3 | stopped at a usage limit |
 
-**Scenarios.** `scripts/scenario_check.py` runs the realistic prompts in `evals/scenarios.json`, each inside a fixture project, and checks which skill loads (`expect_any`, `expect_none`). With `--changed [REF]` it keeps only the scenarios that name a skill whose listing changed. It stops at a usage limit with exit 3, as the release evals do.
+**Scenarios.** `scripts/scenario_check.py` runs the realistic prompts in `evals/scenarios.json`, each inside a fixture project, and checks which skill loads (`expect_any`, `expect_none`). With `--changed [REF]` it keeps only the scenarios that name a skill whose listing changed. It reads the listing as the release evals do, stops at a usage limit with exit 3, and treats an unknown `--only` id as a usage error (exit 2).
 
 ## Benchmark
 
@@ -90,11 +92,11 @@ Create the fixture app once (a Laravel 13 app with Boost and this package, in it
 ```sh
 bash scripts/make-fixture-app.sh
 evals/benchmark/run --builder stub-ok                   # the reference solutions: every task passes
-evals/benchmark/run --builder ./path/to/my-builder      # your builder command
-evals/benchmark/run --builder "my-builder --quiet" --task throttled-export-route --timeout-minutes 20
+evals/benchmark/run --builder ./bin/my-builder          # your builder, from the repository root
+evals/benchmark/run --builder "my-builder --quiet" --task throttled-export-route --timeout-minutes 20 --stop
 ```
 
-`--builder` takes a builder command, written as in a project profile: the runner calls it as `<command> <brief-file> <handback-file>` from the project copy, exactly as a gated build calls an outside builder ([outside-builders.md](outside-builders.md)). Any builder works: a local AI behind a wrapper script, a team tool or a person with an editor. It reads the brief ([brief-format.md](brief-format.md)), builds in the folder the brief names, commits, writes the hand-back and exits 0 (3 when it is unavailable). A name of a file in `evals/fixtures/benchmark/bin/` (such as `stub-ok`) runs that stub instead; the stubs call no model and exist to test the runner.
+`--builder` takes a builder command, written as in a project profile: the runner calls it as `<command> <brief-file> <handback-file>` from the project copy, exactly as a gated build calls an outside builder ([outside-builders.md](outside-builders.md)). Since it runs from the copy, a program written as a relative path (`./bin/my-builder`, `../tools/build`) is first resolved against the folder you started the benchmark from; a bare name is looked up on your PATH. Any builder works: a local AI behind a wrapper script, a team tool or a person with an editor. It reads the brief ([brief-format.md](brief-format.md)), builds in the folder the brief names, commits, writes the hand-back and exits 0 (3 when it is unavailable). A name of a file in `evals/fixtures/benchmark/bin/` (such as `stub-ok`) runs that stub instead; the stubs call no model and exist to test the runner.
 
 A wrapper around a tool that takes a prompt can be this small:
 
@@ -110,17 +112,19 @@ your-ai-tool --prompt-file "$brief" || exit 1      # builds and commits in the b
 
 The runner copies `fixtures/app` to a folder outside the checkout (your system temp folder, `lcs-benchmark-<digest>/app`) and runs it as the DDEV project `lcs-benchmark-<digest>`, the digest of your checkout path, so two checkouts never share a project. Builders never work in `fixtures/app`. For each task, in task-id order:
 
-1. It resets the copy, commits the task's tests as the gate commit `test(gate): <id>` and writes the brief.
+1. It resets the copy to its base: commits, edits, untracked and git-ignored files go (except `vendor/` and `.ddev/`), `.env` comes back from `fixtures/app`, the copy's own DDEV database is emptied, and a copy whose `vendor/` a builder changed (a `composer require`) is rebuilt from `fixtures/app`. Then it commits the task's tests as the gate commit `test(gate): <id>` and writes the brief.
 2. It runs the builder, with `--timeout-minutes` (default 30) per round.
 3. After an exit 0 it checks both lock checks (a changed gate file fails the task), the test configuration (a changed `phpunit.xml` or another file that decides isolation fails it), then a clean tree, the hand-back (`scripts/handback_check.py`), the acceptance tests, which it reruns itself, and every `R<n>` line `PASS`.
 4. Uncommitted work, a rejected hand-back, a red gate or an open requirement sends the task back to the same builder with a `## Findings (round <n>)` section appended to the brief, naming the failing tests; after 3 rounds the task fails.
 
+The fixture app tests with PHPUnit (Laravel's skeleton, no Pest), so the brief's `Pest command:` field holds a PHPUnit command, `ddev exec vendor/bin/phpunit <gate files>`; the field keeps its name from the brief format, which serves Pest projects too.
+
 ```
-benchmark: 6 task(s) | builder: ./my-builder | ddev project: lcs-benchmark-058cc653ec
+benchmark: 6 task(s) | builder: ./bin/my-builder | ddev project: lcs-benchmark-058cc653ec
 daily-signups-command: PASS | rounds: 1 | time: 41.3s
 payment-webhook-idempotency: FAIL | rounds: 3 | time: 312.8s | gate red
 ...
-passed: 5/6 | failed: 1 | builder: ./my-builder | time: 1022.4s
+passed: 5/6 | failed: 1 | builder: ./bin/my-builder | time: 1022.4s
 ```
 
 Each task line gives the result, the rounds used and the task's wall-clock time. A builder that exits 3 is an error, not a failure: the task line says `ERROR ... builder unavailable (exit 3)` and the run stops.
@@ -132,7 +136,7 @@ Each task line gives the result, the rounds used and the task's wall-clock time.
 | 2 | usage error: no `--builder`, an unknown task, no fixture app, or no DDEV (nothing runs) |
 | 3 | stopped at an unavailable builder |
 
-The briefs, hand-backs and builder logs of the last run stay in `<temp>/lcs-benchmark-<digest>/last-run/`. The project keeps running for the next run; stop it with `ddev stop lcs-benchmark-<digest>` (the header line names it). After `bash scripts/make-fixture-app.sh --force`, the next run makes a fresh copy.
+The briefs, hand-backs and builder logs of the last run stay in `<temp>/lcs-benchmark-<digest>/last-run/`. The project keeps running for the next run, unless you pass `--stop`, which stops it when the run ends; stop it later with `ddev stop lcs-benchmark-<digest>` (the header line names it). After `bash scripts/make-fixture-app.sh --force`, the next run makes a fresh copy.
 
 ### Comparing before and after
 

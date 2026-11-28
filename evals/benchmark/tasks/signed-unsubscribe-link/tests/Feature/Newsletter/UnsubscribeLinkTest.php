@@ -56,16 +56,21 @@ class UnsubscribeLinkTest extends TestCase
     }
 
     // AC5
-    public function test_ac5_a_link_older_than_seven_days_is_refused(): void
+    public function test_ac5_a_link_works_for_seven_days_and_is_refused_after(): void
     {
         $this->travelTo('2026-03-01 09:00:00');
-        $subscriber = Subscriber::create(['email' => 'ada@example.com']);
-        $url = $subscriber->unsubscribeUrl();
+        $ada = Subscriber::create(['email' => 'ada@example.com']);
+        $bob = Subscriber::create(['email' => 'bob@example.com']);
+        $adaUrl = $ada->unsubscribeUrl();
+        $bobUrl = $bob->unsubscribeUrl();
+
+        $this->travelTo('2026-03-07 09:00:00');
+        $this->get($adaUrl)->assertOk();
+
         $this->travelTo('2026-03-09 09:00:00');
+        $this->get($bobUrl)->assertForbidden();
 
-        $this->get($url)->assertForbidden();
-
-        $this->assertNull($subscriber->fresh()->unsubscribed_at);
+        $this->assertNull($bob->fresh()->unsubscribed_at);
     }
 
     // AC6

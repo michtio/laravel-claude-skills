@@ -13,12 +13,13 @@ or one of its skills loaded, and no skill in expect_none loaded.
 
 With --changed (REF defaults to the last v* tag), prints `listings changed since <REF>:
 <skills or none>` and keeps the scenarios whose expect_any or expect_none names a skill
-whose listing (name, description, when_to_use) changed; a body or reference change keeps
+whose listing (description, when_to_use, read as scripts/release_evals.py reads it) changed; a body or reference change keeps
 none. A dry run prints `  <id>  expects ...` per scenario and calls no model.
 
 Only the Skill tool is offered and each call stops at the routing decision: one turn
 (a scenario may set "max_turns"). A usage-limit message stops the run at the first one:
-`stopped at a usage limit`, exit 3. Exit 0 when every scenario passed, 1 otherwise.
+`stopped at a usage limit`, exit 3. Exit 0 when every scenario passed, 1 otherwise, 2 on a
+usage error (an unknown --only id, a --changed REF that names no commit).
 
 Ported from craftcms-claude-skills (evals/scenario_check.py, 1.31.0). Proved by
 tests/gate/test_release_evals.py (ScenarioSelection, UsageLimit). Python 3.9+, standard
@@ -29,7 +30,6 @@ from __future__ import annotations
 import argparse
 import functools
 import json
-import re
 import shutil
 import subprocess
 import sys
@@ -37,15 +37,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "scripts"))
-from release_evals import EXIT_LIMIT, SKILLS, Runner  # noqa: E402
+from release_evals import EXIT_LIMIT, SKILLS, Runner, listing, valid_ref  # noqa: E402  (one listing parser)
 
 print = functools.partial(print, flush=True)  # noqa: A001  (stream results, not at exit)
-
-
-def listing(text: str) -> str:
-    """The routing listing of a SKILL.md: its frontmatter, without version, metadata or license."""
-    head = text.split("\n---", 1)[0] if text.startswith("---") else ""
-    return "\n".join(l for l in head.splitlines() if not re.match(r"^\s*(version|metadata|license)\b", l))
 
 
 def changed_skills(base: str) -> tuple:
@@ -73,8 +67,14 @@ def main() -> int:
 
     scenarios = json.loads((REPO / "evals" / "scenarios.json").read_text(encoding="utf-8"))
     if args.only:
-        scenarios = [s for s in scenarios if s["id"] in set(args.only.split(","))]
+        wanted = [i for i in args.only.split(",") if i]
+        unknown = sorted(set(wanted) - {s["id"] for s in scenarios})
+        if unknown:
+            ap.error(f"unknown scenario id(s): {', '.join(unknown)}")
+        scenarios = [s for s in scenarios if s["id"] in set(wanted)]
     if args.changed is not None:
+        if args.changed and not valid_ref(args.changed):
+            ap.error(f"--changed {args.changed} names no commit")
         base, skills_changed = changed_skills(args.changed)
         print(f"listings changed since {base or '(no tag)'}: {', '.join(sorted(skills_changed)) or 'none'}")
         scenarios = [s for s in scenarios

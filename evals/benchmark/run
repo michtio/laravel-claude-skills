@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Benchmark: a fixed set of Laravel tasks on the fixture app, runnable with any builder (R21).
 
-    evals/benchmark/run --builder <name|command> [--task id,id] [--timeout-minutes N]
+    evals/benchmark/run --builder <name|command> [--task id,id] [--timeout-minutes N] [--stop]
 
 Each task in evals/benchmark/tasks/<id>/ holds a task.json (requirements with acceptance
 criteria), the acceptance tests under tests/ and a reference solution under solution/.
 For each task, in task-id order, the runner:
 
-  1. resets its copy of fixtures/app to the base commit (the copy lives outside this
+  1. resets its copy of fixtures/app to the base commit, removes untracked and ignored files
+     except vendor/ and .ddev/, restores .env from fixtures/app, empties the copy's own DDEV
+     database, and rebuilds the copy when its vendor/ no longer matches (the copy lives outside this
      checkout, in the system temp folder, and runs as the DDEV project
      lcs-benchmark-<digest>; builders never work in fixtures/app itself);
   2. commits the task's tests/ as the gate commit `test(gate): <id>` and writes a brief
@@ -24,7 +26,8 @@ For each task, in task-id order, the runner:
 
 --builder: a value matching ^[A-Za-z0-9._-]{1,64}$ that names a file in
 evals/fixtures/benchmark/bin/ runs that stub builder (no model); any other value is the
-builder command itself, shell source as in a project profile (docs/outside-builders.md).
+builder command itself, shell source as in a project profile (docs/outside-builders.md). A
+program written as a relative path (./bin/build) is taken from the folder you run this from.
 
 Output, one line per task and a summary:
 
@@ -39,7 +42,7 @@ fixture app, no ddev; nothing runs and no header is printed), 3 stopped at an un
 builder (exit 3 from the builder ends the run as an error, not a scored failure).
 
 Needs DDEV and the fixture app (bash scripts/make-fixture-app.sh). The project is left
-running for the next run; stop it with `ddev stop lcs-benchmark-<digest>`. Briefs,
+running for the next run unless --stop is given; stop it later with `ddev stop lcs-benchmark-<digest>`. Briefs,
 hand-backs and builder logs of the last run stay in <temp>/lcs-benchmark-<digest>/last-run/.
 Proved by tests/gate/test_benchmark.py; documented in docs/evals.md. Python 3.9+, standard library only.
 """
@@ -125,11 +128,21 @@ def gate_files(task: dict) -> list:
     return sorted("tests/" + p.relative_to(src).as_posix() for p in src.rglob("*") if p.is_file())
 
 
-def builder_command(value: str) -> str:
-    """A stub name runs that stub; any other value is the builder command itself."""
+RELATIVE_PROGRAM = re.compile(r"^(\.\.?/[^\s'\"]*)(.*)$", re.S)
+
+
+def builder_command(value: str, cwd: str | None = None) -> str:
+    """A stub name runs that stub; any other value is the builder command itself.
+
+    The builder runs from the project copy, so a program written as a relative path (`./bin/build`,
+    `../tools/build --quiet`) is resolved against the folder the benchmark was started from first.
+    """
     stub = STUBS / value
     if NAME.fullmatch(value) and stub.is_file():
         return shlex.quote(str(stub))
+    m = RELATIVE_PROGRAM.match(value)
+    if m:
+        return shlex.quote(os.path.abspath(os.path.join(cwd or os.getcwd(), m.group(1)))) + m.group(2)
     return value
 
 
@@ -159,19 +172,31 @@ def fingerprint() -> str:
     return h.hexdigest()
 
 
-def reusable(stamp: str) -> bool:
-    """The copy matches the fixture app and still has its base commit and the same installed packages."""
-    installed = "vendor/composer/installed.json"
+INSTALLED = "vendor/composer/installed.json"
+# Git-ignored files of the base that a clean removes and the copy restores from the fixture app.
+BASE_IGNORED = (".env", "database/database.sqlite")
+
+
+def same_packages() -> bool:
+    """The copy's installed packages are the fixture app's (a builder's `composer require` changes them)."""
     try:
-        return ((WORK / "source.sha").read_text(encoding="utf-8").strip() == stamp
-                and (COPY / ".git").is_dir()
-                and git("rev-parse", "--verify", "-q", f"refs/tags/{BASE_TAG}").returncode == 0
-                and (COPY / installed).read_bytes() == (APP / installed).read_bytes())
+        return (COPY / INSTALLED).read_bytes() == (APP / INSTALLED).read_bytes()
     except OSError:
         return False
 
 
-def prepare() -> str:
+def reusable(stamp: str) -> bool:
+    """The copy matches the fixture app and still has its base commit and the same installed packages."""
+    try:
+        return ((WORK / "source.sha").read_text(encoding="utf-8").strip() == stamp
+                and (COPY / ".git").is_dir()
+                and git("rev-parse", "--verify", "-q", f"refs/tags/{BASE_TAG}").returncode == 0
+                and same_packages())
+    except OSError:
+        return False
+
+
+def prepare(fresh: bool = False) -> str:
     """The copy at its base commit, started under this checkout's project name; returns the base commit.
 
     A copy that still matches the fixture app is synced in place (reset to the base). A copy is only
@@ -179,7 +204,7 @@ def prepare() -> str:
     next `ddev exec` fails (gaps log row 264).
     """
     stamp = fingerprint()
-    if reusable(stamp):
+    if not fresh and reusable(stamp):
         ddev_lock.start(COPY, PROJECT)
         reset(git("rev-parse", BASE_TAG).stdout.strip())
         return must(git("rev-parse", BASE_TAG), "git rev-parse").strip()
@@ -209,6 +234,12 @@ def prepare() -> str:
     return must(git("rev-parse", "HEAD"), "git rev-parse").strip()
 
 
+def ensure_base(base: str) -> str:
+    """The base to reset to before a task: a fresh copy when the last builder changed vendor/ (a composer
+    require), which no git clean undoes."""
+    return base if same_packages() else prepare(fresh=True)
+
+
 def flagged(paths: list | None = None) -> list:
     """Files marked skip-worktree or assume-unchanged (`git ls-files -v`: S or a lower-case tag)."""
     out = git("ls-files", "-v", "--", *(paths or [])).stdout
@@ -216,11 +247,24 @@ def flagged(paths: list | None = None) -> list:
 
 
 def reset(base: str) -> None:
-    """Back to the base: flags cleared (reset --hard keeps them), commits, edits and untracked files gone."""
+    """Back to the base: flags cleared (reset --hard keeps them), commits, edits, untracked and ignored files gone.
+
+    vendor/ and .ddev/ stay (a changed vendor/ rebuilds the copy instead, see same_packages); the ignored
+    base files (.env) come back from the fixture app.
+    """
     for path in flagged():
         git("update-index", "--no-skip-worktree", "--no-assume-unchanged", "--", path)
     must(git("reset", "-q", "--hard", base), "git reset")
-    must(git("clean", "-qfd"), "git clean")
+    must(git("clean", "-qfdx", "-e", "vendor", "-e", ".ddev"), "git clean")
+    for rel in BASE_IGNORED:
+        if (APP / rel).is_file():
+            (COPY / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(APP / rel, COPY / rel)
+
+
+def wipe_dev_database() -> None:
+    """Empty the copy's own DDEV database (never the fixture app's), so a builder's migrations do not carry over."""
+    must(sh(["ddev", "exec", "php", "artisan", "db:wipe", "--force"], COPY, timeout=GATE_TIMEOUT), "db:wipe in the copy")
 
 
 def laravel_version() -> str:
@@ -283,6 +327,7 @@ def run_builder(command: str, brief: Path, handback: Path, timeout: float, log: 
 def run_task(task: dict, base: str, command: str, timeout: float, run_dir: Path) -> tuple:
     """(status, rounds, reason) for one task."""
     reset(base)
+    wipe_dev_database()
     files = gate_files(task)
     shutil.copytree(task["dir"] / "tests", COPY / "tests", dirs_exist_ok=True)
     must(git("add", "--", *files), "git add (gate files)")
@@ -364,6 +409,7 @@ def main() -> int:
     ap.add_argument("--builder", required=True, help="a stub name from evals/fixtures/benchmark/bin, or a builder command")
     ap.add_argument("--task", help="comma-separated task ids (default: every task)")
     ap.add_argument("--timeout-minutes", type=float, default=30.0, help="per-round limit for the builder (default: 30)")
+    ap.add_argument("--stop", action="store_true", help="stop the DDEV project when the run ends (default: leave it running)")
     args = ap.parse_args()
     try:
         if not args.builder.strip():
@@ -398,6 +444,8 @@ def main() -> int:
         base = prepare()
     except (RuntimeError, OSError) as err:
         print(f"run: could not prepare the project copy: {err}", file=sys.stderr)
+        if args.stop:
+            sh(["ddev", "stop", PROJECT], WORK if WORK.is_dir() else REPO)
         handle.close()
         return EXIT_FAILED
     run_dir = WORK / "last-run"
@@ -410,8 +458,9 @@ def main() -> int:
         for task in tasks:
             t0 = time.monotonic()
             try:
+                base = ensure_base(base)
                 status, rounds, reason = run_task(task, base, command, args.timeout_minutes, run_dir)
-            except RuntimeError as err:
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
                 status, rounds, reason = "FAIL", 1, f"runner error: {err}"
             line = f"{task['id']}: {status} | rounds: {rounds} | time: {time.monotonic() - t0:.1f}s"
             print(line + (f" | {reason}" if reason else ""), flush=True)
@@ -430,8 +479,10 @@ def main() -> int:
     finally:
         try:
             reset(base)
-        except RuntimeError:
+        except (RuntimeError, OSError):
             pass
+        if args.stop:
+            sh(["ddev", "stop", PROJECT], WORK)
         handle.close()
     if code:
         return code
