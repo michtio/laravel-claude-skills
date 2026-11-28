@@ -80,7 +80,8 @@ from builders_check import NAME, minutes_text, problem
 TRUST_ENV = "LARAVEL_CLAUDE_SKILLS_TRUST_FILE"
 TRUST_NAME = os.path.join("laravel-claude-skills", "trusted-builders.json")
 VERSION = 1
-INTERPRETERS = ("sh", "bash", "zsh", "dash", "ksh", "python", "python3", "php", "node", "ruby", "perl")
+INTERPRETERS = ("sh", "bash", "zsh", "dash", "ksh", "fish", "python", "python3", "php", "node", "ruby", "perl",
+                "pwsh", "osascript", "lua", "rscript", "expect")
 TASK_RUNNERS = ("make", "just", "composer", "npm", "npx", "pnpm", "yarn", "ddev")
 
 
@@ -185,17 +186,25 @@ def file_digest(path: str):
 
 
 SHELL_SYNTAX = set(";&|<>()$`")
-SHELLS = ("sh", "bash", "zsh", "dash", "ksh")
+SHELLS = ("sh", "bash", "zsh", "dash", "ksh", "fish")
+PWSH_INLINE = ("-c", "-command", "-commandwithargs", "-cwa", "-e", "-ec", "-encodedcommand")
 
 
 def inline_flag(interpreter: str, arg: str) -> bool:
     """Whether the argument makes the interpreter run inline code: a single-dash flag group holding `c` after a
-    shell or python (`-c`, `-lc`, `-cx`), `-r` after php, `-e`, `-p`, `--eval` or `--print` after node, `-e` or
-    `-E` after ruby and perl."""
+    shell (fish included) or python (`-c`, `-lc`, `-cx`), `-r`, `-R`, `-B` or `-E` after php, `-e`, `-p`,
+    `--eval` or `--print` after node, `-e` or `-E` after ruby and perl, `-c` or `-Command` (and the other command
+    forms) after pwsh, `-e` after osascript, lua and Rscript, `-c` after expect."""
     if interpreter in SHELLS or interpreter.startswith("python"):
         return re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", arg) is not None
     if interpreter == "php":
-        return arg == "-r" or arg.startswith("--run")
+        return arg in ("-r", "-R", "-B", "-E") or arg.startswith(("--run", "--process"))
+    if interpreter == "pwsh":
+        return arg.casefold() in PWSH_INLINE
+    if interpreter in ("osascript", "lua", "rscript"):
+        return arg == "-e"
+    if interpreter == "expect":
+        return arg == "-c"
     if interpreter == "node":
         return arg in ("-e", "-p", "--eval", "--print") or arg.startswith(("--eval=", "--print="))
     if interpreter in ("ruby", "perl"):
@@ -222,9 +231,10 @@ def resolve(command: str, root: str, top: str) -> dict:
     """What the command runs, resolved as `sh -c` would run it, failing closed (test_builder_trust_fail_closed,
     test_builder_trust_resolution, test_builder_trust_repo_files). Returns:
 
-    refused  why it cannot be trusted, or None: shell syntax (`;`, `&`, `|`, `<`, `>`, `(`, `)`, `$`, a
-             backtick) or a command that does not split, inline code, `env -C`/`--chdir`/`-S`, a command after a
-             wrapper that PATH cannot find, or a repo file it names that does not exist;
+    refused  why it cannot be trusted, or None, one of: `shell syntax` (`;`, `&`, `|`, `<`, `>`, `(`, `)`,
+             `$`, a backtick, or a command that does not split), `inline code` (also `env -S`), `env -C` (also
+             `--chdir`), `unresolvable` (a command after a wrapper that PATH cannot find, or a repo file it names
+             that does not exist) (test_builder_trust_refusal_outcome);
     runner   a task runner (make, composer, npm and the rest, `php artisan`, `python -m`): marked
              `(runs repo code)`;
     files    real path -> sha256 of every existing regular file inside the git top-level that a word names
@@ -237,7 +247,7 @@ def resolve(command: str, root: str, top: str) -> dict:
         return out
     parts = words(command)
     if not parts:
-        out["refused"] = "does not split into words"
+        out["refused"] = "shell syntax"
         return out
     real_root = os.path.realpath(root)
     unkeyed = set()
@@ -259,7 +269,7 @@ def resolve(command: str, root: str, top: str) -> dict:
                 break
             if wrapper == "env" and (option in ("-C", "--chdir", "-S", "--split-string")
                                      or option.startswith(("--chdir=", "--split-string="))):
-                out["refused"] = "env changes the directory or splits a string"
+                out["refused"] = "inline code" if option in ("-S", "--split-string") or option.startswith("--split-string=") else "env -C"
                 return out
             if option in WRAPPERS[wrapper] and rest:
                 rest = rest[1:]
@@ -269,15 +279,15 @@ def resolve(command: str, root: str, top: str) -> dict:
         if wrapper == "timeout" and rest:
             rest = rest[1:]  # the duration
     if not rest:
-        out["refused"] = "nothing left after the wrappers" if wrapped else None
+        out["refused"] = "unresolvable" if wrapped else None
         return out
     found = lookup(rest[0], root)
     if found is None and wrapped:
-        out["refused"] = "the command after a wrapper is not found"
+        out["refused"] = "unresolvable"
         return out
     key_program(found)
     if "/" in rest[0] and found and inside_top(found, top) and not os.path.isfile(found):
-        out["refused"] = "a repository file it names does not exist"
+        out["refused"] = "unresolvable"
         return out
     names = {name_of(rest[0])} | ({name_of(os.path.realpath(found))} if found else set())
     out["runner"] = bool(names & set(TASK_RUNNERS))
@@ -300,16 +310,22 @@ def resolve(command: str, root: str, top: str) -> dict:
                 break
             target = os.path.normpath(os.path.join(real_root, arg))
             if inside_top(target, top) and not os.path.isfile(target):
-                out["refused"] = "a repository file it names does not exist"
+                out["refused"] = "unresolvable"
                 return out
             break
     offset = len(parts) - len(rest)
     for index, word in enumerate(parts):
         if index - offset in unkeyed:
             continue
-        path = os.path.normpath(os.path.join(real_root, word))
-        if os.path.isfile(path) and inside_top(path, top):
-            out["files"][os.path.realpath(path)] = file_digest(path)
+        candidates = [word]
+        if word.startswith("-") and "=" in word:
+            candidates.append(word.split("=", 1)[1])  # `--script=bin/build`
+        for candidate in candidates:
+            path = os.path.normpath(os.path.join(real_root, candidate))
+            if os.path.isfile(path) and inside_top(path, top):
+                out["files"][os.path.realpath(path)] = file_digest(path)
+        if word and "/" not in word and not word.startswith("-") and "=" not in word:
+            key_program(lookup(word, root))  # a bare word PATH finds in the repo (`sudo build`)
     return out
 
 
@@ -526,7 +542,10 @@ def check(args) -> int:
     for builder in data["builders"]:
         resolved = fingerprint(builder, root, repo)
         runner = resolved["runner"]
-        if any(matches(e, repo, builder, resolved) for e in entries):
+        if resolved["refused"]:
+            reason = f"(cannot be trusted: {resolved['refused']})"
+            print(f"Skipped: {builder['name']} {reason}" if args.unattended else f"{line(builder)} {reason}")
+        elif any(matches(e, repo, builder, resolved) for e in entries):
             trusted.append(builder)
             print(f"{line(builder)} (trusted, runs repo code)" if runner else f"{line(builder)} (trusted)")
         elif args.unattended:
