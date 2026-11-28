@@ -1,0 +1,134 @@
+{
+ "laravel-gated-build\tBuild slice S3 with the outside builders listed in .ai/skills-profile.json": {
+  "rank": 1,
+  "top": "laravel-gated-build"
+ },
+ "laravel-gated-build\tDoes this DB::transaction() send mail before the commit lands?": {
+  "rank": 3,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-gated-build\tHand slice S2 to the builders named in skills-profile.json and keep the lock check and the checker on the result": {
+  "rank": 1,
+  "top": "laravel-gated-build"
+ },
+ "laravel-gated-build\tIs laravel/ui still maintained and does it support Laravel 13?": {
+  "rank": 2,
+  "top": "laravel-package-verdicts"
+ },
+ "laravel-gated-build\tOur local AI builder is in the profile's builders list; run it on the approved slice and check its hand-back": {
+  "rank": 1,
+  "top": "laravel-gated-build"
+ },
+ "laravel-gated-build\tReview this webhook handler for retry idempotency and a race between two requests": {
+  "rank": 2,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-gated-build\tThe first builder in the profile is unavailable (exit 3); continue the gated build with the next one": {
+  "rank": 1,
+  "top": "laravel-gated-build"
+ },
+ "laravel-gated-build\tThe team builder timed out after timeout_minutes, fall back to the next builder for this slice": {
+  "rank": 1,
+  "top": "laravel-gated-build"
+ },
+ "laravel-gated-build\tWhich builder fallback applies when every outside builder fails on a slice?": {
+  "rank": 1,
+  "top": "laravel-gated-build"
+ },
+ "laravel-gated-build\tWhich package should we use for permissions and roles, spatie or bouncer?": {
+  "rank": 3,
+  "top": "laravel-package-verdicts"
+ },
+ "laravel-gated-build\tWrite the brief file for the outside builder and run handback_check on what it wrote back": {
+  "rank": 1,
+  "top": "laravel-gated-build"
+ },
+ "laravel-package-verdicts\tBuild slice S4 with the builders from the project profile and check the hand-back": {
+  "rank": 3,
+  "top": "laravel-gated-build"
+ },
+ "laravel-package-verdicts\tIs spatie/laravel-permission still maintained and does it support Laravel 13?": {
+  "rank": 1,
+  "top": "laravel-package-verdicts"
+ },
+ "laravel-package-verdicts\tLivewire vs Inertia for the new admin panel, and is Filament worth it?": {
+  "rank": 1,
+  "top": "laravel-package-verdicts"
+ },
+ "laravel-package-verdicts\tOur nightly report job only covers the first page of tenants, why?": {
+  "rank": 3,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-package-verdicts\tReview this composer.json change: it adds barryvdh/laravel-debugbar to require": {
+  "rank": 1,
+  "top": "laravel-package-verdicts"
+ },
+ "laravel-package-verdicts\tSanctum vs Passport for our SPA and mobile API authentication?": {
+  "rank": 1,
+  "top": "laravel-package-verdicts"
+ },
+ "laravel-package-verdicts\tShould we composer require laravel/ui for the login scaffolding?": {
+  "rank": 1,
+  "top": "laravel-package-verdicts"
+ },
+ "laravel-package-verdicts\tThe outside builder wrote a hand-back without the lock check lines; what now?": {
+  "rank": 3,
+  "top": "laravel-gated-build"
+ },
+ "laravel-package-verdicts\tTwo requests can redeem the same coupon at once; how do we stop the race?": {
+  "rank": 3,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-package-verdicts\tWe need PDFs and spreadsheets exports: which package is safe to add to composer.json?": {
+  "rank": 1,
+  "top": "laravel-package-verdicts"
+ },
+ "laravel-package-verdicts\tWhich package should we use for feature flags in a Laravel app?": {
+  "rank": 1,
+  "top": "laravel-package-verdicts"
+ },
+ "laravel-pitfalls\tA user can see another tenant's invoice; should this return 403 vs 404?": {
+  "rank": 1,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-pitfalls\tIs Telescope or Pulse the better pick for monitoring in production?": {
+  "rank": 3,
+  "top": "laravel-package-verdicts"
+ },
+ "laravel-pitfalls\tRun the outside builders from the profile on this slice and fall back to laravel-builder": {
+  "rank": 3,
+  "top": "laravel-gated-build"
+ },
+ "laravel-pitfalls\tStripe retries the webhook and we create the order twice; make the handler idempotent": {
+  "rank": 1,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-pitfalls\tThe builder's brief file needs a gate commit and the hand-back format": {
+  "rank": 2,
+  "top": "laravel-gated-build"
+ },
+ "laravel-pitfalls\tThe new job reaches the same action as the controller but skips Gate::authorize; check every door": {
+  "rank": 1,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-pitfalls\tThe tenant scope is missing on this report query and whereIn gets an empty list": {
+  "rank": 1,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-pitfalls\tThis DB::transaction() sends the confirmation mail before the commit; move it to DB::afterCommit": {
+  "rank": 1,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-pitfalls\tTwo requests can redeem the same coupon at once; add lockForUpdate or another fix for the race condition": {
+  "rank": 1,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-pitfalls\tWe log $request->all() in the audit trail and keep it forever; what about personal data and Prunable?": {
+  "rank": 1,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-pitfalls\tWhich package should we use for billing, Cashier or something else?": {
+  "rank": 2,
+  "top": "laravel-package-verdicts"
+ }
+}

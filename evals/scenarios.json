@@ -1,0 +1,30 @@
+[
+  {
+    "id": "scenario-outside-builders",
+    "cwd": "evals/fixtures/gated-build",
+    "prompt": "Slice S1 in specs/ is approved. Build it with the outside builders our .ai/skills-profile.json lists, and fall back to the package's builder if they fail.",
+    "expect_any": ["laravel-gated-build"],
+    "expect_none": ["laravel-package-verdicts"]
+  },
+  {
+    "id": "scenario-login-scaffold-package",
+    "cwd": "evals/fixtures/planner/avoid-ui-scaffold",
+    "prompt": "We need login and registration screens this week. Should I just composer require laravel/ui, or is there a better package for Laravel 13?",
+    "expect_any": ["laravel-package-verdicts"],
+    "expect_none": ["laravel-gated-build"]
+  },
+  {
+    "id": "scenario-coupon-race",
+    "cwd": "evals/fixtures/debugger/two-cause-app",
+    "prompt": "Two customers can redeem the same single-use coupon when they press the button at the same moment. How do I fix that race in the redeem action?",
+    "expect_any": ["laravel-pitfalls"],
+    "expect_none": ["laravel-gated-build"]
+  },
+  {
+    "id": "scenario-webhook-retry",
+    "cwd": "evals/fixtures/builder/isolated-app",
+    "prompt": "Our payment provider retries the webhook when we answer slowly and we end up creating the order twice. What should the handler do?",
+    "expect_any": ["laravel-pitfalls"],
+    "expect_none": ["laravel-package-verdicts"]
+  }
+]

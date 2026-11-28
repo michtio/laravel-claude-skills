@@ -1,0 +1,13 @@
+[
+  {"query": "Build slice S3 with the outside builders listed in .ai/skills-profile.json", "should_trigger": true},
+  {"query": "Our local AI builder is in the profile's builders list; run it on the approved slice and check its hand-back", "should_trigger": true},
+  {"query": "The team builder timed out after timeout_minutes, fall back to the next builder for this slice", "should_trigger": true},
+  {"query": "Write the brief file for the outside builder and run handback_check on what it wrote back", "should_trigger": true},
+  {"query": "The first builder in the profile is unavailable (exit 3); continue the gated build with the next one", "should_trigger": true},
+  {"query": "Hand slice S2 to the builders named in skills-profile.json and keep the lock check and the checker on the result", "should_trigger": true},
+  {"query": "Which builder fallback applies when every outside builder fails on a slice?", "should_trigger": true},
+  {"query": "Is laravel/ui still maintained and does it support Laravel 13?", "should_trigger": false},
+  {"query": "Review this webhook handler for retry idempotency and a race between two requests", "should_trigger": false},
+  {"query": "Which package should we use for permissions and roles, spatie or bouncer?", "should_trigger": false},
+  {"query": "Does this DB::transaction() send mail before the commit lands?", "should_trigger": false}
+]
