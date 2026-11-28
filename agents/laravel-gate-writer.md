@@ -115,6 +115,7 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 
 ## Rules
 
+- Never start a subagent or sub-builder: write every gate yourself, one suite run at a time.
 - Write only under `tests/`, plus fixture and stub paths the brief names, except a passability probe you revert before the commit and a temporary install whose `composer.json` and `composer.lock` you restore. No app code, config, migration, `.env`, `phpunit.xml` or `composer.json` change. If the suite cannot run without one, stop and report it.
 - No `->skip()`, `->todo()`, `->only()`, `markTestSkipped` or `markTestIncomplete`.
 - A criterion with no observable effect in a test (visual layout, how an email renders, a third-party callback): write no test for it, and list it under Manual in the hand-back.

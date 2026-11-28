@@ -82,7 +82,7 @@ NAME = re.compile(r"[A-Za-z0-9._-]{1,64}")
 MAX_ROUNDS = 3
 EXIT_PASSED, EXIT_FAILED, EXIT_USAGE, EXIT_UNAVAILABLE, EXIT_RUNNER = 0, 1, 2, 3, 4
 RULES = ("Never edit a gate file.", "Stop at a passing gate.", "At most 3 rounds.",
-         "Commit your work before writing the hand-back.")
+         "Commit your work before writing the hand-back.", "No subagents: do the work yourself, one suite run at a time.")
 GATE_OUTPUT_TAIL = 6000
 GATE_TIMEOUT = 900
 
