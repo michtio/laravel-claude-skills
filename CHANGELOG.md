@@ -61,6 +61,11 @@ All notable changes to this package are documented here. The format follows [Kee
 - In a Testbench package, `--check` names each workbench file holding the doubled `use Workbench\Workbench\...` import that `workbench:install --devtool` writes, and exits 1.
 - After applying, a run that wrote `.ddev/config.claude-skills.yaml` or `.ddev/web-build/Dockerfile.gitleaks` prints one `ddev restart` line.
 - `laravel-pitfalls`: a dependency that validates its config at boot gets its own config keys from testbench.yaml `env:` in a consumer package.
+- The setup's `phpstan.neon` includes Pest's PHPStan plugin (`pestphp/pest-plugin-phpstan`, Pest 5 only) after the pack's extension when the package requires it, and prints one line when a Pest package's `tests` are analyzed without it: on Pest 5 it names the plugin to require, on Pest 4 it says no plugin version installs.
+- The package runner guideline says publishing through `vendor/bin/testbench` with `laravel: ./` writes into the package itself; test publishing in Pest.
+- `laravel-pitfalls`: config handed to another package (forward and validate in `booting()`, test with reversed provider order and non-default sibling keys), class components (only their own props in the constructor, `$this->attributes` null in `render()`, `Factory::exists()` for a `view-string`), publishing through the Testbench CLI; testing notes for a fresh app with its restore list, an app key for `web` gates, and inline `@var` in invalid-input tests.
+- Gate writer: an environment criterion runs in a fresh app restored in `finally`; a double using a trait the slice adds is guarded by `trait_exists` or a separate file; PHPStan on its own test files; no `$this` without the Pest plugin; `gitleaks dir` with one path per call; workbench fixtures under `tests/Support/`; an API sketch for greenfield slices and a `Names chosen:` hand-back line.
+- Builder, reviewers and the gated build: the lock check may be one loop over the union of gate commits and paths with one summary line; the gated build accepts one gate commit per file; the builder never runs `laravel-gated-build` and reports `Checker: not run (caller forbids agents)`, which the main session then covers; `view:clear` before each Blade proof run; the checker greps `register()` for `config(` reads.
 
 ### Changed
 
