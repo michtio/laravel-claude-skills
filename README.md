@@ -120,6 +120,8 @@ Every setup run also prints suggested `.claude/settings.json` permissions for th
 
 A gated pull request (one that carries a `test(gate):` gate commit) merges with a merge commit, never a squash: a squash rewrites the slice into one new commit and removes the gate commit that the lock check compares against, so the gate can no longer be proven untouched.
 
+A package releases from its release line: cut a release branch (`release/<version>`) from the work line (`develop`, or `develop-v<N>` for an older major), open a pull request into `v<N>`, tag the release there, then back-merge `v<N>` into the work line. An application keeps its environment branches (`develop`, `uat`, `production`) and promotes through them.
+
 To merge a stack of pull requests (each based on the branch of the one below), first retarget every pull request above the bottom one to the long-lived base (`gh pr edit <n> --base develop`), then merge them bottom-up, each with `gh pr merge <n> --merge --delete-branch`.
 
 Why: we observed that deleting the merged head branch with `--delete-branch` on a stack closed the next pull request instead of retargeting it, and a closed pull request cannot be reopened until its base branch is pushed back. Retargeting first is safe either way, whether or not GitHub would have retargeted the next pull request itself.

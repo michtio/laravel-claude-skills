@@ -28,8 +28,9 @@ use Symfony\Component\Yaml\Yaml;
  *   `config.*.yaml` overrides), of composer.json `config.platform.php`, the lowest
  *   X.Y of `require.php`, else 8.4;
  * - push: only to the long-lived environment branches, the profile's
- *   `laravel.branches` in its order, else `develop`, `uat`, `production`
- *   (ProfileValidator::BRANCHES; never `main`, whatever git's default branch is),
+ *   `laravel.branches` in its order, else the project's default (ReleaseLine:
+ *   `develop`, `uat`, `production` for an app, `develop` and `v<major>` for a
+ *   package; never `main`, whatever git's default branch is),
  *   plus every pull request; a newer run cancels an older one only for pull requests;
  * - database: for a suite that runs on MySQL, MariaDB or PostgreSQL (an app, or a
  *   package on the DDEV test database), a

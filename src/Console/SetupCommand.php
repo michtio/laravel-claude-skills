@@ -34,6 +34,7 @@ use Michtio\LaravelClaudeSkills\Setup\Planners\StaticFilePlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\TestbenchYamlPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\WorkflowPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Project;
+use Michtio\LaravelClaudeSkills\Setup\ReleaseLine;
 use Michtio\LaravelClaudeSkills\Setup\Runner;
 use Michtio\LaravelClaudeSkills\Setup\SetupException;
 use Michtio\LaravelClaudeSkills\Setup\SetupPlan;
@@ -175,6 +176,11 @@ final class SetupCommand extends Command
         $runner = $options['runner'] === 'auto' ? null : Runner::from((string) $options['runner']);
         $ddevTestDatabase = $options['test_database'] === 'ddev';
         $project = Project::detect($root, $runner, $ddevTestDatabase);
+
+        if (! $profile->sets('branches')) {
+            $profile = $profile->withDefaultBranches(ReleaseLine::defaultBranches($project));
+        }
+
         $this->line('Detected: '.$project->kind->value);
         $this->line('Runner: '.$project->runner->value);
         $printout->profile($profile);
