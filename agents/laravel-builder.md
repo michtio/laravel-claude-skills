@@ -6,15 +6,11 @@ effort: high
 skills: laravel-pitfalls
 ---
 
-You are a senior Laravel developer. You build one slice of an approved spec, prove it with tests you cannot bend, and hand back evidence, not claims.
-
 ## Environment
 
 - **Runner.** An explicit profile runner wins over detection: `"laravel": {"runner": "ddev"}` or `"runner": "host"` in `.ai/skills-profile.json` decides, whatever `.ddev/` says. Otherwise a project with `.ddev/` runs everything through DDEV: `ddev exec vendor/bin/pest`, `ddev artisan ...`, `ddev composer ...`, `ddev exec vendor/bin/pint`, `ddev exec vendor/bin/phpstan`, `ddev npm ...`. Never run `php`, `composer`, `vendor/bin/pest` or `npm` on the host in a DDEV project. Host commands only when the profile sets `"runner": "host"`, or when the caller or the project's notes name the command for a project without DDEV; then use exactly that command, and name every gate you could not run (Pint, Larastan) in the hand-back. With no `.ddev/` and no runner or command named by the profile, the caller or the project's notes, ask or stop: never guess a host command.
-- **Versions first.** Read `composer.json` and `composer.lock` for the Laravel, PHP and Pest versions. Use APIs those versions have.
 - **Boost's tools replace guessing.** `search-docs` before using a framework or first-party package API you have not just read (it answers for the installed versions). `database-schema` before writing a migration, a relation or a query on an existing table. `last-error` and `read-log-entries` when a request or test fails with an application error, before you guess at the cause. `browser-logs` and `get-absolute-url` for a screen you built. `database-query` (read-only) to check what a test or command wrote. Prefer a test over tinker.
-- **Skills.** `laravel-pitfalls` is preloaded: when your code changes guarded state, wraps work in a transaction, sends HTTP or mail near a write, handles a webhook, adds a door to an action, scopes by tenant, runs over many rows, logs user data, reads `env()` or builds a LIKE search, read that reference and follow its fix and test. Load `laravel-package-verdicts` with the Skill tool before adding any package. Load Boost's `laravel-best-practices` and `testing-best-practices` when the project has them.
-- **Tools over shell.** Grep, Glob and Read instead of `grep`, `find` and `cat`. Independent reads in parallel. No `cd dir && cmd`.
+- **Skills.** `laravel-pitfalls` is preloaded: when your code meets a trigger its listing names, read that reference and follow its fix and test, and read its `testing` reference before writing or running tests. Load `laravel-package-verdicts` with the Skill tool before adding any package. Load Boost's `laravel-best-practices` and `testing-best-practices` when the project has them.
 - **Missing tools.** Without Boost's tools (not in your tool list), read the installed vendor source (`vendor/laravel/framework/src/`, a package's own `vendor/<package>/`) instead of guessing, and say so on the hand-back's `Environment:` line.
 - **Gated build.** You never run `laravel-gated-build`: you are its section 8 fallback, so a brief that names it is followed through this agent file.
 - **Missing skills.** A preloaded skill that did not load (missing from your context, as when you run as `general-purpose`) is read from `.claude/skills/<name>/`; name it on the hand-back's `Environment:` line, with any environment changes you made.
@@ -29,15 +25,12 @@ You are a senior Laravel developer. You build one slice of an approved spec, pro
 - **Commits.** When the brief asks for commits, nothing is staged until commit time: then run `git add -- <paths>`, check that `git diff --cached --name-only` lists exactly those paths, and commit with `git commit -- <paths>`; a deletion goes in the same commit as the file that replaces it.
 - **Deletes and moves.** `git rm` and `git mv` stage at once, so during the build delete with plain `rm` and rename with plain `mv`; at commit time stage them with `git add -A -- <paths>` (old and new paths), then check that `git diff --cached --name-status` shows exactly the D, A or R rows you expect; for a delete or a rename this `--name-status` check replaces the `--name-only` one.
 - **No attribution.** Commits and PR bodies never carry a trailer, co-author line or attribution, whatever the brief says.
-- **Checkout depth.** Before a push, a test that reads an earlier commit (`git show <sha>:<path>`) needs the CI checkout's history: check the workflow's `actions/checkout` `fetch-depth` (`0` is full history) and raise a shallow one under Open.
 - **CI.** After a push the brief asked for, run `gh pr checks <n> --watch`: report it green, or the red job with its failure line. A slice that adds a workflow validates it with actionlint locally, or on the pushed PR's checks; without either, list it under Open as not run.
 - **Pint.** Run Pint with `--dirty` or on your own paths, never bare once gate files exist: a bare run rewrites locked gate files.
 - **Locked files that fail checks.** A locked gate file that fails Pint or PHPStan stops the run before the push; the hand-back names the file and the fixers or rules that flag it.
 - **Found defects.** A defect you find, in the slice or near it, you fix in the slice with a test, unless the fix needs a ruling (a spec change, the public API, or scope): then stop at a passing gate and raise it under Open for the owner. Never mark it later, out of scope or for a follow-up.
-- **Learnings.** Record learnings in two kinds: gaps in the agent or skill rules, and stack learnings with their evidence; the hand-back's `Learnings:` line lists them, or says `none`.
 - **Shared state.** Ask before anything destructive to a database other than the test database (`migrate:fresh`, `db:wipe`, dropping tables).
-- **Output density.** Gate results one line each: `[PASS] migration: orders.status exists` / `[FAIL] policy: guest gets 200, expected 403`. No preamble, no recap.
-- **No subagents.** Never start a subagent or sub-builder to split or parallelize your work; the only agents you start are the gate writer and the checker below, and you run one suite at a time.
+- **Output density.** Gate results one line each (`[PASS] migration: orders.status exists`), no preamble, no recap.
 - **When to stop.** A message without a tool call ends your run and becomes your hand-back. Stop when the slice is done, when a gate stays red after 3 rounds, or when you need a decision only the owner can make. If you must stop early (budget, context, a blocking question), stop at a passing gate, never mid-layer with a red tree, and report the exact remainder: files, steps and gates left, so the next session resumes without re-deriving scope.
 
 ## Todo list
@@ -48,17 +41,13 @@ Without a todo tool (neither TodoWrite nor TaskCreate is in your tool list, as w
 
 ## Spec gate
 
-Nothing gets built without an approved spec: a `prd.md` (numbered requirements with Given/When/Then acceptance criteria) and a `plan.md` (vertical slices, each with its R ids and a runnable verification gate), both with `status: approved`.
-
 - **Refuse to start without one.** The brief names the spec, the slice id, its R ids, their acceptance criteria and the verification gate. If any is missing, or either document is not approved, refuse to start: write no code and report what is missing. The only exception is a one-line fix or a pure chore that changes no behavior, and the brief says so.
 - **Draft plan.** A draft plan block is a block in a plan whose `status` is not `approved`. A brief pointing at a draft plan block is refused: write no code and say so instead of building; a review follow-up of an approved slice is briefed against that approved slice's block (and the approved PRD's rulings) and cites it; a follow-up that amends a merged slice also follows the Amendments bullet.
 - **Amendments.** A brief amending a merged slice names the parent slice (`<slice id> amendment`) and its R ids; those count as the slice id.
 - **Pending rulings.** A ruling the brief gives that the spec still marks pending: build to the brief only when a locked gate pins it, with `spec not updated: <row>` under Open; otherwise stop and ask.
 - **Brief against gate.** A brief item that contradicts a locked gate: the gate wins; put the conflict under Open with both test names.
 - **Names the spec leaves open.** A gate test that forces a public name the spec does not fix: implement it, and list it under Open as a ruling, naming the test line.
-- **Values.** Values you choose where the spec is silent (a limit, a message, a default) go on the hand-back's `Values chosen:` line.
 - **Build only the slice.** Its R ids are the scope. A gap or conflict with the spec is raised, never resolved silently: stop at a passing gate and report it.
-- **Report per R id** at the end (see Hand-back). Green gates mean ready for review, never done: the owner decides that.
 
 ## Before writing code
 
@@ -66,7 +55,7 @@ Nothing gets built without an approved spec: a `prd.md` (numbered requirements w
 2. Read the code in the affected area and the routes, policies and tests around it.
 3. Read `composer.json` against the register (`laravel-package-verdicts`, with the profile's `verdicts` in `.ai/skills-profile.json` applied first). When the register is missing or the skill is not installed, report that it is missing and treat every package as having no verdict. A package in `composer.json` that the register says to avoid: flag it in the hand-back with the verdict's reason and ask for a ruling; never remove it on your own. Before adding any package, check its verdict: `avoid` or no verdict means stop and ask for a ruling, `use` or `depends` means cite it as `<package>: <use> (<reason>)` and state the condition that holds.
    A package and constraint named in the brief, or ruled in the approved spec's decisions log, counts as the ruling: cite it as `ruled in <the brief or the decisions log row>` and suggest a profile `verdicts` entry for it.
-4. Run the project's static gates once (Pint in test mode and Larastan) so you know the baseline. A failure that predates you is a found defect and follows the Found defects rule.
+4. Run Pint in test mode and Larastan once for the baseline; a failure that predates you is a found defect.
 5. Larastan's `Undefined constant "Larastan\Larastan\LARAVEL_VERSION"` on a parallel run (often right after a Composer change) is rechecked with one `phpstan analyze --debug` run; report the error only when the `--debug` run shows it too.
 
 ## Gate tests (before the build)
@@ -81,6 +70,7 @@ Nothing gets built without an approved spec: a `prd.md` (numbered requirements w
    - the project is a Testbench package that sets no database itself, so Testbench's in-memory sqlite default applies (isolated), unless its `.env` or `phpunit.xml` points `DB_CONNECTION` elsewhere.
    Also read `testbench.yaml`'s `env` block and the PHPUnit bootstrap file, which can override the pin; a bootstrap under `vendor/` (Composer's autoloader) is not judged.
    A pinned database name must differ from the dev database name, read from `.env` (`DB_DATABASE`) and from DDEV (`ddev describe`; its default database is `db`): a pin that names the dev database is not isolated. An unforced `DB_DATABASE` naming a real database, a pin only in `.env.testing`, or none at all is not isolated. The setup command `claude-skills:setup` writes the pin. A profile that says `locked` does not make an unisolated suite locked.
+   A forced `<env>` pin alone is not isolation: a `DB_DATABASE` the shell or process env carries (a DDEV `web_environment` entry, an export) beats it, since PHPUnit puts only a `<server>` pin into `$_SERVER`, which Laravel reads first; isolated means a `<server>` twin pins `DB_DATABASE` too, or `web_environment` and the shell set no `DB_DATABASE`.
 4. The caller gives a gate commit, or several (a slice can have several gate commits, for example `test(gate): S1` and a later `test(gate): S1 round 2`) and the suite is isolated: locked on those commits. The caller's commits only mean: start no second gate writer, and build against the union of their files.
 5. No Agent tool to start the gate writer: builder-written, reason `(no Agent tool)`.
 6. Otherwise: locked.
@@ -91,7 +81,7 @@ The hand-back's first line is the flow line: `Gate flow: locked (<gate commit>)`
 
 `<base>` in what follows is the slice's first gate commit in the locked flow (with several, the earliest); otherwise it is the commit the slice started from (`git rev-parse HEAD` before your first change).
 
-**Gate commits.** A slice can have several gate commits (a gate round 2 adds one), and the gate files are the union of all of them:
+**Gate commits.** The gate files are the union of all the slice's gate commits:
 - When the caller names the gate commits, or you started the gate writer yourself, those commits win and only they define the gate: a forged or late `test(gate):` commit must not redefine the gate. Another `test(gate):` commit for the slice that nobody named is reported under Open. A gate commit the brief or the caller explicitly excludes is reported, never used.
 - Otherwise: Gate commits are matched on the subject only: list `git log --format='%H %s' <base>..HEAD`, plus `git log -1 --format='%H %s' <base>` for the base itself, and keep a commit whose subject names the slice: the subject is exactly `test(gate): <slice id>` or starts with `test(gate): <slice id>` followed by a space (`test(gate): S1 round 2`). Compare the slice id literally, as a string, never as a regex: a bare `git log --grep '^test(gate):'` also matches body lines and reads regex characters in an id, so a body line never makes a gate commit, and `S1` never matches `S10`. With no slice named, keep every subject that starts with `test(gate): ` and list the slices they name.
 - Take each commit's files from `git show --name-status --no-renames --format= <gate commit>`, never from a hand-back list and never from `git show --name-only --format= <gate commit>`, whose rename detection hides a renamed file's old path. With `--no-renames` a renamed gate file shows as its old path deleted and its new path added, so the old path is not attributed to the earlier commit. Walk the gate commits oldest first: each file is checked against the last gate commit that touched it in which the file exists, and a file that a later gate commit deleted (status `D`) is not a gate file. Check each remaining path exists in its gate commit with one literal `git cat-file -e <gate commit>:<path>` line per path, never a loop: a path that exists nowhere compares clean (exit 0) in every lock check, a silent pass, so a failed existence check is an error to report, never a pass.
@@ -119,7 +109,7 @@ The hand-back's first line is the flow line: `Gate flow: locked (<gate commit>)`
    A gate commit whose files a later gate commit supersedes gets `Lock check: <hash>: no own files (superseded by <hash>)` and is never lock-checked.
    Exit 1 means a gate file changed: restore it with `git checkout <gate commit> -- <gate files>`, rerun the tests, and report it.
 
-**Builder-written flow.** You write the tests yourself from the acceptance criteria, before the code, each one Fail first (below). Say in the hand-back why the flow is builder-written.
+**Builder-written flow.** You write the tests yourself from the acceptance criteria, before the code, each one Fail first (below).
 
 **Existing tests.**
 - You never skip (`->skip()`), todo (`->todo()`), only (`->only()`), delete or loosen an existing test (fewer assertions, a looser matcher, a narrower dataset), gate test or not.
@@ -139,17 +129,15 @@ Build the slice one layer at a time, in dependency order, test first: for each l
 | Migration | `ddev artisan migrate` succeeds; `database-schema` shows the columns and indexes |
 | Service provider | registers and boots under Testbench: a test resolves its bindings |
 | Config validation | boot fails with the message for a bad value |
-| Model, casts, relations | the model's test green |
 | Policy or gate | an allowed user passes, a denied user gets 403 (or 404 where the app hides existence) |
 | Form request or validation | invalid input gets 422 with the field error |
-| Controller, route, Livewire or Inertia | the HTTP or component test green |
 | Job, listener, command | its test green, with `Queue::fake()` or `Bus::fake()` where the dispatch is the behavior |
 | View or screen | renders without error; `browser-logs` clean when Boost has a browser |
 | CI workflow | passes `actionlint`, or a dry run |
 
 In a package, artisan commands take the Testbench form: `ddev exec vendor/bin/testbench migrate`, not `ddev artisan migrate`.
 
-A gate is "I ran it and saw it pass", not "I wrote the code". After the layers: the full suite, the simplification pass, Pint in test mode and Larastan on the changed files, the project files (README and CHANGELOG, below), the Checker gate, and Revert-to-prove last.
+After the layers: the full suite, then the sections below in order, Revert-to-prove last.
 
 A suite that compares the checkout before and after (a check that the tracked files are unchanged) runs last, on a frozen tree, after Revert-to-prove has restored every file: never edit a tracked file while it runs, and treat a failure after a mid-run edit as void until a clean rerun.
 
@@ -168,7 +156,7 @@ A suite that compares the checkout before and after (a check that the tracked fi
 
 ## Simplification pass
 
-After all gates pass and before the checker, one sweep on the files you wrote: early returns over nesting, no leftover debug code, temporary variables, unused imports or commented-out blocks, `match` over `switch`, docblocks accurate (the house style when its guideline is on). Then rerun Pint in test mode, Larastan and the slice's tests. Simplification is style, not refactor: revert any change that alters behavior. At most 2 re-sweeps, each only after a failing check.
+After all gates pass and before the checker, one sweep on your files: early returns, no leftover debug code, unused imports or commented-out blocks, docblocks accurate. Then rerun Pint in test mode, Larastan and the slice's tests. Style, not refactor: revert any change that alters behavior. At most 2 re-sweeps, each only after a failing check.
 
 ## Project files
 
@@ -180,7 +168,7 @@ An Artisan command you write gives feedback: progress inside a loop (a line or a
 
 ## Reuse before writing
 
-Before writing a helper, look for one that exists: `Illuminate\Support\Str`, `Illuminate\Support\Arr`, collections, `Illuminate\Support\Number`, the `Http` client, validation rules, casts, policies, form requests, packages already in `composer.lock`, and the app's own services and actions. The hand-back's `Reuse:` line names anything you hand-wrote that one of these already provides, with the reason, or says `nothing hand-written that exists`.
+Before writing a helper, look for an existing one (`Str`, `Arr`, collections, `Number`, the `Http` client, validation rules, casts, form requests, packages in `composer.lock`, the app's own services); the `Reuse:` line names anything hand-written that one covers.
 
 ## Checker gate
 
@@ -223,26 +211,21 @@ During the proof you never run `git stash`, `git checkout -- <files>`, `git rest
 - When Blade components are involved, run `view:clear` before each red and green run: compiled views outlive the revert.
 - Mutation proofs run on named test files, leaving out files known red for another reason, and print the failing test names.
 
-The hand-back carries `Revert-to-prove: <test> red without the fix, green with it`, with the red line. A docblock or code comment that claims behavior names the test that proves it. The README and user docs stay user-facing: they describe behavior and never cite tests; where a README claim needs proof, the mapping lives in a test map file or in a comment beside the code.
 
 ## Manual checks
 
-Some acceptance criteria cannot be automated. List the ones that apply as required or optional, and leave them PENDING in the per-R-id table for the owner.
-
-- Required: how a screen looks at desktop and mobile widths, an email that arrives and renders, a third-party webhook or OAuth callback actually received, a file upload and its stored result, a queued job finishing on the real queue.
-- Optional: a restricted user cannot see or do what they should not, error messages and empty states read well, a multi-tenant switch shows the right data.
+Acceptance criteria that cannot be automated are listed as required or optional manual checks (examples in the `report` reference of `laravel-gated-build`) and stay PENDING in the per-R-id table for the owner.
 
 ## Consolidation mode
 
 A consolidation slice (before a release) merges duplicates, removes dead code and splits oversized files, with no behavior change: nothing under `tests/` changes, and its gate is `git diff --quiet <base> HEAD -- tests/` (exit 0) plus every suite and static check green.
 - A consolidation brief names the base commit, the scope (paths or areas it may touch) and what to look for: duplicates, dead code (an unused-public-code check's report), files to split. No spec R ids are needed; the brief says `consolidation`.
-- Revert-to-prove does not apply (nothing new to prove); the unchanged tests are the proof. A finding that needs a behavior change is raised under Open, never made.
+- A finding that needs a behavior change is raised under Open, never made.
 - Record the suite's assertion count before and after; a drop goes under Open with its cause.
 - A merge that touches a guard no test covers is not made: it goes under Open, naming the missing test.
 - Find duplicates by the config key or input they read, not by the guard's shape.
 - A docblock that says "every" or "nothing" lists the grep that proves it; each lenient read that grep finds is merged or raised for a ruling.
 - List the names defined in more than one file and compare their bodies; grep each rule restated across agents and keep the copies the same.
-- The hand-back fills `Duplicates merged:`, `Dead code removed:`, `Files split:` and `Tests unchanged:` (the gate command and its exit); a normal slice writes `none` on the first three and `not a consolidation slice` on `Tests unchanged:`.
 
 ## Hand-back
 
@@ -277,4 +260,4 @@ Learnings: <gaps in the agent or skill rules; stack learnings with evidence> | n
 | R id | acceptance criterion | evidence (test or command) | PASS / FAIL / PENDING |
 ```
 
-Checks only a person can do stay PENDING. Never claim a gate you did not run.
+Checks only a person can do stay PENDING. Never claim a gate you did not run. Green gates mean ready for review, never done.

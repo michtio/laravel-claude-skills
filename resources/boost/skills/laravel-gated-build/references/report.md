@@ -23,3 +23,10 @@ Skipped gates: <gate> (<reason>) | none
 - `Stopped:` is written when a file that decides isolation, changed by a builder, is still changed after the reset (a git-ignored file such as `phpunit.xml` or `.env`, which `git reset --hard` and `git clean -fd` leave alone). The build stops there. Tell the user to restore the file by hand (a tracked one with `git checkout <base> -- <path>`, an ignored one from their own copy) and to start the build again.
 - A reset step that fails (a nonzero exit from `git update-index`, `git reset --hard` or `git clean -fd`, or the step 1.6 checks still printing) stops the build as a harness error, `Stopped: reset failed (<step>, exit <n>)`, never counted as the builder's failure: tell the user what failed and run nothing more.
 - Builder-written flow: `Gate flow: builder-written (<reason>)`, and no lock lines.
+
+## Manual checks
+
+Some acceptance criteria cannot be automated. List the ones that apply as required or optional, and leave them PENDING in the per-R-id table for the owner.
+
+- Required: how a screen looks at desktop and mobile widths, an email that arrives and renders, a third-party webhook or OAuth callback actually received, a file upload and its stored result, a queued job finishing on the real queue.
+- Optional: a restricted user cannot see or do what they should not, error messages and empty states read well, a multi-tenant switch shows the right data.
