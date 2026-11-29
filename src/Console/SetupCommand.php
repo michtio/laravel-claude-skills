@@ -13,6 +13,7 @@ use Michtio\LaravelClaudeSkills\Setup\DdevDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\BoostCommandsSource;
 use Michtio\LaravelClaudeSkills\Setup\FileChange;
 use Michtio\LaravelClaudeSkills\Setup\InstalledSkills;
+use Michtio\LaravelClaudeSkills\Setup\WorkbenchImports;
 use Michtio\LaravelClaudeSkills\Setup\FileWriter;
 use Michtio\LaravelClaudeSkills\Setup\GitFiles;
 use Michtio\LaravelClaudeSkills\Setup\PathGuard;
@@ -74,8 +75,10 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  * package it asks BoostCommandsSource for the `boost` commands and says so when there
  * are none.
  *
- * Exit codes: 0 when done, declined or nothing to do; 1 with --check when
- * something would change, an installed pack skill is stale or a package's boost namespace has no commands, for an invalid profile, when a step or action fails,
+ * Exit codes: 0 when done, declined at the prompt or nothing to do; 2 when there was
+ * a plan but no answer to the prompt (no TTY, -n or end of input) and no --yes,
+ * nothing written; 1 with --check when
+ * something would change, an installed pack skill is stale, a package's boost namespace has no commands or its workbench holds a doubled import, for an invalid profile, when a step or action fails,
  * and when the project is in a state it refuses to touch.
  *
  * @author michtio
@@ -84,6 +87,19 @@ final class SetupCommand extends Command
 {
     // Constants
     // =========================================================================
+
+    /**
+     * The exit code of a run that had a plan to apply but no answer to the prompt
+     * (no TTY, -n or end of input) and no --yes; never a usage error
+     * (tests/Profile/FirstInstallSetupTest.php).
+     */
+    public const NO_TTY = 2;
+
+    /**
+     * The DDEV files DDEV reads only when it starts: writing either is followed by
+     * a `ddev restart` line.
+     */
+    private const DDEV_RESTART_FILES = [DdevDatabasePlanner::PATH, GitFiles::GITLEAKS_DOCKERFILE];
 
     /**
      * Every path the setup reads and writes as its own, checked for symlinks first.
@@ -255,7 +271,13 @@ final class SetupCommand extends Command
             )));
         }
 
-        $failsCheck = $staleSkills !== [] || $noBoostCommands;
+        $doubledImports = $project->isPackage() ? WorkbenchImports::doubled($root) : [];
+
+        foreach (WorkbenchImports::lines($doubledImports) as $line) {
+            $this->warn(OutputFormatter::escape($line));
+        }
+
+        $failsCheck = $staleSkills !== [] || $noBoostCommands || $doubledImports !== [];
 
         if (CreatedOnceFilePlanner::claudeMd()->creates($project) && file_exists($root.'/AGENTS.md')) {
             $this->warn('AGENTS.md exists but CLAUDE.md does not: the setup creates an empty CLAUDE.md, so Boost writes its guidelines there and Claude Code reads them. AGENTS.md is left alone.');
@@ -273,7 +295,7 @@ final class SetupCommand extends Command
         if ($plan->isEmpty()) {
             $this->info('No changes.');
 
-            // A stale installed skill or an empty boost namespace fails --check: this setup fixes neither.
+            // A stale installed skill, an empty boost namespace or a doubled workbench import fails --check: this setup fixes none.
             return $this->option('check') && $failsCheck ? self::FAILURE : self::SUCCESS;
         }
 
@@ -304,7 +326,14 @@ final class SetupCommand extends Command
         }
 
         if (! $this->option('yes') && ! $this->confirm('Apply these changes?', false)) {
-            $this->line($this->input->isInteractive() ? 'Nothing written.' : 'Nothing written. Pass --yes to apply without a prompt.');
+            // The prompt found no answer (no TTY, or -n): a declined plan there is an error, not a choice.
+            if (! $this->input->isInteractive()) {
+                $this->error('Nothing written: no answer to the prompt (no TTY, -n or end of input). Rerun with --yes to apply it.');
+
+                return self::NO_TTY;
+            }
+
+            $this->line('Nothing written.');
 
             return self::SUCCESS;
         }
@@ -365,6 +394,7 @@ final class SetupCommand extends Command
             is_array($options['php_matrix']) ? array_values(array_map('strval', $options['php_matrix'])) : 'auto',
             $profile->ciServices(),
             $profile->branches(),
+            $options['ci_composer_auth'] === true,
         );
 
         return $planners;
@@ -482,6 +512,10 @@ final class SetupCommand extends Command
         $count = count($written) + $actionsRun + count($ran);
         $count = $count === 0 && $stateWritten ? 1 : $count;
         $this->info('Applied: '.($count === 1 ? '1 change' : $count.' changes').'.');
+
+        if (array_intersect($written, self::DDEV_RESTART_FILES) !== []) {
+            $this->line('Run ddev restart once: DDEV reads the new DDEV files only when it starts.');
+        }
 
         return true;
     }

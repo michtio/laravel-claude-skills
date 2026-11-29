@@ -16,7 +16,7 @@ use stdClass;
  * `locked` or `builder-written`; `builders` and `setup.steps` are lists of objects
  * with string `name` and `command`, and a builder `name` matches BUILDER_NAME in full. The schema leaves `laravel` and `verdicts` as
  * open objects, so their entries are checked here: the Laravel options (the five
- * of LARAVEL_DEFAULTS and the five of OPTIONAL_DEFAULTS) and the fields of each
+ * of LARAVEL_DEFAULTS and the six of OPTIONAL_DEFAULTS) and the fields of each
  * verdict.
  *
  * Unknown keys are allowed at every level (the schema's "unknown keys are kept and
@@ -54,8 +54,10 @@ final class ProfileValidator
      * sets them, with their defaults, in that order: `test_database` (auto or ddev),
      * `php_matrix` (auto or a list of X.Y versions), `test_pins` (name => value
      * or `env`; empty means no override), `ci_services` (extra service containers
-     * for the CI workflow's gate job; empty means none) and `branches` (the branches
-     * a push runs the CI workflow on; BRANCHES by default).
+     * for the CI workflow's gate job; empty means none), `branches` (the branches
+     * a push runs the CI workflow on; BRANCHES by default) and `ci_composer_auth`
+     * (the CI workflow's `composer install` step reads the `COMPOSER_AUTH` secret;
+     * false by default).
      */
     public const OPTIONAL_DEFAULTS = [
         'test_database' => 'auto',
@@ -63,6 +65,7 @@ final class ProfileValidator
         'test_pins' => [],
         'ci_services' => [],
         'branches' => self::BRANCHES,
+        'ci_composer_auth' => false,
     ];
 
     /**
@@ -198,7 +201,7 @@ final class ProfileValidator
     }
 
     /**
-     * The keys under `laravel` that are not one of the nine options, in file order.
+     * The keys under `laravel` that are not one of the eleven options (LARAVEL_DEFAULTS and OPTIONAL_DEFAULTS), in file order.
      *
      * @return list<string>
      * @author michtio
@@ -458,6 +461,10 @@ final class ProfileValidator
 
         if (property_exists($laravel, 'branches')) {
             self::branches($laravel->branches);
+        }
+
+        if (property_exists($laravel, 'ci_composer_auth') && ! is_bool($laravel->ci_composer_auth)) {
+            throw ProfileException::field('laravel.ci_composer_auth', 'must be true or false');
         }
     }
 

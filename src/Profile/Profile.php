@@ -109,7 +109,7 @@ final class Profile
     /**
      * The Laravel options: runner, house_style, phpstan_level, monitoring, ci;
      * profile values merged over the defaults, in that order. The optional options
-     * (test_database, php_matrix, test_pins, ci_services, branches) follow, in that order, only when the
+     * (test_database, php_matrix, test_pins, ci_services, branches, ci_composer_auth) follow, in that order, only when the
      * profile sets them. Contract API (tests/Profile/CONTRACT.md), proven by
      * tests/Profile/ProfileVerdictsTest.php and tests/Profile/ProfileLevelTest.php.
      *
@@ -125,7 +125,7 @@ final class Profile
     /**
      * Every Laravel option with its effective value: laravel() plus the defaults of
      * the optional options the profile leaves out, always in the canonical order
-     * (the five of LARAVEL_DEFAULTS, then test_database, php_matrix, test_pins, ci_services, branches).
+     * (the five of LARAVEL_DEFAULTS, then test_database, php_matrix, test_pins, ci_services, branches, ci_composer_auth).
      *
      * @return array<string, mixed>
      * @author michtio

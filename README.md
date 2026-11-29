@@ -27,7 +27,13 @@ Until the first tag (`1.0.0-beta.1`) the pack is not on Packagist. Require it fr
 }
 ```
 
-`composer.lock` pins the exact commit, so every clone and CI install the same one; `composer update michtio/laravel-claude-skills` moves it to the latest `develop`. After the first release, require a version (`composer require --dev michtio/laravel-claude-skills`) and drop the repository block.
+With that repository block in place, require it with the `dev-develop` constraint, since no stable version exists yet:
+
+```sh
+ddev composer require --dev "michtio/laravel-claude-skills:dev-develop"
+```
+
+`composer.lock` pins the exact commit, so every clone and CI install the same one; `composer update michtio/laravel-claude-skills` moves it to the latest `develop`. Once a release is tagged, require that version instead and drop the repository block.
 
 ### Boost without prompts
 
@@ -37,15 +43,17 @@ Until the first tag (`1.0.0-beta.1`) the pack is not on Packagist. Require it fr
 {"agents": ["claude_code"], "packages": ["michtio/laravel-claude-skills"], "cloud": false}
 ```
 
-The steps below run `boost:install --guidelines --skills --mcp --no-interaction`, which needs that seed. To answer Boost's prompts yourself instead, drop the flags from that line.
+The steps below run `boost:install --guidelines --skills --mcp --no-interaction`, which needs that seed. To answer Boost's prompts yourself instead, drop the flags from that line. The setup asks once before it writes; from an agent shell, which has no TTY, add `--yes` to both setup runs (without it the run writes nothing and exits 2). After the first setup on DDEV, `ddev restart` builds the gitleaks web image and runs the hook that creates the test database; the setup prints that line when it writes either file.
 
 ### An app
 
 On DDEV:
 
 ```sh
-ddev composer require --dev michtio/laravel-claude-skills
+ddev composer require --dev "michtio/laravel-claude-skills:dev-develop"
+test -f .ai/skills-profile.json || { mkdir -p .ai && printf '{"version": 1}\n' > .ai/skills-profile.json; }  # optional: edit it before the first setup (docs/profile.md)
 ddev artisan claude-skills:setup
+ddev restart
 ddev artisan boost:install --guidelines --skills --mcp --no-interaction
 ddev artisan claude-skills:setup
 ddev artisan claude-skills:setup --check
@@ -54,7 +62,8 @@ ddev artisan claude-skills:setup --check
 On the host:
 
 ```sh
-composer require --dev michtio/laravel-claude-skills
+composer require --dev "michtio/laravel-claude-skills:dev-develop"
+test -f .ai/skills-profile.json || { mkdir -p .ai && printf '{"version": 1}\n' > .ai/skills-profile.json; }  # optional: edit it before the first setup (docs/profile.md)
 php artisan claude-skills:setup
 php artisan boost:install --guidelines --skills --mcp --no-interaction
 php artisan claude-skills:setup
@@ -68,16 +77,22 @@ On a DDEV project whose type is not `laravel`, use `ddev exec php artisan` inste
 A package has no `artisan`: every command goes through `vendor/bin/testbench`. The package kind needs a `workbench/` directory, and `workbench:install --basic --devtool` creates it (without `--devtool` it writes only `testbench.yaml`). The workbench it writes is not Pint-clean, so format it once with `pint workbench`.
 
 ```sh
-ddev composer require --dev michtio/laravel-claude-skills
+ddev composer require --dev "michtio/laravel-claude-skills:dev-develop"
 ddev exec php vendor/bin/testbench workbench:install --basic --devtool --no-interaction
 ddev exec vendor/bin/pint workbench
+test -f .ai/skills-profile.json || { mkdir -p .ai && printf '{"version": 1}\n' > .ai/skills-profile.json; }  # optional: edit it before the first setup (docs/profile.md)
 ddev exec php vendor/bin/testbench claude-skills:setup
+ddev restart
 ddev exec env APP_DEBUG=true php vendor/bin/testbench boost:install --guidelines --skills --mcp --no-interaction
 ddev exec php vendor/bin/testbench claude-skills:setup
 ddev exec php vendor/bin/testbench claude-skills:setup --check
 ```
 
-On the host, drop `ddev exec` (and use `composer` for `ddev composer`). Boost's commands (`boost:install`, `boost:update`, `boost:mcp`) run with `env APP_DEBUG=true` in front: Boost registers them only when `app.debug` is true, and in a package with its own `config/` directory Testbench boots with the framework's default (false) before `testbench.yaml`'s `env` applies, so the process variable is the setting that reaches it. The setup sets the same variable in `.mcp.json` (the host entry's `env` map, so it also starts on Windows) and the runner guideline. The command-line form `env APP_DEBUG=true ...` needs a POSIX shell: on Windows hosts use WSL or Git Bash, or set APP_DEBUG=true in the shell before running `php vendor/bin/testbench ...`. Run `boost:install` only after the first setup: before it, Testbench's `base_path()` is its own `@testbench` skeleton in `vendor/`, and Boost writes its files there instead of into the package. The setup warns when it finds Boost's files there.
+On the host, drop `ddev exec` (and use `composer` for `ddev composer`), and drop the `ddev restart` line. Boost's commands (`boost:install`, `boost:update`, `boost:mcp`) run with `env APP_DEBUG=true` in front: Boost registers them only when `app.debug` is true, and in a package with its own `config/` directory Testbench boots with the framework's default (false) before `testbench.yaml`'s `env` applies, so the process variable is the setting that reaches it. The setup sets the same variable in `.mcp.json` (the host entry's `env` map, so it also starts on Windows) and the runner guideline. The command-line form `env APP_DEBUG=true ...` needs a POSIX shell: on Windows hosts use WSL or Git Bash, or set APP_DEBUG=true in the shell before running `php vendor/bin/testbench ...`. Run `boost:install` only after the first setup: before it, Testbench's `base_path()` is its own `@testbench` skeleton in `vendor/`, and Boost writes its files there instead of into the package. The setup warns when it finds Boost's files there.
+
+`workbench:install --devtool` writes a doubled import, `use Workbench\Workbench\Database\Factories\UserFactory;`, into `workbench/app/Models/User.php` and `workbench/database/seeders/DatabaseSeeder.php`, which fails PHPStan in the first `composer test`: change both to `use Workbench\Database\Factories\UserFactory;`. Until you do, `claude-skills:setup --check` names each file and exits 1.
+
+A dependency that refuses to boot in the Testbench skeleton (it validates its own config outside the `testing` environment) breaks every Testbench command, `boost:install` and `composer dump-autoload` included: set the keys its own config reads under `env:` in `testbench.yaml`, which the setup keeps.
 
 Boost decides whether its guidelines enforce tests with `config('boost.enforce_tests')`, else by running `artisan test --list-tests`, which a package has no `artisan` for, so enforcement stays off in a package. To switch it on, set `config(['boost.enforce_tests' => true]);` in the `register()` method of a provider Testbench loads (the workbench's `WorkbenchServiceProvider`, listed under `providers:` in `testbench.yaml`), then run `boost:install` again. The runner guideline tells agents to run a package's tests with `vendor/bin/pest`, to keep package classes under `src/`, and that `make:` generators write into the skeleton, not into `src/`.
 

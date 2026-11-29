@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Michtio\LaravelClaudeSkills\Setup\Planners;
 
+use LogicException;
 use Michtio\LaravelClaudeSkills\Profile\ProfileValidator;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\PlannedFile;
@@ -37,6 +38,9 @@ use Symfony\Component\Yaml\Yaml;
  *   service container beside the database one, with its host and port in the job's
  *   env (`redis`: the redis image, REDIS_HOST and REDIS_PORT), proven by
  *   tests/Profile/CiServicesTest.php;
+ * - private dependencies: with the profile's `laravel.ci_composer_auth`, the
+ *   `composer install` step (that step only) reads `COMPOSER_AUTH` from the
+ *   repository secret of that name (tests/Profile/CiComposerAuthTest.php);
  * - gitleaks: installed from its release, checksum verified, because the secret
  *   scan step of `composer test` fails in CI without it.
  *
@@ -63,6 +67,12 @@ final class WorkflowPlanner implements Planner
     public const GITLEAKS_VERSION = '8.30.1';
 
     public const GITLEAKS_SHA256 = '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb';
+
+    /**
+     * The `run` line of the step that installs the dependencies, the one step that
+     * reads `COMPOSER_AUTH` when the profile sets `laravel.ci_composer_auth`.
+     */
+    private const INSTALL_RUN = '        run: composer install --no-interaction --no-progress --prefer-dist';
 
     /**
      * The PHP version when composer.json names none.
@@ -96,12 +106,13 @@ final class WorkflowPlanner implements Planner
     // =========================================================================
 
     /**
-     * Take the profile's `laravel.ci`, `laravel.php_matrix`, `laravel.ci_services` and
-     * `laravel.branches` options.
+     * Take the profile's `laravel.ci`, `laravel.php_matrix`, `laravel.ci_services`,
+     * `laravel.branches` and `laravel.ci_composer_auth` options.
      *
      * @param string|list<string> $phpMatrix `auto`, or the PHP versions to test on.
      * @param list<string> $services The extra service containers, names from SERVICES.
      * @param list<string> $branches The branches a push runs the workflow on, validated by ProfileValidator::BRANCH_NAME.
+     * @param bool $composerAuth Whether the `composer install` step reads the `COMPOSER_AUTH` secret (`laravel.ci_composer_auth`).
      * @author michtio
      */
     public function __construct(
@@ -109,6 +120,7 @@ final class WorkflowPlanner implements Planner
         private readonly string|array $phpMatrix = 'auto',
         private readonly array $services = [],
         private readonly array $branches = ProfileValidator::BRANCHES,
+        private readonly bool $composerAuth = false,
     ) {
     }
 
@@ -306,7 +318,7 @@ final class WorkflowPlanner implements Planner
             '          restore-keys: composer-${{ runner.os }}-',
             '',
             '      - name: Install dependencies',
-            '        run: composer install --no-interaction --no-progress --prefer-dist',
+            self::INSTALL_RUN,
             '',
             '      - name: Install gitleaks (the secret scan of composer test)',
             '        env:',
@@ -326,6 +338,17 @@ final class WorkflowPlanner implements Planner
             '      - name: Gate',
             '        run: composer test',
         );
+
+        if ($this->composerAuth) {
+            // The secret reaches only the step that resolves dependencies, never the job's env.
+            $install = array_search(self::INSTALL_RUN, $lines, true);
+
+            if ($install === false) {
+                throw new LogicException('The workflow has no composer install step to give COMPOSER_AUTH to.');
+            }
+
+            array_splice($lines, $install, 0, ['        env:', '          COMPOSER_AUTH: ${{ secrets.COMPOSER_AUTH }}']);
+        }
 
         return implode("\n", $lines)."\n";
     }
