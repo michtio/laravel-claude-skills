@@ -17,7 +17,9 @@ use stdClass;
  * `boost:install --mcp` writes `php artisan boost:mcp` there, which does not start
  * inside DDEV and does not exist in a Testbench package; the entry written here
  * runs `boost:mcp` through `ddev exec php` and through `vendor/bin/testbench` for
- * packages. Only `command` and `args` of that entry are owned (and fingerprinted);
+ * packages, with the `env APP_DEBUG=true` prefix (Project::PACKAGE_ENV) in a package.
+ * A package entry in the setup's earlier form (no prefix) is recognized as the
+ * setup's own and replaced with a note, never reported as a hand edit. Only `command` and `args` of that entry are owned (and fingerprinted);
  * other keys such as `env` are kept. JSON is written pretty printed with slashes
  * and Unicode unescaped, in the file's existing indentation, and the file is left
  * byte for byte as it is when command and args already match.
@@ -87,9 +89,12 @@ final class McpPlanner implements Planner
             $owned === null ? null : JsonFile::fingerprint($owned),
             JsonFile::fingerprint($wanted),
             true,
-            $existing !== null && $owned != $wanted && $this->isBoostDefault($existing)
-                ? 'boost:install reset the laravel-boost entry to its own default; setting it back to the runner'
-                : null,
+            match (true) {
+                $existing === null || $owned == $wanted => null,
+                $this->isBoostDefault($existing) => 'boost:install reset the laravel-boost entry to its own default; setting it back to the runner',
+                $owned == self::earlierPackageEntry($project) => 'the setup\'s earlier package entry starts Boost without its commands in a package with a config/ directory; adding the '.Project::PACKAGE_ENV.' prefix',
+                default => null,
+            },
         );
     }
 
@@ -115,6 +120,24 @@ final class McpPlanner implements Planner
         }
 
         return $config;
+    }
+
+    /**
+     * The laravel-boost entry the setup wrote for a package before the
+     * `APP_DEBUG=true` prefix, or null for an app.
+     *
+     * @return array{command: string, args: list<string>}|null
+     * @author michtio
+     */
+    private static function earlierPackageEntry(Project $project): ?array
+    {
+        if (! $project->isPackage()) {
+            return null;
+        }
+
+        return $project->usesDdev()
+            ? ['command' => 'ddev', 'args' => ['exec', 'php', 'vendor/bin/testbench', 'boost:mcp']]
+            : ['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp']];
     }
 
     /**
