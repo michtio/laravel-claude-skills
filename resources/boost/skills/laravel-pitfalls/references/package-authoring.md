@@ -74,6 +74,7 @@ A PHP script that boots Testbench's `Application::create()` and then throws can 
 
 - A package singleton never captures a swappable collaborator (the event dispatcher, the mailer, a contract consumers rebind) in its constructor: it keeps the instance it was built with, so `Event::fake()` or `app()->instance(Geo::class, $fake)` after the service was first resolved never reaches it, and the event is dispatched but not recorded. Resolve such collaborators from the container per call (`$this->app->make(Dispatcher::class)` inside the method), or make the service non-shared.
 - Never alias a public class name you document as swappable: `Container::instance()` and `bind()` on an alias silently remove the alias (both drop it before binding), so `app()->instance(Auditor::class, $fake)` detaches the fake from everything that resolves the other name. To keep an old name and an interface in step, keep the class as its own singleton and bind the interface per resolution to it: `$this->app->bind(Audit::class, fn ($app) => $app->make(Auditor::class))`.
+- Larastan types `$this->app->make(Contract::class)` as the concrete class the provider binds, so an `instanceof` guard for that concrete class on a binding an app may swap reads `instanceof.alwaysTrue`. Widen the assignment with `/** @var Contract $resolved */` and keep the guard: a swapped binding makes it false at run time.
 
 ## Pitfall 7: config handed to another package, and components that render views
 
