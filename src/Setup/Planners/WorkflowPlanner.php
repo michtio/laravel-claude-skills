@@ -39,12 +39,13 @@ use Symfony\Component\Yaml\Yaml;
  *   service container beside the database one, with its host and port in the job's
  *   env (`redis`: the redis image, REDIS_HOST and REDIS_PORT), proven by
  *   tests/Profile/CiServicesTest.php;
- * - local runners (act, or a runner on a private network): each service's host
- *   port reads an optional workflow variable (`CI_DB_PORT`, `CI_REDIS_PORT`), and
- *   the gate step's own env reads `CI_DB_HOST`, `CI_DB_PORT`, `CI_REDIS_HOST` and
- *   `CI_REDIS_PORT` over the job's literal values; an unset variable is an empty
- *   string on GitHub, so the defaults apply there. Proven by
- *   tests/Profile/LocalCiWorkflowTest.php;
+ * - local runners (act, or a runner on a private network): each service's `ports`
+ *   entry reads its own optional workflow variable for the host port
+ *   (`CI_DB_HOST_PORT`, `CI_REDIS_HOST_PORT`), and the gate step's own env reads
+ *   `CI_DB_HOST`, `CI_DB_PORT`, `CI_REDIS_HOST` and `CI_REDIS_PORT` over the job's
+ *   literal values, so a runner can move a colliding host port without moving the
+ *   port the step connects to; an unset variable is an empty string on GitHub, so
+ *   the defaults apply there. Proven by tests/Profile/LocalCiWorkflowTest.php;
  * - private dependencies: with the profile's `laravel.ci_composer_auth`, the
  *   `composer install` step (that step only) reads `COMPOSER_AUTH` from the
  *   repository secret of that name (tests/Profile/CiComposerAuthTest.php). The
@@ -118,7 +119,8 @@ final class WorkflowPlanner implements Planner
 
     /**
      * The prefix of the workflow variables a local runner sets: `CI_` plus the env key,
-     * `CI_DB_PORT` for the database service's port.
+     * `CI_DB_PORT` for the port the gate step connects to; a service's host port reads
+     * `CI_` plus the port env key with `_HOST_PORT` for `_PORT`, `CI_DB_HOST_PORT`.
      */
     private const VARIABLE_PREFIX = 'CI_';
 
@@ -410,14 +412,18 @@ final class WorkflowPlanner implements Planner
     }
 
     /**
-     * A service's `ports` entry: the host port from the optional workflow variable of
-     * its port env key, the container port by default, mapped to the container port.
+     * A service's `ports` entry: the host port from its own optional workflow variable
+     * (`DB_PORT` reads `CI_DB_HOST_PORT`, `REDIS_PORT` reads `CI_REDIS_HOST_PORT`), the
+     * container port by default, mapped to the container port. It never reads the
+     * step's `CI_*_PORT`, so moving the host port leaves the step's port alone.
      *
      * @author michtio
      */
     private function hostPort(string $portKey, int $port): string
     {
-        return '"${{ vars.'.self::VARIABLE_PREFIX.$portKey.' || '.$port.' }}:'.$port.'"';
+        $variable = self::VARIABLE_PREFIX.substr($portKey, 0, -strlen('_PORT')).'_HOST_PORT';
+
+        return '"${{ vars.'.$variable.' || '.$port.' }}:'.$port.'"';
     }
 
     /**
