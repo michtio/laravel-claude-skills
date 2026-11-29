@@ -256,6 +256,23 @@ The PHP versions follow `php_matrix`. A list runs the job once per version, as a
 
 The setup owns the file like every file it writes: the plan shows it as a diff, a copy you changed is reported as `edited by hand: .github/workflows/claude-skills-gate.yml` and is only replaced after you confirm. A setup-owned workflow takes no hand comments or edits: the next setup run overwrites them, so put what you need in the profile (`ci_services`, `php_matrix`, `branches`) or in a workflow of your own. When a hand edit holds a service `ci_services` can produce (`redis`) and the profile does not list it, the plan says `set laravel.ci_services: ["redis"] in .ai/skills-profile.json to keep it` beside the hand-edit line.
 
+### Local runs with act
+
+The workflow also runs on a local Docker runner such as act (https://nektosact.com), unchanged. Each service's `ports` entry reads its own optional workflow variable for the host port, `CI_DB_HOST_PORT` and `CI_REDIS_HOST_PORT`, and the hosts and ports the `composer test` step connects to read `CI_DB_HOST`, `CI_DB_PORT`, `CI_REDIS_HOST` and `CI_REDIS_PORT`. On GitHub they are all unset, so the defaults apply (`127.0.0.1` and the engine's port), and the job's own env keeps those literal values.
+
+- act reads the project's `.env` by default (its `--env-file` defaults to `.env`) and loads it into the job containers, so a local run can carry real secrets: run act with `--env-file /dev/null`, or with a CI-only env file of your own.
+- Under act, a job without `container:` runs on the host network and cannot resolve a service by its name (`database`, `redis`): only a container job can, so the workflow reaches its services on `127.0.0.1` through the published host ports.
+- Under act on the host network, a local MySQL, DDEV or Redis already holding a host port makes the service collide, and the step connects to that same host port, so move both together with `--var`, for example `act --env-file /dev/null --var CI_DB_HOST_PORT=13306 --var CI_DB_PORT=13306 --var CI_REDIS_HOST_PORT=16379 --var CI_REDIS_PORT=16379`.
+- A runner that starts the services on a private network of its own sets `CI_DB_HOST` and `CI_REDIS_HOST` to the service containers' names and leaves `CI_DB_PORT` and `CI_REDIS_PORT` unset, so the step uses the container ports; when it still publishes `ports:` and a host port collides, it moves only that host port with `CI_DB_HOST_PORT` or `CI_REDIS_HOST_PORT`.
+- The gitleaks step picks the x64 or arm64 archive by `uname -m` (an Apple silicon runner gets arm64), each checked against gitleaks' own checksum; any other architecture fails the step before a download.
+
+### Path repositories
+
+A dependency installed from a sibling checkout through a Composer path repository (`"type": "path"`, `"url": "../sibling-package"`) is not in the repository the workflow checks out, so `composer install` in CI cannot resolve it. With `"ci": true` the setup names each path repository in composer.json whose url leaves the checkout (a leading `..` segment, or an absolute path); a url inside it (`packages/*`, `./modules/x`) is checked out with the repository and gets no line. The setup changes nothing either way.
+
+- `ci_composer_auth` does not reach a path repository: it only authenticates VCS and Composer repositories, and a path repository has no host to log in to.
+- To run the workflow anyway, check the sibling out at the same relative path before `composer install` in a workflow of your own, or install the dependency from a VCS or Composer repository in CI. The `laravel-pitfalls` environments reference has the local recipe (symlink, `options.versions`, the DDEV mount).
+
 ## Secret scan
 
 `composer test` runs `.githooks/gitleaks-check`, gitleaks with `.gitleaks.toml`. In CI the workflow installs the pinned gitleaks; without it the step fails there. On DDEV the setup writes `.ddev/web-build/Dockerfile.gitleaks`, which installs the same gitleaks release into the web image (the archive for the image's architecture, checked against gitleaks' own checksums), so the local scan is the CI scan. Run `ddev restart` once to build it. On the DDEV runner, a missing gitleaks inside the web container fails the step and names `ddev restart`; elsewhere (the host, or a project set to the host runner) it skips with a message.

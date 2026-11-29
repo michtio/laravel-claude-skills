@@ -32,6 +32,12 @@ use Symfony\Component\Yaml\Yaml;
  *   every workflow the setup does not own with a job that runs the tests and has no
  *   database service (a mysql, mariadb, postgres, postgis or percona image, or one
  *   set from an expression) is named, judged per job. None is changed.
+ * - Path repositories: with `laravel.ci` on, one line per Composer repository of
+ *   type `path` (a list or a keyed object, entries that are not a repository with a
+ *   url skipped): the workflow checks out only this repository, so it cannot
+ *   resolve the sibling, and `laravel.ci_composer_auth` does not reach it. Proven
+ *   by tests/Profile/PathRepositoryAdvisoryTest.php and
+ *   tests/Profile/PathRepositoryShapesTest.php.
  *
  * Proven by tests/Profile/S9d1OutputTest.php: "warns when Boost wrote into the
  * @testbench skeleton", "prints the runner-form boost:update", "warns when
@@ -86,10 +92,11 @@ final class Advisories
     /**
      * Every advisory line for the project, in the order they are printed.
      *
+     * @param bool $ci Whether the profile writes the CI workflow (`laravel.ci`).
      * @return list<string>
      * @author michtio
      */
-    public static function lines(Project $project): array
+    public static function lines(Project $project, bool $ci = false): array
     {
         return array_values(array_filter([
             self::skeleton($project),
@@ -97,7 +104,39 @@ final class Advisories
             self::runnerGuideline($project),
             self::movedSuite($project),
             self::workflowsWithoutDatabase($project),
+            ...($ci ? self::pathRepositories($project) : []),
         ]));
+    }
+
+    /**
+     * One line per Composer path repository the CI workflow cannot resolve: a url that
+     * leaves the checkout (see insideCheckout()). A url inside it is checked out with
+     * the repository, so it gets no line (tests/Profile/PathRepositoryInsideCheckoutTest.php).
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    public static function pathRepositories(Project $project): array
+    {
+        $repositories = $project->composerJson()['repositories'] ?? null;
+        $lines = [];
+
+        foreach (is_array($repositories) ? $repositories : [] as $repository) {
+            if (($repository['type'] ?? null) !== 'path' || ! is_string($repository['url'] ?? null)) {
+                continue;
+            }
+
+            if (self::insideCheckout($repository['url'])) {
+                continue;
+            }
+
+            $lines[] = sprintf(
+                'composer.json installs from the path repository %s, which the CI workflow cannot resolve: it checks out only this repository, and laravel.ci_composer_auth does not reach a path repository. See docs/profile.md, Path repositories.',
+                $repository['url'],
+            );
+        }
+
+        return $lines;
     }
 
     /**
@@ -264,6 +303,38 @@ final class Advisories
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Whether a path repository url stays inside the checkout: relative, and its
+     * segments never climb above the project root (`packages/*`, `./modules/x`; not
+     * `../sibling`, `./../x` or `a/../../x`). Absolute paths (a leading slash or
+     * backslash, a drive letter) and the prefixes Composer expands to another
+     * directory (`~/`, `$VAR`, `%VAR%`, Platform::expandPath) are outside.
+     *
+     * @author michtio
+     */
+    private static function insideCheckout(string $url): bool
+    {
+        if (preg_match('#^(?:[/\\\\$%]|~[/\\\\]|[A-Za-z]:)#', $url) === 1) {
+            return false;
+        }
+
+        $depth = 0;
+
+        foreach (preg_split('#[/\\\\]+#', $url) ?: [] as $segment) {
+            if ($segment === '..') {
+                $depth--;
+            } elseif ($segment !== '' && $segment !== '.') {
+                $depth++;
+            }
+
+            if ($depth < 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /**
      * Whether a workflow has a job that runs the tests without a database service:

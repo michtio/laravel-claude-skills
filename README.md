@@ -120,6 +120,12 @@ Every setup run also prints suggested `.claude/settings.json` permissions for th
 
 A gated pull request (one that carries a `test(gate):` gate commit) merges with a merge commit, never a squash: a squash rewrites the slice into one new commit and removes the gate commit that the lock check compares against, so the gate can no longer be proven untouched.
 
+To merge a stack of pull requests (each based on the branch of the one below), first retarget every pull request above the bottom one to the long-lived base (`gh pr edit <n> --base develop`), then merge them bottom-up, each with `gh pr merge <n> --merge --delete-branch`.
+
+Why: we observed that deleting the merged head branch with `--delete-branch` on a stack closed the next pull request instead of retargeting it, and a closed pull request cannot be reopened until its base branch is pushed back. Retargeting first is safe either way, whether or not GitHub would have retargeted the next pull request itself.
+
+In a private repository without rulesets (they need a paid plan there), keep the repository's auto-delete of head branches off (without a ruleset nothing stops it from deleting a long-lived branch such as `develop` after a promotion pull request), and delete each head branch per merge with `--delete-branch`.
+
 ### Install with skills.sh
 
 The skills alone (`laravel-pitfalls`, `laravel-package-verdicts` and `laravel-gated-build`) also install through [skills.sh](https://skills.sh), without Composer or Boost, for example in a project that does not run Boost or for another agent:

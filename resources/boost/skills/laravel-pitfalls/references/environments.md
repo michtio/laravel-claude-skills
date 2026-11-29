@@ -40,6 +40,15 @@ Every DDEV project's containers join the shared `ddev_default` network, where th
 
 - A GitHub Actions `run:` step runs under `bash -e {0}` by default (`shell: bash` adds `--noprofile --norc -eo pipefail`), so each bare check line (`jq -e '.require' composer.json`, `test -z "$(git ls-files composer.lock)"`) fails the step on its own when it exits non-zero. No `|| exit 1` is needed, and a line that must not stop the step needs `|| true`.
 
+## Pitfall 7: a sibling package through a path repository
+
+Developing two packages side by side, one installs the other from its checkout (`"repositories": [{"type": "path", "url": "../sibling-package", "options": {"symlink": true}}]`).
+
+- A symlinked path repository takes the sibling's version from the branch its checkout is on, so a feature branch there no longer satisfies `dev-develop`: set `options.versions` (`{"vendor/sibling-package": "dev-develop"}`) so the constraint resolves whatever branch is checked out.
+- DDEV mounts only the project, so the symlink dangles in the container: add `.ddev/docker-compose.<name>.yaml` that mounts the sibling read-only (`../../sibling-package:/var/www/sibling-package:ro` under `services.web.volumes`), at the same relative path the url names from `/var/www/html`, and run `ddev restart`.
+- The symlink tests whatever the sibling checkout holds, uncommitted changes and an unpushed branch included: a green suite proves the pair on this machine, not a released version; check the sibling's state before calling the pair done.
+- A CI workflow checks out only the project, so it cannot resolve the path repository: mount or check the sibling out at the same relative path before `composer install`, or install it from a VCS or Composer repository in CI. A Composer auth secret does not help: a path repository has no host to log in to.
+
 ## How to test it
 
 - Engine parity: compare the image in `.ddev/config.yaml` with the CI service image; a test that depends on engine behavior (a collation, a lock) runs on the production engine in both.

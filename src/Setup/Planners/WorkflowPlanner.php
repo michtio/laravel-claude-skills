@@ -7,6 +7,7 @@ namespace Michtio\LaravelClaudeSkills\Setup\Planners;
 use LogicException;
 use Michtio\LaravelClaudeSkills\Profile\ProfileValidator;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
+use Michtio\LaravelClaudeSkills\Setup\GitFiles;
 use Michtio\LaravelClaudeSkills\Setup\PlannedFile;
 use Michtio\LaravelClaudeSkills\Setup\Project;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -38,6 +39,13 @@ use Symfony\Component\Yaml\Yaml;
  *   service container beside the database one, with its host and port in the job's
  *   env (`redis`: the redis image, REDIS_HOST and REDIS_PORT), proven by
  *   tests/Profile/CiServicesTest.php;
+ * - local runners (act, or a runner on a private network): each service's `ports`
+ *   entry reads its own optional workflow variable for the host port
+ *   (`CI_DB_HOST_PORT`, `CI_REDIS_HOST_PORT`), and the gate step's own env reads
+ *   `CI_DB_HOST`, `CI_DB_PORT`, `CI_REDIS_HOST` and `CI_REDIS_PORT` over the job's
+ *   literal values, so a runner can move a colliding host port without moving the
+ *   port the step connects to; an unset variable is an empty string on GitHub, so
+ *   the defaults apply there. Proven by tests/Profile/LocalCiWorkflowTest.php;
  * - private dependencies: with the profile's `laravel.ci_composer_auth`, the
  *   `composer install` step (that step only) reads `COMPOSER_AUTH` from the
  *   repository secret of that name (tests/Profile/CiComposerAuthTest.php). The
@@ -46,8 +54,10 @@ use Symfony\Component\Yaml\Yaml;
  *   auth.json and merges per host, the later source on top (composer 2.11.3,
  *   Factory::createComposer, Config::merge; tests/Profile/ComposerAuthPrecedenceTest.php
  *   pins the shape, tests/S12b/CONTRACT.md section 5);
- * - gitleaks: installed from its release, checksum verified, because the secret
- *   scan step of `composer test` fails in CI without it.
+ * - gitleaks: installed from its release, the x64 or arm64 archive by `uname -m`,
+ *   checksum verified, because the secret scan step of `composer test` fails in CI
+ *   without it; any other architecture fails the step before a download
+ *   (tests/Profile/LocalCiWorkflowTest.php).
  *
  * Actions, each on its latest major and Node 24, pinned to the major tag (checked
  * 2026-11-27 against each repository's latest release and its action.yml):
@@ -106,6 +116,13 @@ final class WorkflowPlanner implements Planner
     private const SERVICES = [
         'redis' => ['redis:8-alpine', 6379, 'redis-cli ping', 'REDIS_HOST', 'REDIS_PORT'],
     ];
+
+    /**
+     * The prefix of the workflow variables a local runner sets: `CI_` plus the env key,
+     * `CI_DB_PORT` for the port the gate step connects to; a service's host port reads
+     * `CI_` plus the port env key with `_HOST_PORT` for `_PORT`, `CI_DB_HOST_PORT`.
+     */
+    private const VARIABLE_PREFIX = 'CI_';
 
     // Public Methods
     // =========================================================================
@@ -239,6 +256,7 @@ final class WorkflowPlanner implements Planner
 
         $services = $this->services;
         $env = [];
+        $gateEnv = [];
 
         if ($database !== null || $services !== []) {
             $lines[] = '    services:';
@@ -267,13 +285,15 @@ final class WorkflowPlanner implements Planner
             }
 
             $lines[] = '        ports:';
-            $lines[] = '          - '.$port.':'.$port;
+            $lines[] = '          - '.$this->hostPort('DB_PORT', $port);
             $lines[] = '        options: >-';
             $lines[] = '          --health-cmd="'.$health.'"';
             $lines[] = '          --health-interval=5s';
             $lines[] = '          --health-timeout=5s';
             $lines[] = '          --health-retries=20';
             $env = ['DB_HOST' => '127.0.0.1', 'DB_PORT' => (string) $port, 'DB_USERNAME' => $user, 'DB_PASSWORD' => $password];
+            $gateEnv['DB_HOST'] = $this->variable('DB_HOST', "'127.0.0.1'");
+            $gateEnv['DB_PORT'] = $this->variable('DB_PORT', (string) $port);
         }
 
         foreach ($services as $service) {
@@ -283,7 +303,7 @@ final class WorkflowPlanner implements Planner
                 '      '.$service.':',
                 '        image: '.$image,
                 '        ports:',
-                '          - '.$port.':'.$port,
+                '          - '.$this->hostPort($portKey, $port),
                 '        options: >-',
                 '          --health-cmd="'.$health.'"',
                 '          --health-interval=5s',
@@ -292,6 +312,8 @@ final class WorkflowPlanner implements Planner
             );
             $env[$hostKey] = '127.0.0.1';
             $env[$portKey] = (string) $port;
+            $gateEnv[$hostKey] = $this->variable($hostKey, "'127.0.0.1'");
+            $gateEnv[$portKey] = $this->variable($portKey, (string) $port);
         }
 
         if ($env !== []) {
@@ -328,11 +350,18 @@ final class WorkflowPlanner implements Planner
             '      - name: Install gitleaks (the secret scan of composer test)',
             '        env:',
             '          GITLEAKS_VERSION: '.self::GITLEAKS_VERSION,
-            '          GITLEAKS_SHA256: '.self::GITLEAKS_SHA256,
+            '          GITLEAKS_SHA256_X64: '.self::GITLEAKS_SHA256,
+            '          GITLEAKS_SHA256_ARM64: '.GitFiles::GITLEAKS_SHA256_ARM64,
             '        run: |',
+            '          machine="$(uname -m)"',
+            '          case "$machine" in',
+            '            x86_64) arch=x64; sum="$GITLEAKS_SHA256_X64" ;;',
+            '            aarch64|arm64) arch=arm64; sum="$GITLEAKS_SHA256_ARM64" ;;',
+            '            *) echo "gitleaks: no pinned archive for $machine" >&2; exit 1 ;;',
+            '          esac',
             '          archive="$RUNNER_TEMP/gitleaks.tar.gz"',
-            '          curl -sSfL -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"',
-            '          echo "${GITLEAKS_SHA256}  $archive" | sha256sum -c -',
+            '          curl -sSfL -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${arch}.tar.gz"',
+            '          echo "${sum}  $archive" | sha256sum -c -',
             '          mkdir -p "$HOME/.local/bin"',
             '          tar -xzf "$archive" -C "$HOME/.local/bin" gitleaks',
             '          echo "$HOME/.local/bin" >> "$GITHUB_PATH"',
@@ -341,8 +370,18 @@ final class WorkflowPlanner implements Planner
             '        run: echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"',
             '',
             '      - name: Gate',
-            '        run: composer test',
         );
+
+        if ($gateEnv !== []) {
+            // A step's env wins over the job's: the job keeps its literal values, a local runner overrides here.
+            $lines[] = '        env:';
+
+            foreach ($gateEnv as $key => $value) {
+                $lines[] = '          '.$key.': '.$value;
+            }
+        }
+
+        $lines[] = '        run: composer test';
 
         if ($this->composerAuth) {
             // The secret reaches only the step that resolves dependencies, never the job's env.
@@ -360,6 +399,32 @@ final class WorkflowPlanner implements Planner
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * The expression that reads the optional workflow variable for an env key
+     * (`CI_` plus the key), with the GitHub-hosted default, double-quoted for YAML.
+     *
+     * @author michtio
+     */
+    private function variable(string $key, string $default): string
+    {
+        return '"${{ vars.'.self::VARIABLE_PREFIX.$key.' || '.$default.' }}"';
+    }
+
+    /**
+     * A service's `ports` entry: the host port from its own optional workflow variable
+     * (`DB_PORT` reads `CI_DB_HOST_PORT`, `REDIS_PORT` reads `CI_REDIS_HOST_PORT`), the
+     * container port by default, mapped to the container port. It never reads the
+     * step's `CI_*_PORT`, so moving the host port leaves the step's port alone.
+     *
+     * @author michtio
+     */
+    private function hostPort(string $portKey, int $port): string
+    {
+        $variable = self::VARIABLE_PREFIX.substr($portKey, 0, -strlen('_PORT')).'_HOST_PORT';
+
+        return '"${{ vars.'.$variable.' || '.$port.' }}:'.$port.'"';
+    }
 
     /**
      * The PHP versions of the job's matrix, or null for a single version: the
