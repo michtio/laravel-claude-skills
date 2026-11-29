@@ -14,8 +14,8 @@ Every reference opens with a gap line. `Gap: not covered by Boost` means Boost's
 
 | Pitfall | Read when | Check |
 | --- | --- | --- |
-| [Concurrency: check then act](references/concurrency.md) | A guard (status, balance, "is editable") decides whether a write may happen, a counter is updated, or something may happen only once per period | Review item; no static check |
-| [Transactions: boundaries and side effects](references/transactions.md) | Code inside `DB::transaction()` calls HTTP, sends mail, dispatches work, a write that must be all-or-nothing spans more than one transaction, or a catch around a query may run inside the caller's transaction | `NoSideEffectInTransactionRule` in `extension.neon` |
+| [Concurrency: check then act](references/concurrency.md) | A guard (status, balance, "is editable") decides whether a write may happen, a counter is updated, or something may happen only once per period; a locking read (`FOR UPDATE`) filters on columns no index starts with (gap locks) | Review item; no static check |
+| [Transactions: boundaries and side effects](references/transactions.md) | Code inside `DB::transaction()` calls HTTP, sends mail, dispatches work, a write that must be all-or-nothing spans more than one transaction, or a catch around a query may run inside the caller's transaction; a read after a write on a connection with a read replica (`sticky`, `useWritePdo()`) | `NoSideEffectInTransactionRule` in `extension.neon` |
 | [Idempotency: webhooks and providers](references/idempotency.md) | A webhook handler applies an event, or the app records something a provider has already done | Review item; no static check |
 | [Authorization: every door](references/authorization.md) | A new route, job, command or sibling method reaches an action; a refusal for another owner's record; a request body carries a foreign key; a screen receives a model | Review only |
 | [Population: which rows ran](references/population.md) | A job, command or report runs without a request; an access list can be empty; a set must be complete; a list paginates or exports | Review only |
@@ -27,7 +27,7 @@ Every reference opens with a gap line. `Gap: not covered by Boost` means Boost's
 | [Environments](references/environments.md) | DDEV and CI run different engines, a suite moves from sqlite to MySQL, a suite or build uses Redis on DDEV, a script replaces a mounted DDEV approot or resets a reused working copy, a CI `run:` step holds check lines | Review only |
 | [Package authoring](references/package-authoring.md) | You write a package: its `require`, provider, config checks, tagged services, a singleton or alias consumers swap, a reach into a framework internal, a Testbench script, a Prunable model, a CI framework matrix | Review only |
 | [Commands, paths and repository identity](references/command-trust.md) | Tooling approves, caches or hashes a command a repository runs, reads the repository's git identity, or checks that a path is inside a project | Review only |
-| [Testing notes](references/testing.md) | Naming and grouping tests, a Testbench suite, a test that needs parallel processes, several devices or cookies in one test, time travel, `queue:work` in the suite | Review only |
+| [Testing notes](references/testing.md) | Naming and grouping tests, a Testbench suite, a test that needs parallel processes, several devices or cookies in one test, time travel, `queue:work` in the suite, a lagging read replica (a snapshot connection) | Review only |
 | [Docs claims](references/docs-claims.md) | A docblock, comment or README states a guarantee, lists what the code does, or says an integration is supported | Review only |
 
 ## Using the checks

@@ -75,6 +75,10 @@ A lagging replica needs no second database: open a second connection to the test
 ```php
 use Illuminate\Support\Facades\DB;
 
+$name = config('database.default');
+config(["database.connections.{$name}.sticky" => false]);
+DB::purge($name); // a resolved connection keeps the config it was built with
+
 config(['database.connections.lagging' => config('database.connections.'.config('database.default'))]);
 $pdo = DB::connection('lagging')->getPdo();
 $pdo->beginTransaction();
@@ -92,8 +96,9 @@ try {
 }
 ```
 
-- The recipe needs a suite that commits: under `RefreshDatabase` the default connection sits inside the test's own transaction, so `getReadPdo()` returns the write PDO for every read and the snapshot is never read; use `DatabaseMigrations` or `DatabaseTruncation`, or leave that connection out of `$connectionsToTransact`.
-- The rollback belongs in the `finally`: on MySQL an open snapshot holds metadata locks that hang the next test's `DROP TABLE`. Rolling it back is also how a test lets the replica catch up.
+- The connection under test has `sticky` off: once it has written in the request a sticky connection reads its write PDO and the snapshot is never read. Set it before the connection resolves, or `DB::purge()` the connection after setting it; `config()` on an already-resolved connection changes nothing.
+- The recipe needs a suite that commits: under `RefreshDatabase`, `LazilyRefreshDatabase` or `DatabaseTransactions` the connection sits inside the test's own transaction, so `getReadPdo()` returns the write PDO for every read and the snapshot is never read. Use `DatabaseMigrations` or `DatabaseTruncation`, a suite that resets its own tables, or leave that connection out of `$connectionsToTransact`.
+- The rollback belongs in the `finally`: until the snapshot ends it blocks the next test's `DROP TABLE` or `TRUNCATE`, through a metadata lock on MySQL and MariaDB and an ACCESS SHARE lock on PostgreSQL. Rolling it back is also how a test lets the replica catch up.
 
 ## HTTP tests
 
