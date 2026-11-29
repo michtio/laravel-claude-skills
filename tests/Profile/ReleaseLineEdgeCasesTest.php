@@ -82,3 +82,21 @@ it('maps a 0.x major to the release line v1', function (array $composer, array $
     'a 0.x composer version' => [['version' => '0.4.2'], []],
     'only 0.x tags' => [[], ['v0.1.0', 'v0.9.3']],
 ])->group('R44');
+
+it('ignores a calendar version or tag whose major is above 999', function (array $composer, array $tags, array $expected) {
+    $dir = $this->project('package');
+    releaseLineEdgeComposer($dir, $composer);
+    if ($tags !== []) {
+        releaseLineEdgeTagged($dir, $tags);
+    }
+    $this->writeProfile($dir, ['version' => 1, 'laravel' => ['ci' => true]]);
+
+    [$code] = $this->setupRun($dir, ['--yes' => true]);
+
+    expect(releaseLineEdgePushed($dir))->toBe($expected)
+        ->and($code)->toBe(0);
+})->with([
+    'a calendar tag beside a release tag' => [[], ['v2.0.0', 'v2024.11.0'], ['develop', 'v2']],
+    'only a calendar tag' => [[], ['2024.11.0'], ['develop', 'v1']],
+    'a calendar composer version falls back to the tags' => [['version' => '2024.11.0'], ['v3.1.0'], ['develop', 'v3']],
+])->group('R44');

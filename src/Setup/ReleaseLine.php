@@ -16,7 +16,7 @@ use Michtio\LaravelClaudeSkills\Profile\ProfileValidator;
  * `library`, a `laravel-package`, a composer.json without `type` (Composer's default
  * `library`). A package works on `develop` and releases from `v<major>`: the major of
  * composer.json `version`, else of the highest version tag over all tags, else 1; a
- * 0.x major gives `v1`. Proven by tests/Profile/PackageReleaseLinesTest.php and
+ * 0.x major gives `v1`, and a major above 999 (a calendar version) is ignored. Proven by tests/Profile/PackageReleaseLinesTest.php and
  * tests/Profile/ReleaseLinesAppDetectionTest.php.
  *
  * @author michtio
@@ -35,6 +35,12 @@ final class ReleaseLine
      * A version tag: `v2.1.0` or `2.1.0`, a pre-release or build suffix allowed.
      */
     private const VERSION_TAG = '/^v?(\d+)\.\d+\.\d+(?:[-+.].*)?$/';
+
+    /**
+     * The highest major a release line takes; a larger one is a calendar version
+     * (`2024.11.0`) and is ignored.
+     */
+    public const MAX_MAJOR = 999;
 
     // Public Methods
     // =========================================================================
@@ -71,14 +77,15 @@ final class ReleaseLine
 
     /**
      * The package's major version: from composer.json `version`, else the highest
-     * version tag, else 1; never below 1.
+     * version tag, else 1; never below 1. A major above MAX_MAJOR (a calendar
+     * version) is ignored, in composer.json and in tags.
      *
      * @author michtio
      */
     public static function major(Project $project): int
     {
         $version = $project->composerJson()['version'] ?? null;
-        $major = is_string($version) && preg_match('/^v?(\d+)\./', $version, $match) === 1
+        $major = is_string($version) && preg_match('/^v?(\d+)\./', $version, $match) === 1 && (int) $match[1] <= self::MAX_MAJOR
             ? (int) $match[1]
             : self::highestTagMajor($project->root);
 
@@ -105,7 +112,7 @@ final class ReleaseLine
         $majors = [];
 
         foreach (preg_split('/\R/', $tags) ?: [] as $tag) {
-            if (preg_match(self::VERSION_TAG, trim($tag), $match) === 1) {
+            if (preg_match(self::VERSION_TAG, trim($tag), $match) === 1 && (int) $match[1] <= self::MAX_MAJOR) {
                 $majors[] = (int) $match[1];
             }
         }
