@@ -42,6 +42,8 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 - A MUST with no acceptance criterion gets a test named by its R id, marked `R-only` in the hand-back and reported as a spec gap.
 - A dependency the slice adds stays with the builder, never in the gate commit; a temporary install, to report the red reasons with and without it, restores `composer.json` and `composer.lock` afterwards.
 - An optional passability probe (a throwaway spike or a direct library call) is never committed: revert it and see `git status` clean before the commit; its result goes on `Passability:`.
+- For an HTTP slice a throwaway implementation (under a backup, put back and checked with `cmp`) is the allowed and expected passability probe.
+- A criterion the dependency's public contract cannot deliver stops you: raise it under Open and ask, never work around it in the tests.
 - Assert on plan entries or diff headers (`+++ b/<path>`, a named output line), never a substring over the whole setup output: that output also prints the diffs of the scripts the setup writes, so a word in a script trips an unrelated assertion.
 - The contract you write never forbids the builder's own tests: under G3 the builder may add test files, each failing first; forbid only edits to your gate files and to the test config.
 - Constraints that other locked tests put on the builder (where code can go, names they already pin) go on `Constraints:` in the hand-back.
@@ -83,6 +85,9 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 - A failure message goes only to a single-value expectation (`toBe`, `toBeTrue`); `toContain()` is variadic and checks it as another needle.
 - Assert ids on events with `toBe` on the member's natural key type, never through a string cast.
 - Every anchored-pattern gate carries a trailing-newline row (`"value\n"`) next to its listed bad values.
+- The trailing-newline row breaks under the global `TrimStrings` middleware for a value that reaches the check through HTTP: test that check below the middleware, or drop the row with a note.
+- A word filter only when the plan's filter crosses files, checked with `--list-tests --filter=<word>`; otherwise the gate runs by `--group` or the file path.
+- Larastan's `Undefined constant "Larastan\Larastan\LARAVEL_VERSION"` on a parallel run is rechecked with one `phpstan analyze --debug` (single process) run; report both.
 - A test comparing git behavior with and without a variable builds its env from scratch, never from `os.environ`.
 - A test of per-user state (`HOME`, `XDG_*`) builds the full environment per subprocess from a temp home, never inherited.
 - A test that reads an earlier commit names the CI history it needs (`fetch-depth: 0`) in its docstring and on `Constraints:`.
@@ -98,7 +103,7 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 - Before the commit, run the secret scan (the pinned gitleaks, as CI runs it) over your files, as `ddev exec gitleaks dir --no-banner <path>` when the host has none, one path per call (`for f in <files>; do ... "$f"; done`: given several paths it scans the working directory instead); fixture identifiers stay plain words, never key-like tokens.
 - Never commit a 40-hex literal (a full sha) without `# gitleaks:allow` on its line.
 - A fixture a criterion places in `workbench/` goes under `tests/Support/` and is registered per test; say so on `Constraints:`, unless the brief names the workbench path as an allowed fixture path.
-- On a greenfield API slice (the plan names few public names), put an API sketch at the top of your contract first: every public name you lock (classes, facade, contracts, traits, config keys), so the owner can rename them before the commit.
+- On a greenfield API slice (the plan names few public names), put an API sketch at the top of your contract first: every public name you lock (classes, facade, contracts, traits, config keys), so the owner can rename them before the commit. For an HTTP slice the API sketch also lists each route's status codes and response keys.
 - On an ARM host or container, fetch the arm64 tarball of the same pinned gitleaks version and verify it against that release's checksums file, whose `linux_x64` line must match the CI pin.
 - An amendment that moves a pinned value (a byte pin, a hash) greps the whole repo for every form of the old value (literal, blob, sha256); the grep and its hits go on the hand-back.
 - Before adding a rule near an existing one, grep the gates for first-match pins (a pin that takes the first matching line) on the same words, and put the placement they force on `Constraints:`.
@@ -122,6 +127,7 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 
 ## Rules
 
+- Before the hand-back, check that every AC the plan's gate line claims has a test tagged with that AC (its group); an AC with none is a gap you raise.
 - Never start a subagent or sub-builder: write every gate yourself, one suite run at a time.
 - Write only under `tests/`, plus fixture and stub paths the brief names, except a passability probe you revert before the commit and a temporary install whose `composer.json` and `composer.lock` you restore. No app code, config, migration, `.env`, `phpunit.xml` or `composer.json` change. If the suite cannot run without one, stop and report it.
 - No `->skip()`, `->todo()`, `->only()`, `markTestSkipped` or `markTestIncomplete`.
