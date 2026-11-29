@@ -67,6 +67,8 @@ public function writeOff(Invoice $invoice): void
 
 Put the re-read in one place (a `lockedInvoice($id)` helper on the service) so every state-changing method uses the same one. When a method locks more than one row, always lock them in the same order (for example by primary key) to avoid deadlocks.
 
+A locking read (`FOR UPDATE`) whose predicate has no leading index (a `kind, subject` filter against a `(kind, origin, subject)` index) locks every index record InnoDB scans, gap locks included under REPEATABLE READ, so it blocks inserts across the whole scanned range on MySQL and MariaDB, while PostgreSQL locks only the rows it returns and takes no gap locks: check the plan (`EXPLAIN`), index the lock predicate's leading columns (propose the index as a spec question when the schema is the spec's), and state the per-engine behavior in the docblock instead of a claim such as "an insert during the claim waits".
+
 ### Counters: increment in SQL, never read-modify-write
 
 `$order->amount_paid_cents += $cents; $order->save();` is the same race in one line: two payments read the same old total and one is lost. Let the database do the arithmetic:

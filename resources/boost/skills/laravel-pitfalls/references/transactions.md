@@ -101,6 +101,25 @@ try {
 }
 ```
 
+## Pitfall 4: a read after a write on a read replica
+
+On a connection with a `read` config, a write goes to the primary and a plain SELECT goes to the replica, which can lag behind it. A claim that burns a row and then reads it back, or a guard read before an update, can then see the state from before its own write.
+
+- A read-after-write on a connection with a read replica reads the replica unless the connection is in a transaction, the query uses `useWritePdo()` (or the connection reads on its write connection, `useWriteConnectionWhenReading()`), or the connection is `sticky` and already wrote in this request; sticky holds per connection instance and per request (a long-running queue worker keeps it across jobs unless `Worker::$flushStickyConnections` is set), so with sticky off the readback reads a lagging replica.
+- Inside a transaction `useWritePdo()` is redundant: the read PDO is the write PDO while a transaction is open, and `lockForUpdate()` sets it itself, so put the readback in the transaction rather than adding the call (a mutation that removes it stays green).
+- Why: `Illuminate\Database\Connection::getReadPdo()` returns the write PDO while `transactions > 0`, when `readOnWriteConnection` is set, or when records were modified and `sticky` is on; `Illuminate\Database\Query\Builder::lock()` calls `useWritePdo()`, and `lockForUpdate()` calls `lock(true)`.
+
+```php
+use Illuminate\Support\Facades\DB;
+
+DB::transaction(function () use ($code) {
+    $claimed = DB::table('codes')->where('id', $code->id)->whereNull('used_at')->update(['used_at' => now()]);
+
+    // Same transaction, so the write PDO: no useWritePdo() needed.
+    $row = DB::table('codes')->where('id', $code->id)->first();
+});
+```
+
 ## How to test it
 
 Fake the side effect, make the transaction fail after the point where the call is made, and assert nothing went out:
@@ -126,8 +145,10 @@ For pitfall 2, force the second step to throw and assert the first step's change
 
 For pitfall 3, define a second connection in the test (a sqlite file database), open a transaction on it, make the caught query fail on that connection, and assert the exception reaches the caller; then make it fail with no transaction open and assert it is logged and swallowed. Read the level from the default connection instead and the first test goes red. For a catch with a fail-closed step, assert the follow-up request is a guest (on the file session driver, see [testing](testing.md)).
 
+For pitfall 4, fake a lagging replica with a snapshot connection (the recipe in [testing](testing.md)) and assert the readback still sees the write; move the readback out of the transaction and the test goes red.
+
 ## Check
 
 `NoSideEffectInTransactionRule` (in `extension.neon`) reports every `Http::` or `Mail::` facade call written inside a closure or arrow function passed to `DB::transaction()`, nested closures included, except inside `DB::afterCommit()`. The message ends with `See laravel-pitfalls: transactions`. A call after the transaction is not reported.
 
-What the rule cannot see, and review has to: a side effect inside a method that the closure calls, the `DB::beginTransaction()` ... `DB::commit()` form, pitfall 2 and pitfall 3.
+What the rule cannot see, and review has to: a side effect inside a method that the closure calls, the `DB::beginTransaction()` ... `DB::commit()` form, pitfall 2, pitfall 3 and pitfall 4.

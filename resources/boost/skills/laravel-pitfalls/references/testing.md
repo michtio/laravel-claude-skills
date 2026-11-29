@@ -68,6 +68,33 @@ When a criterion needs real parallel requests (an exact limit, a single use), ru
 - Each racer prints a `RESULT:` line last, and the parent requires it: a Testbench script that throws still exits 0 (see [package authoring](package-authoring.md)).
 - A guarded single-use update also gets an interleaving test (see [single use and counters](single-use-and-counters.md)): under MySQL's changed-rows count a racer can pass by accident.
 
+## A lagging read replica
+
+A lagging replica needs no second database: open a second connection to the test database, start a REPEATABLE READ transaction on it, read once to fix its snapshot, set its PDO as the read PDO with `DB::connection()->setReadPdo($pdo)`, and roll the snapshot back and restore the read PDO in a `finally`; this works on MySQL and MariaDB (REPEATABLE READ is their default) as on PostgreSQL (run `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ` right after the begin), not on sqlite. Plain SELECTs then read the snapshot, a transaction reads the write PDO, and a `lockForUpdate()` on the write PDO does not wait on the snapshot, which takes no locks.
+
+```php
+use Illuminate\Support\Facades\DB;
+
+config(['database.connections.lagging' => config('database.connections.'.config('database.default'))]);
+$pdo = DB::connection('lagging')->getPdo();
+$pdo->beginTransaction();
+// PostgreSQL only: $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+$pdo->query('select count(*) from codes')->fetchAll(); // fixes the snapshot
+
+$original = DB::connection()->getRawReadPdo();
+
+try {
+    DB::connection()->setReadPdo($pdo);
+    // act: a write, then the readback under test
+} finally {
+    DB::connection()->setReadPdo($original);
+    $pdo->rollBack();
+}
+```
+
+- The recipe needs a suite that commits: under `RefreshDatabase` the default connection sits inside the test's own transaction, so `getReadPdo()` returns the write PDO for every read and the snapshot is never read; use `DatabaseMigrations` or `DatabaseTruncation`, or leave that connection out of `$connectionsToTransact`.
+- The rollback belongs in the `finally`: on MySQL an open snapshot holds metadata locks that hang the next test's `DROP TABLE`. Rolling it back is also how a test lets the replica catch up.
+
 ## HTTP tests
 
 - JSON test helpers (`getJson()`, `postJson()`, `json()`) send no cookies unless the test calls `withCredentials()`: a remember-me test that sets the recaller cookie and calls `getJson()` gets 401, which looks like a broken recaller.
