@@ -105,7 +105,9 @@ it('detects a Testbench package and points MCP at testbench on the host', functi
         ->assertExitCode(0);
 
     $server = $this->boostServer($dir) ?? [];
-    expect(implode(' ', [$server['command'] ?? '', ...($server['args'] ?? [])]))->toMatch('/^(php|env( (APP_DEBUG=true|APP_ENV=local))+ php) vendor\/bin\/testbench boost:mcp$/');
+    expect($server['command'] ?? null)->toBe('php')
+        ->and($server['args'] ?? null)->toBe(['vendor/bin/testbench', 'boost:mcp'])
+        ->and($server['env']['APP_DEBUG'] ?? null)->toBe('true');
 });
 
 it('runs a DDEV package through ddev exec php vendor/bin/testbench', function () {
