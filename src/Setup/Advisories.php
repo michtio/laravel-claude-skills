@@ -109,7 +109,9 @@ final class Advisories
     }
 
     /**
-     * One line per Composer path repository the CI workflow cannot resolve.
+     * One line per Composer path repository the CI workflow cannot resolve: a url that
+     * leaves the checkout (see insideCheckout()). A url inside it is checked out with
+     * the repository, so it gets no line (tests/Profile/PathRepositoryInsideCheckoutTest.php).
      *
      * @return list<string>
      * @author michtio
@@ -121,6 +123,10 @@ final class Advisories
 
         foreach (is_array($repositories) ? $repositories : [] as $repository) {
             if (($repository['type'] ?? null) !== 'path' || ! is_string($repository['url'] ?? null)) {
+                continue;
+            }
+
+            if (self::insideCheckout($repository['url'])) {
                 continue;
             }
 
@@ -297,6 +303,38 @@ final class Advisories
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Whether a path repository url stays inside the checkout: relative, and its
+     * segments never climb above the project root (`packages/*`, `./modules/x`; not
+     * `../sibling`, `./../x` or `a/../../x`). Absolute paths (a leading slash or
+     * backslash, a drive letter) and the prefixes Composer expands to another
+     * directory (`~/`, `$VAR`, `%VAR%`, Platform::expandPath) are outside.
+     *
+     * @author michtio
+     */
+    private static function insideCheckout(string $url): bool
+    {
+        if (preg_match('#^(?:[/\\\\$%]|~[/\\\\]|[A-Za-z]:)#', $url) === 1) {
+            return false;
+        }
+
+        $depth = 0;
+
+        foreach (preg_split('#[/\\\\]+#', $url) ?: [] as $segment) {
+            if ($segment === '..') {
+                $depth--;
+            } elseif ($segment !== '' && $segment !== '.') {
+                $depth++;
+            }
+
+            if ($depth < 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /**
      * Whether a workflow has a job that runs the tests without a database service:
