@@ -8,6 +8,7 @@ Run, from the repo root:
 
 ```
 python3 -m unittest discover -s tests/gate -p 'test_pitfalls_counter_windows_and_custom_guards.py'
+python3 -m unittest discover -s tests/gate -p 'test_testbench_runner_posix_docs.py'
 ddev exec vendor/bin/pest tests/Profile/BoostCommandsInTestbenchTest.php
 ddev exec vendor/bin/pest tests/Setup/SetupCommandTest.php tests/Profile/RunnerGuidelineAdvisoryTest.php tests/Profile/S9d1OutputTest.php tests/Profile/InstalledSkillsCheckTest.php
 sh scripts/check.sh
@@ -71,8 +72,15 @@ Two mechanisms work: a process-environment prefix in the runner form (it is set 
 The runnable package: the committed `tests/Fixtures/package`, plus `config/example.php`, set up with `--yes` (host and DDEV runner), then its `vendor` symlinked to this pack's vendor and `bootstrap/cache` and `storage/` created. Every child process runs in the package root with only `PATH` and `HOME`, never the suite's environment. A leading `ddev exec ` (or `ddev exec --raw -- `) is dropped, since the suite runs in the DDEV web container, and one pair of surrounding double quotes is removed; the trailing Boost command is replaced by `list boost`.
 
 1. The runner guideline's form, from its `- Artisan:` line (`` run `<form> <command>` ``), followed by `boost:update`: the output lists `boost:update` and `boost:mcp`, never "There are no commands defined" (host and DDEV package).
-2. The `.mcp.json` `laravel-boost` server with `boost:mcp` replaced by `list boost`: a `ddev exec` argv is joined into one `bash -c` line, as DDEV does; a `ddev exec --raw --` argv and a host argv run as given, so a host env prefix needs `"command": "env"`. The output lists `boost:mcp` (host and DDEV package).
+2. The `.mcp.json` `laravel-boost` server with `boost:mcp` replaced by `list boost`: a `ddev exec` argv is joined into one `bash -c` line, as DDEV does; a `ddev exec --raw --` argv and a host argv run as given. A host entry's `env` map is applied to the child, as Claude Code applies it; a `ddev` entry's `env` map is not (it would reach the DDEV binary on the host, never the container). The output lists `boost:mcp` (host and DDEV package).
+
+   Amended (orchestrator ruling on S11e, pending the owner): the host package entry must run on Windows, so it is `"command": "php"`, `"args": ["vendor/bin/testbench", "boost:mcp"]` and `"env": {"APP_DEBUG": "true"}`, never `"command": "env"`. The setup owns `env.APP_DEBUG` of that entry, besides `command` and `args`; other keys of `env` are the user's. The DDEV entry stays `ddev exec env APP_DEBUG=true php vendor/bin/testbench boost:mcp` (it runs inside Linux). Section 3 of the test file pins:
+   - a set-up host package writes exactly that `command`, `args` and `env.APP_DEBUG` "true" (also `tests/Setup/SetupCommandTest.php`, "detects a Testbench package and points MCP at testbench on the host");
+   - an earlier host entry, the unprefixed `php vendor/bin/testbench boost:mcp` or the `"command": "env"` one with `APP_DEBUG=true` in its args, is migrated to that entry by `--yes`, and neither `--check` nor `--yes` prints `edited by hand: .mcp.json`; `--check` exits non-zero (a change is planned). Each is run with the state file recording it as an earlier run did (the sha256 fingerprint of its `command` and `args`, the part that run owned) and with no record of it;
+   - a key the user added to `env` (`BOOST_LOG`) is kept, by a rerun and through a migration, and is not a hand edit (`--check` exits 0 on a current entry with the extra key);
+   - a hand-edited `command` (`php8.3`) still prints `edited by hand: .mcp.json`, and `--check` exits non-zero (green on 0c0e9b1 by design; turns red if the planner stops fingerprinting `command`).
 3. Every backticked span or fenced-block line in README.md's `## Upgrading` section that holds `vendor/bin/testbench` and `boost:update` (at least one): run against the DDEV package, each lists `boost:update`.
+4. README.md and docs/profile.md each carry one line saying the command-line form `env APP_DEBUG=true ...` needs a POSIX shell, so Windows hosts use WSL, Git Bash, or set APP_DEBUG in the shell (`tests/gate/test_testbench_runner_posix_docs.py`: words `env APP_DEBUG=true`, `POSIX shell`, `Windows`, `WSL`, `Git Bash`, and `set ... APP_DEBUG ... shell` within one sentence).
 
 Either working mechanism from section 4 passes these tests; they do not read testbench.yaml. Proven with an env prefix (section 8).
 
@@ -92,7 +100,7 @@ Apps are not constrained here (no source behaviour is pinned for an app).
 
 The brief allows either mechanism. Five locked assertions pinned the plain package forms exactly, so the env-prefix route could not pass without editing gates. Each was relaxed to accept an optional prefix of `env ` and `APP_DEBUG=true` or `APP_ENV=local` words before `php vendor/bin/testbench`, and nothing else:
 
-- `tests/Setup/SetupCommandTest.php`: the host package `.mcp.json` server (`php vendor/bin/testbench boost:mcp`, or `env APP_DEBUG=true php vendor/bin/testbench boost:mcp`), the DDEV package server (`ddev exec [env ][APP_DEBUG=true ]php vendor/bin/testbench boost:mcp`), and the DDEV runner guideline's form.
+- `tests/Setup/SetupCommandTest.php`: the host package `.mcp.json` server (since section 9: exactly `php`, `vendor/bin/testbench boost:mcp` and `env.APP_DEBUG` "true"), the DDEV package server (`ddev exec [env ][APP_DEBUG=true ]php vendor/bin/testbench boost:mcp`), and the DDEV runner guideline's form.
 - `tests/Profile/RunnerGuidelineAdvisoryTest.php` ("names AGENTS.md too ..."), `tests/Profile/S9d1OutputTest.php` (the runner-form boost:update dataset, now regexes), `tests/Profile/InstalledSkillsCheckTest.php` (the runner-form dataset, now regexes; the app rows keep their forms).
 - `tests/gate/test_s6b.py` (`PackageGateInDdev`, the composed CLAUDE.md form).
 
@@ -103,3 +111,9 @@ Grep for every remaining form (`exec php vendor/bin/testbench`, `'php', 'vendor/
 - Red on develop (a9826b1): the seven Python cases fail on their missing line; the Pest cases fail on `There are no commands defined in the "boost" namespace.` (sections 5.1, 5.2, 5.3), on the missing interface (6.1 to 6.4), and 6.5 on no line and exit 0.
 - Passable: with backed-up copies of `src/Setup/Project.php`, `src/Console/SetupCommand.php`, `src/LaravelClaudeSkillsServiceProvider.php` and `README.md`, an env-prefix mutation (`APP_DEBUG=true` before `php vendor/bin/testbench` in `artisan()` and `boostMcpServer()`, `env` as the host MCP command, the README form prefixed, the interface plus a process-backed source bound with `bindIf`, and a `--check` line and failure) turned all eleven Pest cases green, and the five amended files stayed green (65 passed) with it and without it. The whole Pest suite under that mutation, before the amendments, failed exactly the five pins of section 7. Files restored, each `cmp` clean, the two new `src/` files removed, `git status` showing only the gate files. The Python cases went green with candidate lines appended to `single-use-and-counters.md` and `testing.md` and two source lines in `pitfall-sources.md`; all three restored, `cmp` clean.
 - The workbench-config route was verified by hand (section 4 table), not through these gates; the S9d1 and S9b testbench.yaml pins (`TestbenchYamlTextEditTest.php`, `S9d1RunnerTest.php`, `SetupIsolationTest.php:842`, `:864`) assert exact `env` maps and kept lines, so check them before choosing it.
+
+## 9. Amendment for the Windows-portable host entry (orchestrator ruling, at 0c0e9b1)
+
+- Red at 0c0e9b1: the host entry is written as `"command": "env"` ("writes the host package entry ...", the two `env command` migration rows exit 0 because nothing is planned, the unprefixed rows and both `env` key tests fail on `command` `env` and a missing `env.APP_DEBUG`); `SetupCommandTest` host case fails on `command`; the POSIX docs gate fails for both files. Green by design: the hand-edited `command` case.
+- `tests/Profile/EarlierPackageMcpEntryTest.php` is the builder's own G3 test and pins the host entry as `env` (its "writes the prefixed entry" host row, and the host note that names `Project::PACKAGE_ENV`); the builder updates it with the change.
+- Passable: with backed-up copies of `src/Setup/Project.php`, `src/Setup/Planners/McpPlanner.php`, `README.md` and `docs/profile.md`, a mutation (host entry `php` with `env.APP_DEBUG`, the planner owning `env.APP_DEBUG` in its fingerprint and write, recognizing both earlier host entries and their recorded fingerprints, and the POSIX line in both docs) turned every case green; files restored, `cmp` clean.
