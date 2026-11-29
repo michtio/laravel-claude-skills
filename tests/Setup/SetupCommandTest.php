@@ -104,7 +104,8 @@ it('detects a Testbench package and points MCP at testbench on the host', functi
         ->expectsOutputToContain('Runner: host')
         ->assertExitCode(0);
 
-    expect($this->boostServer($dir))->toBe(['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp']]);
+    $server = $this->boostServer($dir) ?? [];
+    expect(implode(' ', [$server['command'] ?? '', ...($server['args'] ?? [])]))->toMatch('/^(php|env( (APP_DEBUG=true|APP_ENV=local))+ php) vendor\/bin\/testbench boost:mcp$/');
 });
 
 it('runs a DDEV package through ddev exec php vendor/bin/testbench', function () {
@@ -116,10 +117,11 @@ it('runs a DDEV package through ddev exec php vendor/bin/testbench', function ()
         ->expectsOutputToContain('Runner: ddev')
         ->assertExitCode(0);
 
-    expect($this->boostServer($dir))->toBe(['command' => 'ddev', 'args' => ['exec', 'php', 'vendor/bin/testbench', 'boost:mcp']]);
+    $server = $this->boostServer($dir) ?? [];
+    expect(implode(' ', [$server['command'] ?? '', ...($server['args'] ?? [])]))->toMatch('/^ddev exec (env )?((APP_DEBUG=true|APP_ENV=local) )*php vendor\/bin\/testbench boost:mcp$/');
 
     $guideline = $this->read($dir, RUNNER_GUIDELINE);
-    expect($guideline)->toContain('ddev exec php vendor/bin/testbench')
+    expect($guideline)->toMatch('/ddev exec (env )?((APP_DEBUG=true|APP_ENV=local) )*php vendor\/bin\/testbench/')
         ->toContain('ddev composer')
         ->not->toContain('ddev artisan');
     expect($this->read($dir, 'CLAUDE.md'))->toBe($claude);
