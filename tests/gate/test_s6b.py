@@ -322,7 +322,7 @@ class PackageGateInDdev(unittest.TestCase):
         # Package-local skeleton: Boost renders this package's own guidelines, runner text included.
         self.sh("php vendor/bin/testbench boost:update --no-interaction")
         claude = (self.pkg / "CLAUDE.md").read_text()
-        self.assertIn("ddev exec php vendor/bin/testbench", claude, "Boost did not read the package's .ai/guidelines")
+        self.assertRegex(claude, r"ddev exec (env )?((APP_DEBUG=true|APP_ENV=local) )*php vendor/bin/testbench", "Boost did not read the package's .ai/guidelines")
         self.assertTrue((self.pkg / ".ai/guidelines/claude-skills-runner.md").is_file())
 
         self.sh("php vendor/bin/testbench claude-skills:setup --check --path=.")
