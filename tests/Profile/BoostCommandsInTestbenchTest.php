@@ -363,22 +363,31 @@ it('fails --check through the default source when Boost registers no commands in
 // =========================================================================
 
 /**
- * Replace the laravel-boost entry of a project's .mcp.json, and optionally record it in the state file the way an
- * earlier setup run did: the fingerprint of its `command` and `args`, the part that setup owned.
+ * Replace the laravel-boost entry of a project's .mcp.json and set what the state file records for it:
+ * 'earlier' records it the way an earlier setup run did (the fingerprint of its `command` and `args`, the part that
+ * run owned), 'none' removes the record, and 'current' leaves the record of the current run (`applied()`), as after
+ * a user edits the file by hand.
  *
  * @param array<string, mixed> $entry
  */
-function boostCommandsMcpEntry(string $dir, array $entry, bool $recorded): void
+function boostCommandsMcpEntry(string $dir, array $entry, string $record): void
 {
+    expect($record)->toBeIn(['earlier', 'none', 'current']);
     file_put_contents($dir.'/.mcp.json', json_encode(['mcpServers' => ['laravel-boost' => $entry]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
 
-    if (! $recorded) {
+    if ($record === 'current') {
         return;
     }
 
     $statePath = $dir.'/.ai/claude-skills-setup.json';
     $state = json_decode((string) file_get_contents($statePath), true);
-    $state['files']['.mcp.json'] = 'sha256:'.hash('sha256', (string) json_encode(['command' => $entry['command'], 'args' => $entry['args']], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+
+    if ($record === 'none') {
+        unset($state['files']['.mcp.json']);
+    } else {
+        $state['files']['.mcp.json'] = 'sha256:'.hash('sha256', (string) json_encode(['command' => $entry['command'], 'args' => $entry['args']], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    }
+
     file_put_contents($statePath, json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
 }
 
@@ -391,9 +400,9 @@ it('writes the host package entry as php with APP_DEBUG in its env map', functio
         ->and($server['env']['APP_DEBUG'] ?? null)->toBe('true');
 })->group('R4', 'R8');
 
-it('migrates an earlier host package entry without reporting a hand edit', function (array $entry, bool $recorded) {
+it('migrates an earlier host package entry without reporting a hand edit', function (array $entry, string $record) {
     $dir = $this->applied('package', ['version' => 1]);
-    boostCommandsMcpEntry($dir, $entry, $recorded);
+    boostCommandsMcpEntry($dir, $entry, $record);
 
     [$check, $checkOutput] = $this->setupRun($dir, ['--check' => true]);
     [$code, $output] = $this->setupRun($dir, ['--yes' => true]);
@@ -407,17 +416,31 @@ it('migrates an earlier host package entry without reporting a hand edit', funct
         ->and($server['args'] ?? null)->toBe(['vendor/bin/testbench', 'boost:mcp'])
         ->and($server['env']['APP_DEBUG'] ?? null)->toBe('true');
 })->with([
-    'unprefixed, recorded' => [['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp']], true],
-    'unprefixed, no record' => [['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp']], false],
-    'env command, recorded' => [['command' => 'env', 'args' => ['APP_DEBUG=true', 'php', 'vendor/bin/testbench', 'boost:mcp']], true],
-    'env command, no record' => [['command' => 'env', 'args' => ['APP_DEBUG=true', 'php', 'vendor/bin/testbench', 'boost:mcp']], false],
+    'unprefixed, recorded' => [['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp']], 'earlier'],
+    'unprefixed, no record' => [['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp']], 'none'],
+    'env command, recorded' => [['command' => 'env', 'args' => ['APP_DEBUG=true', 'php', 'vendor/bin/testbench', 'boost:mcp']], 'earlier'],
+    'env command, no record' => [['command' => 'env', 'args' => ['APP_DEBUG=true', 'php', 'vendor/bin/testbench', 'boost:mcp']], 'none'],
+])->group('R4', 'R8');
+
+it('reports an earlier host entry as edited by hand when the state records the current entry', function (array $entry) {
+    $dir = $this->applied('package', ['version' => 1]);
+    boostCommandsMcpEntry($dir, $entry, 'current');
+
+    [, $checkOutput] = $this->setupRun($dir, ['--check' => true]);
+    [, $output] = $this->setupRun($dir, ['--yes' => true]);
+
+    expect($checkOutput)->toContain('edited by hand: .mcp.json')
+        ->and($output)->toContain('edited by hand: .mcp.json');
+})->with([
+    'unprefixed' => [['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp']]],
+    'env command' => [['command' => 'env', 'args' => ['APP_DEBUG=true', 'php', 'vendor/bin/testbench', 'boost:mcp']]],
 ])->group('R4', 'R8');
 
 it('keeps a key the user added to the host entry env map', function () {
     $dir = $this->applied('package', ['version' => 1]);
     $server = $this->boostServer($dir) ?? [];
     $server['env'] = ($server['env'] ?? []) + ['BOOST_LOG' => 'debug'];
-    boostCommandsMcpEntry($dir, $server, false);
+    boostCommandsMcpEntry($dir, $server, 'current');
 
     [$check, $checkOutput] = $this->setupRun($dir, ['--check' => true]);
     $this->setupRun($dir, ['--yes' => true]);
@@ -431,7 +454,7 @@ it('keeps a key the user added to the host entry env map', function () {
 
 it('keeps a user env key while migrating an earlier host entry', function () {
     $dir = $this->applied('package', ['version' => 1]);
-    boostCommandsMcpEntry($dir, ['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp'], 'env' => ['BOOST_LOG' => 'debug']], true);
+    boostCommandsMcpEntry($dir, ['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp'], 'env' => ['BOOST_LOG' => 'debug']], 'earlier');
 
     [, $output] = $this->setupRun($dir, ['--yes' => true]);
     $after = $this->boostServer($dir) ?? [];
@@ -445,7 +468,7 @@ it('still reports a hand-edited command in the host entry as edited by hand', fu
     $dir = $this->applied('package', ['version' => 1]);
     $server = $this->boostServer($dir) ?? [];
     $server['command'] = 'php8.3';
-    boostCommandsMcpEntry($dir, $server, false);
+    boostCommandsMcpEntry($dir, $server, 'current');
 
     [$code, $output] = $this->setupRun($dir, ['--check' => true]);
 
