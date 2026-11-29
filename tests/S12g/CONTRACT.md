@@ -23,11 +23,11 @@ Ten rows: nine get a pack change, folded into ten rules; row 376's refusal is al
 
 | Row | Requirement | Design (smallest change that would have prevented the miss) |
 |---|---|---|
-| 371 | R35, AC49 | One line in each reviewer (the deep reviewer's Review rules, the reviewer's Checks): a read that must see a write made in the same request runs in a transaction or with `useWritePdo()` on a connection with a read replica; `sticky` after a write in this request is the only other escape; flag it otherwise |
+| 371 | R35, AC49 | One line in each reviewer (the deep reviewer's Review rules, the reviewer's Checks): the reviewer first confirms the connection has a `read` key; a read-after-write outside a transaction on that connection is a finding unless it uses `useWritePdo()`, `onWriteConnection()`, a locking read, or a connection set to read on its write connection (`useWriteConnectionWhenReading()`); `sticky` after a write in the same request is the other escape (amended in review round 1, section 10) |
 | 372 | R36, AC51 | Pitfall line: a SELECT goes to the read PDO unless the connection is in a transaction, the query uses `useWritePdo()` (or the connection reads on its write connection), or the connection is sticky and already wrote in this request; sticky holds per connection instance and request |
 | 373 | R34 AC47, R36 AC52 | Testing note: the lagging-replica recipe (a second connection's REPEATABLE READ snapshot, read once, set with `setReadPdo()`, rolled back in a `finally`); a gate writer line that sends a read-after-write criterion to it |
-| 374 | R34, AC47 | Gate writer line: the in-process interleave harness (`DB::listen`) runs on one connection, so a race a row lock fixes is pinned by structure (`FOR UPDATE` inside the transaction before the write, no commit between) from a query and transaction-event log, named under Open. The row's two-connection harness (Fibers, a per-fiber default connection) is rejected as the row itself proposes: it needs a lock wait timeout |
-| 375 | R34, AC47 | Gate writer line: a gate that adds a method to an interface greps `implements <Interface>` across the tests and amends every double in the same gate round; a double missing the method fatals its file on load. Adding an interface method is a signature change, so the S12f amendment rule applies (a brief ruling it breaking authorizes the minimal amendments; without one, stop and ask) |
+| 374 | R34, AC47 | Gate writer line: the in-process interleave harness (`DB::listen`) runs on one connection, so a race a row lock fixes is pinned by structure (`FOR UPDATE` inside the transaction before the write, no outermost commit between) from a query and transaction-event log, named under Open; the racer pattern still applies when a shared service exists (amended in review round 1). The row's two-connection harness (Fibers, a per-fiber default connection) is rejected as the row itself proposes: it needs a lock wait timeout |
+| 375 | R34, AC47 | Gate writer line: a gate that adds a method to an interface greps `implements <Interface>` across the tests; a double missing the method fatals its file on load. Unlocked doubles are amended in the same gate round, a locked double only under Amendment mode, else stop and ask (amended in review round 1). Adding an interface method is a signature change, so the S12f amendment rule applies (a brief ruling it breaking authorizes the minimal amendments; without one, stop and ask) |
 | 376 | R34, AC48 | The refusal is S12f's ordered passability chain (AC44, step 6): no new refusal rule. New: a scratch worktree in a DDEV project sits inside the project mount and gets its own `vendor/`; a symlinked `vendor/` autoloads the checkout's `src/` (Composer's `autoload_psr4.php` takes `$baseDir = dirname($vendorDir)` from the real vendor directory) |
 | 377 | R34, AC48 | Gate writer line: a convention test pins the convention's structure or intent, never a literal needle that another spelling passes. Fixed in that project (a shared support method); only the pack rule was open |
 | 378 | R36, AC51 | Pitfall line: inside a transaction `useWritePdo()` is redundant (the read PDO is the write PDO while a transaction is open), and `lockForUpdate()` sets it itself |
@@ -40,15 +40,15 @@ Stack evidence, pinned framework (`vendor/laravel/framework`, v13.44.1): `Illumi
 
 A rule counts only when one line of `agents/laravel-gate-writer.md` carries all its operative words (tests/SkillContent/CONTRACT.md section 1).
 
-1. AC47, row 374: a line with `DB::listen`, `one connection` (or `single`, `same`), `structur...`, `FOR UPDATE` and `no commit between`, which also says `transaction-event` (or `transaction event`) and `Open`.
+1. AC47, row 374: a line with `DB::listen`, `one connection` (or `single`, `same`), `structur...`, `FOR UPDATE` and `no outermost commit between`, which also says `transaction-event` (or `transaction event`), `Open`, `racer` and `shared service`.
 2. AC47, row 373: a line with `read-after-write` (any separator), `replica`, `setReadPdo()` and `testing`.
-3. AC47, row 375: a line with `implements <Interface>` (literally), `method`, `double(s)`, `on load` and `amend...`, which also says `same round` or `same gate round`.
+3. AC47, row 375: a line with `implements <Interface>` (literally), `method`, `double(s)`, `on load` and `amend...`, which also says `same round` or `same gate round`, `unlocked`, `Amendment mode` and `stop and ask`.
 4. AC48, row 376: a line with `DDEV`, `worktree`, `mount...` and `own vendor/` (backticks optional), which also says `symlink...` and `autoload...`.
 5. AC48, row 377: a line with `convention`, `literal`, `needle` and `structur...` or `intent`, which also says `never`.
 
 ## 3. Reviewer and builder rules (`tests/gate/test_reviewers_read_after_write_and_builder_checker_skip.py`)
 
-1. AC49, row 371: a line of `agents/laravel-reviewer-deep.md` and a line of `agents/laravel-reviewer.md`, each with `read after write` (any separator), `replica`, `useWritePdo()`, `transaction` and `sticky`.
+1. AC49, row 371: a line of `agents/laravel-reviewer-deep.md` and a line of `agents/laravel-reviewer.md`, each with `read after write` (any separator), `` `read` `` (the config key, in backticks), `useWritePdo()`, `onWriteConnection()`, `locking read`, `useWriteConnectionWhenReading` or `read on its write connection`, `sticky` and `transaction`, which also says `confirm...` and never `only other escape`.
 2. AC50, row 380: a line inside the `## Checker gate` section of `agents/laravel-builder.md` with `orchestrat...`, `forbid...`, `agents`, `steps 1 to 3` and `diff range`.
 
 ## 4. Pitfalls and testing note (`tests/gate/test_pitfalls_read_replicas_snapshots_and_lock_ranges.py`)
@@ -103,3 +103,19 @@ First-match pins on the same words (a pin takes the first line that matches its 
 ## 9. Gate commits
 
 One commit per file, subjects `test(gate): S12g <path>`: dc160c9 (tests/gate/test_gate_writer_lock_structure_replicas_and_contract_doubles.py), 269b0c7 (tests/gate/test_reviewers_read_after_write_and_builder_checker_skip.py), 31cfb70 (tests/gate/test_pitfalls_read_replicas_snapshots_and_lock_ranges.py), then this contract. The lock check may run as one loop over the union of these commits and paths (tests/S12c/CONTRACT.md section 3.1).
+
+## 10. Review round 1 amendment (orchestrator, pending the owner)
+
+Review round 1 on the build (head 961000e) found AC49's "sticky is the only other escape" incomplete: `lockForUpdate()` and `sharedLock()` call `lock()`, which calls `useWritePdo()` (`Illuminate/Database/Query/Builder.php`, lines 3406 to 3445); `Model::onWriteConnection()` returns `static::query()->useWritePdo()` (`Illuminate/Database/Eloquent/Model.php`, line 866); `useWriteConnectionWhenReading()` sets `readOnWriteConnection`, which `getReadPdo()` reads (`Illuminate/Database/Connection.php`, lines 1354 and 1419). R35 and AC49 are amended (sections 1 and 3), and so are two AC47 pins: the lock-structure line says "no outermost commit between" and keeps the racer pattern when a shared service exists, and the interface-double line amends unlocked doubles in the same round, locked doubles only under Amendment mode, else stop and ask (sections 1 and 2).
+
+Amendment mode, only the asserting lines, one commit per file: c5bc651 (tests/gate/test_gate_writer_lock_structure_replicas_and_contract_doubles.py, 8 insertions, 2 deletions) and 1c76788 (tests/gate/test_reviewers_read_after_write_and_builder_checker_skip.py, 13 insertions, 6 deletions); `git diff --stat 49adfc8 1c76788 -- tests/gate`: 2 files changed, 21 insertions, 8 deletions. The lock for these two files moves to c5bc651 and 1c76788; the pitfalls file stays locked at 31cfb70.
+
+Red on 961000e plus the amendments, each on its new words: the two AC49 cases (`no single paragraph or bullet states: a read-after-write outside a transaction on a connection with a `read` config ...`), the row 374 case (`no single paragraph or bullet states: ... no outermost commit between`) and the row 375 case (`'(?i)\bunlocked\b' not found`). The other eight S12g cases stay green.
+
+Passable, proven in a scratch worktree at 961000e: with both reviewer lines, the gate writer's lock-structure line and its interface-double line rewritten to the ruling, all 8 cases of the two files went green and `sh scripts/check.sh` passed (the names `onWriteConnection()`, `sharedLock()` and `useWriteConnectionWhenReading()` resolve). The non-DDEV gate suite under that mutation: 1048 run, the same 9 worktree-only failures as section 7 (test_runnable_install_blocks, test_s6b, test_s7_round2, test_s9b_ddev, test_s9d1_tools), none on agent or skill text. The worktree was removed.
+
+Constraints for the rewritten lines:
+
+- Reviewers: one line each carries `read after write` (any separator), `` `read` `` in backticks, `useWritePdo()`, `onWriteConnection()`, `locking read`, `useWriteConnectionWhenReading` or `read on its write connection`, `sticky`, `transaction` and `confirm`, and drops "only other escape".
+- Gate writer, lock structure: the existing row 374 words plus `no outermost commit between`, `racer` and `shared service`. The racer line ("A criterion that says parallel or concurrent and has a shared service") comes first and stays the first match for pins on `racer` and `shared service`; keep `single-use` out of the rewritten line (row 141 pin).
+- Gate writer, interface doubles: the existing row 375 words plus `unlocked`, `Amendment mode` and `stop and ask`. Keep `authoriz...`, `semantic` and `fixture` out of it, and keep it after the "`Breaks later:` lists non-gate tests" line (section 5).
