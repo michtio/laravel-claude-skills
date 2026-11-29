@@ -130,6 +130,8 @@ Red: `no laravel-pitfalls reference has a paragraph or bullet that states: ...` 
 
 ## 6. Open (orchestrator defaults, pending Michael)
 
+Ruled by the orchestrator after the first gate commits (pending Michael, decisions log S12j row): 1 not narrowed, as defaulted; 2 overruled (section 9: an application has `type` `project` or an `artisan` file, a missing `type` is a package); 3 `v1`, 4, 5 and 8 as defaulted (5 with a CHANGELOG line); 6 as defaulted (per-engine `-c` configurations); 7 fixed in this slice (section 9).
+
 1. Validator narrowing: the brief lists the forms the validator accepts. Default: no narrowing, every valid branch name stays accepted (the locked `release/1.0`, `hotfix/1.0.1`, `feature/x.y`, `v1.2.3` case in WorkflowBranchesTest), main and master stay refused. A narrowing would need an amendment of that locked test.
 2. A composer.json without `type` and without Testbench: Composer's default type is `library`, so the brief's "type not project" would make it a package. Default: an application (Laravel apps carry `project`; a missing type is rare and ambiguous). Not gated.
 3. A 0.x version or highest tag: `v0` or `v1`? Not gated. Suggested default: `v1` (the first release line holds the 0.x releases too).
@@ -159,4 +161,33 @@ Suite on the gate tip (f2f40d9, this contract untracked): `sh scripts/check.sh` 
 
 ## 8. Gate commits
 
-One commit per file, subjects `test(gate): S12j <path>`: babeb4a (tests/gate/test_builder_startup_headroom.py), 6b68adb (tests/Profile/PackageReleaseLinesTest.php), 8928031 (tests/gate/test_release_lines_docs.py), e3d6330 (tests/gate/test_pitfalls_phpunit_server_pins_and_engine_runs.py), f2f40d9 (tests/Profile/WorkflowBranchesTest.php, the section 3 amendment), then this contract. The lock check may run as one loop over the union of these commits and paths (tests/S12c/CONTRACT.md section 3.1).
+One commit per file, subjects `test(gate): S12j <path>`: babeb4a (tests/gate/test_builder_startup_headroom.py), 6b68adb (tests/Profile/PackageReleaseLinesTest.php), 8928031 (tests/gate/test_release_lines_docs.py), e3d6330 (tests/gate/test_pitfalls_phpunit_server_pins_and_engine_runs.py), f2f40d9 (tests/Profile/WorkflowBranchesTest.php, the section 3 amendment), then this contract (bcba64f); the section 9 round adds 7638cb8 (tests/Profile/ReleaseLinesAppDetectionTest.php), e734e72 (tests/gate/test_isolation_pins_the_process_env_cannot_beat.py) and this contract's amendment commit. The lock check may run as one loop over the union of these commits and paths (tests/S12c/CONTRACT.md section 3.1).
+
+## 9. Amendment: application detection and isolation pins (orchestrator rulings, pending Michael)
+
+### Application detection (`tests/Profile/ReleaseLinesAppDetectionTest.php`, groups R44 and AC81)
+
+The ruling on Open 2: Composer's default `type` is `library`, so a composer.json without `type` is a package. A repository is an application when its composer.json `type` is `project` or it has an `artisan` file (a Laravel app skeleton); everything else (a Testbench package, `library`, `laravel-package`, no `type`) gets release lines. Section 3's definition is superseded by this one; AC71 to AC76 hold under both (the package fixture has `type` `library`, the app fixture `type` `project` and an `artisan` file).
+
+AC81, one dataset, each row with `workbench/` and orchestra/testbench removed: no `type`, no `artisan` gives `develop`, `v1`; `type` `laravel-package`, no `artisan` gives `develop`, `v1`; `type` `project`, no `artisan` gives `develop`, `uat`, `production`; the app fixture with `type` removed (its `artisan` file kept) gives `develop`, `uat`, `production`. The last two are the paired must-still-be-caught rows, green by design. Red on e734e72: the first two rows, `Failed asserting that two arrays are identical`, actual `develop`, `uat`, `production`.
+
+Not ruled, not gated: a Testbench package (orchestra/testbench and `workbench/`) whose `type` is `project`. The probe treated `Kind::Package` as a package first.
+
+### Isolation on a pin the process env cannot beat (`tests/gate/test_isolation_pins_the_process_env_cannot_beat.py`, R46, AC82)
+
+The found defect of Open 7, fixed in this slice: a forced `<env>` `DB_DATABASE` pin loses to a `DB_DATABASE` the process carries (section 1's evidence), so it alone is not isolation. Every agent that judges isolation before running tests carries the rule: the builder, the gate writer, the reviewer, the deep reviewer, and the debugger (its "Isolation before any test run" bullet has the same defect; added beyond the four the ruling names, as a found defect in the same rule).
+
+AC82, one case per agent: a line with `DB_DATABASE`, `<server` and `web_environment`, which also says `force...`, `shell` or `process env`, and `alone`, `not enough`, `not isolated` or `not by itself`. Red on e734e72, all five: `no single paragraph or bullet states: agents/<agent>.md: a forced <env> DB_DATABASE pin alone is not isolation; ...`.
+
+Constraints:
+- The builder's line counts against AC68: the probe's isolation line is 350 bytes with its indent, so the consolidation must free about 3.4 KB net. The probe cut (section 7's set plus the Manual checks intro, line 230) gave a builder of 39471 bytes, startup 45976 (3176 free).
+- Keep every locked isolation pin green: the existing lines with `force="true"` stay (reviewer line 46 and 75, deep reviewer 43 and 128, gate writer step 4, builder lines 79 and 83, debugger line 16). The probe put the new line right after each agent's existing isolation line and nothing else turned red.
+- The probe line, used in all five files: "A forced `<env>` pin alone is not isolation: a `DB_DATABASE` the shell or process env carries (a DDEV `web_environment` entry, an export) beats it, since PHPUnit puts only a `<server>` pin into `$_SERVER`, which Laravel reads first; isolated means a `<server>` twin pins `DB_DATABASE` too, or `web_environment` and the shell set no `DB_DATABASE`."
+- The setup's own projects already carry the `<server>` twin of `DB_DATABASE` (`PhpunitPlanner::SERVER_TWINS`), so a setup-managed suite stays isolated under the new rule.
+
+### Proofs for this round
+
+- Red on e734e72: Pest AC81, 2 of 4 rows (above); Python AC82, all 5 cases (above). Nothing else red.
+- Passable, proven in a fresh scratch worktree of e734e72 inside the project mount (`internal-docs/s12j-wt`, own `vendor/`, checkout untouched, removed afterwards) with every probe of section 7 plus: the setup probe's package test changed to "`Kind::Package`, or a `type` (default `library`) other than `project` with no `artisan` file", and a 0.x major mapped to `v1`; the isolation line after each agent's isolation line; the builder cut of section 7 plus line 230. Results: `ddev exec vendor/bin/pest` 859 passed, 0 failed (PackageReleaseLinesTest and ReleaseLinesAppDetectionTest included); `python3 scripts/agent_budget.py` 0 failing, builder 45976 of 49152; `sh scripts/check.sh` all gates passed; the full gate suite 1138 run, 5 failures, 3 skipped, the same five worktree-only failures as section 7 (test_runnable_install_blocks, test_s1, test_s6b, test_s7_round2, test_s9b_ddev), every new case green.
+- Secret scan, one path per call: no leaks found in the two new gate files and this contract.
+- Suite on the amended gate tip: see the hand-back (run after this commit, on the frozen tree).
