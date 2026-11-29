@@ -18,20 +18,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from skill_content import agent, line_in, section  # noqa: E402
 
-READ_AFTER_WRITE = (r"read.after.write", r"replica", r"useWritePdo\(\)", r"transaction", r"\bsticky\b")
-LABEL = ("a read that must see a write made in the same request (a claim readback, a guard read before an update), run "
-         "outside a transaction on a connection with a read replica, is a finding: fix with a transaction or useWritePdo(); "
-         "sticky is the only other escape")
+READ_AFTER_WRITE = (r"read.after.write", r"`read`", r"useWritePdo\(\)", r"onWriteConnection\(\)", r"locking read",
+                    r"(useWriteConnectionWhenReading|read on its write connection)", r"\bsticky\b", r"transaction")
+LABEL = ("a read-after-write outside a transaction on a connection with a `read` config is a finding unless it uses "
+         "useWritePdo(), onWriteConnection(), a locking read, or a connection set to read on its write connection; sticky "
+         "after a write in the same request is the other escape; the reviewer first confirms the `read` key")
+
+
+def assert_read_after_write(test: unittest.TestCase, stem: str) -> None:
+    line = line_in(test, agent(test, stem), *READ_AFTER_WRITE, label=LABEL)
+    test.assertRegex(line, r"(?i)\bconfirm", "the reviewer first confirms the connection has a `read` key")
+    test.assertNotRegex(line, r"(?i)only other escape", "sticky is not the only other escape")
 
 
 class ReadAfterWriteOnAReplica(unittest.TestCase):
     """R35, AC49 (row 371): both reviewers check read-after-write on a read/write split connection."""
 
     def test_the_deep_reviewer_flags_a_read_after_write_outside_a_transaction(self):
-        line_in(self, agent(self, "laravel-reviewer-deep"), *READ_AFTER_WRITE, label=LABEL)
+        assert_read_after_write(self, "laravel-reviewer-deep")
 
     def test_the_reviewer_flags_a_read_after_write_outside_a_transaction(self):
-        line_in(self, agent(self, "laravel-reviewer"), *READ_AFTER_WRITE, label=LABEL)
+        assert_read_after_write(self, "laravel-reviewer")
 
 
 class CheckerSkippedWhenAgentsAreForbidden(unittest.TestCase):
