@@ -30,7 +30,7 @@ Nine rows, nine pack changes, folded into eleven lines; none is closed as a lear
 | 386 | R39, AC61 | Pitfall bullet in single-use-and-counters.md (Pitfall 5, after the several-buckets bullet): a per-IP throttle bucketing IPv6 by /64 unwraps IPv4-mapped (`::ffff:0:0/96`) and NAT64 (`64:ff9b::/96`) addresses to their IPv4 first, with a test row per form |
 | 387 | R39, AC62 | Testing note after the existing counting-hash note (row 345, which already says the contract gets `hash.driver`): bind a counting decorator as `hash.driver` and `forgetInstance()` the singleton consumer that captured the old hasher |
 | 388 | R38, AC57 | Builder bullet after Commits: `git rm` and `git mv` stage at once, so delete and rename with plain `rm` and `mv`, stage at commit time with `git add -A -- <paths>`, check `git diff --cached --name-status` |
-| 389 | R38, AC58 | Builder Spec gate bullet: a brief stands in for a draft plan block only when the PRD is approved and the slice is a review follow-up of an approved slice, or every ruling it carries is already in the approved PRD (R ids, criteria, decisions log); the hand-back says so under Open; any other draft plan is refused |
+| 389 | R38, AC58 | Builder Spec gate bullet (amended, section 10): a brief pointing at a draft plan block is refused and the builder says so instead of building; a review follow-up of an approved slice is briefed against that approved slice's block (and the approved PRD's rulings) and cites it; the standard is not relaxed |
 | 390 | R38, AC59 | Deep reviewer: the architecture-test check greps `(^|[^_[:alnum:]])arch\(` (or `\barch\(`) and names `array_search(` as the false positive; the bare `` `arch(` `` substring goes |
 
 Stack evidence, pinned framework (`vendor/laravel/framework`, v13.44.1): `Illuminate/Cache/ArrayStore.php` has no `add()` and `increment()` (line 129) calls `forever()` on a missing key; `Illuminate/Cache/Repository.php` `add()` (line 500) calls the store's `add` only when `method_exists`, else `get` then `put`; `Illuminate/Hashing/HashServiceProvider.php` binds `hash.driver` as `$app['hash']->driver()` (line 21), and `Illuminate/Foundation/Application.php` aliases `Illuminate\Contracts\Hashing\Hasher` to `hash.driver` (line 1668); `Illuminate/Container/Container.php` `forgetInstance()` (line 1739).
@@ -49,7 +49,7 @@ A rule counts only when one line of the named file carries all its operative wor
 ## 3. Builder and deep reviewer (`tests/gate/test_builder_staging_draft_plans_and_arch_grep.py`)
 
 1. AC57, row 388, agents/laravel-builder.md: a line with `git rm`, `git mv`, `stag...`, `plain rm` (or `bare`, `ordinary`; backtick optional), `git add -A -- ` (or `--all`), which also says `git diff --cached --name-status` and `mv`.
-2. AC58, row 389, the `## Spec gate` section of agents/laravel-builder.md: a line with `draft`, `plan`, `brief`, `stand(s) in` and `approved`, which also says `follow-up`, `PRD` or `decisions log`, `refuse...`, and `hand-back` or `Open`.
+2. AC58, row 389 (amended, section 10), the `## Spec gate` section of agents/laravel-builder.md: a line with `draft`, `plan block`, `brief` and `refuse...`, which also says `follow-up`, `approved slice`, `cite(s)` and `instead of building`; and no line of the section says `stand(s) in`.
 3. AC59, row 390, agents/laravel-reviewer-deep.md: a line with `architecture test(s)`, `grep` and the literal `(^|[^_[:alnum:]])arch\(` or `\barch\(`, which also says `array_search(`; and the file has no `` `arch(` `` (a backticked bare substring).
 
 ## 4. Pitfalls and testing notes (`tests/gate/test_pitfalls_secondary_index_locks_ipv6_buckets_and_store_doubles.py`)
@@ -81,7 +81,7 @@ First-match pins on the same words (a pin takes the first line that matches its 
 
 ## 6. Open
 
-- Row 389: the owner's standard is no build before both the PRD and the plan are approved; the rule lets a brief stand in for a draft plan block in two named cases only. Default: those two cases (a review follow-up of an approved slice; every ruling already in the approved PRD), said under Open on the hand-back, any other draft refused. The alternative (always refuse a draft plan) needs only the gate's `stand(s) in` words dropped and is the owner's call.
+- Row 389: ruled (section 10): no relaxation; a brief against a draft plan block is refused.
 - Row 383: the comma rule goes in the planner, gate writer and builder, plus the testing note. Default: no reviewer line (reviewers rerun the command the hand-back names; a comma list there answers "No tests found", which the reruns already report as a failed rerun).
 - Row 383: the spec-driven-development skill's plan gate lines live outside this pack. Default: no change here; the owner's spec skill has no comma list today (checked by grep).
 - Row 384: the link is the probe's, never committed. Default: no shipped `.gitignore` or DDEV mount change.
@@ -103,3 +103,15 @@ First-match pins on the same words (a pin takes the first line that matches its 
 ## 9. Gate commits
 
 One commit per file, subjects `test(gate): S12h <path>`: 90aee51 (tests/gate/test_group_flags_and_sibling_worktrees.py), 6804842 (tests/gate/test_builder_staging_draft_plans_and_arch_grep.py), bbbb3e4 (tests/gate/test_pitfalls_secondary_index_locks_ipv6_buckets_and_store_doubles.py), then this contract. The lock check may run as one loop over the union of these commits and paths (tests/S12c/CONTRACT.md section 3.1).
+
+## 10. Amendment: row 389 ruling (orchestrator, pending the owner)
+
+The ruling on section 6's first question: the standard is not relaxed. The builder's Spec gate keeps "refuse without an approved plan block"; a review follow-up of an approved slice is briefed against that approved slice's block (and the approved PRD's rulings) and cites it; a brief pointing at a draft plan block is refused, and the builder says so instead of building. R38 and AC58 are amended in the PRD (decisions log 2026-11-29, S12h gate amendment).
+
+Amendment mode, only the AC58 case and the module docstring line that described it, one commit: tests/gate/test_builder_staging_draft_plans_and_arch_grep.py, 11 insertions, 10 deletions (`git diff --stat 6804842 ca7300d -- tests/gate/test_builder_staging_draft_plans_and_arch_grep.py`), commit ca7300d. The lock for that file moves to ca7300d; the other two gate files stay locked at 90aee51 and bbbb3e4.
+
+Red on the amended gate tip, on its own assertion: `no single paragraph or bullet states: a brief pointing at a draft plan block is refused, and the builder says so instead of building; a review follow-up is briefed against the approved slice's block and cites it`.
+
+Passable, proven in a scratch worktree: with one Spec gate bullet ("**Draft plan.** A brief pointing at a draft plan block is refused: write no code and say so on the hand-back instead of building; a review follow-up of an approved slice is briefed against that approved slice's block (and the approved PRD's rulings) and cites it."), placed right after the "Refuse to start without one" bullet, the AC58 case went green, and test_s8, test_s9c_builder, test_readable_test_names and test_lock_loops_and_builder_handoffs stayed green. The worktree was removed.
+
+Constraints for the rewritten line: one line of the `## Spec gate` section carries `draft`, `plan block`, `brief`, `refuse` (or `refused`), `follow-up`, `approved slice`, `cite`/`cites` and `instead of building`; no line in that section says `stand in` or `stands in`; keep `refuse to start` in the file (test_s8).
