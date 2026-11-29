@@ -51,7 +51,7 @@ On DDEV:
 
 ```sh
 ddev composer require --dev "michtio/laravel-claude-skills:dev-develop"
-mkdir -p .ai && ${EDITOR:-vi} .ai/skills-profile.json  # optional: ci, test_database, level (docs/profile.md)
+test -f .ai/skills-profile.json || { mkdir -p .ai && printf '{"version": 1}\n' > .ai/skills-profile.json; }  # optional: edit it before the first setup (docs/profile.md)
 ddev artisan claude-skills:setup
 ddev restart
 ddev artisan boost:install --guidelines --skills --mcp --no-interaction
@@ -63,7 +63,7 @@ On the host:
 
 ```sh
 composer require --dev "michtio/laravel-claude-skills:dev-develop"
-mkdir -p .ai && ${EDITOR:-vi} .ai/skills-profile.json  # optional: ci, test_database, level (docs/profile.md)
+test -f .ai/skills-profile.json || { mkdir -p .ai && printf '{"version": 1}\n' > .ai/skills-profile.json; }  # optional: edit it before the first setup (docs/profile.md)
 php artisan claude-skills:setup
 php artisan boost:install --guidelines --skills --mcp --no-interaction
 php artisan claude-skills:setup
@@ -80,7 +80,7 @@ A package has no `artisan`: every command goes through `vendor/bin/testbench`. T
 ddev composer require --dev "michtio/laravel-claude-skills:dev-develop"
 ddev exec php vendor/bin/testbench workbench:install --basic --devtool --no-interaction
 ddev exec vendor/bin/pint workbench
-mkdir -p .ai && ${EDITOR:-vi} .ai/skills-profile.json  # optional: ci, test_database, level (docs/profile.md)
+test -f .ai/skills-profile.json || { mkdir -p .ai && printf '{"version": 1}\n' > .ai/skills-profile.json; }  # optional: edit it before the first setup (docs/profile.md)
 ddev exec php vendor/bin/testbench claude-skills:setup
 ddev restart
 ddev exec env APP_DEBUG=true php vendor/bin/testbench boost:install --guidelines --skills --mcp --no-interaction
@@ -88,7 +88,7 @@ ddev exec php vendor/bin/testbench claude-skills:setup
 ddev exec php vendor/bin/testbench claude-skills:setup --check
 ```
 
-On the host, drop `ddev exec` (and use `composer` for `ddev composer`). Boost's commands (`boost:install`, `boost:update`, `boost:mcp`) run with `env APP_DEBUG=true` in front: Boost registers them only when `app.debug` is true, and in a package with its own `config/` directory Testbench boots with the framework's default (false) before `testbench.yaml`'s `env` applies, so the process variable is the setting that reaches it. The setup sets the same variable in `.mcp.json` (the host entry's `env` map, so it also starts on Windows) and the runner guideline. The command-line form `env APP_DEBUG=true ...` needs a POSIX shell: on Windows hosts use WSL or Git Bash, or set APP_DEBUG=true in the shell before running `php vendor/bin/testbench ...`. Run `boost:install` only after the first setup: before it, Testbench's `base_path()` is its own `@testbench` skeleton in `vendor/`, and Boost writes its files there instead of into the package. The setup warns when it finds Boost's files there.
+On the host, drop `ddev exec` (and use `composer` for `ddev composer`), and drop the `ddev restart` line. Boost's commands (`boost:install`, `boost:update`, `boost:mcp`) run with `env APP_DEBUG=true` in front: Boost registers them only when `app.debug` is true, and in a package with its own `config/` directory Testbench boots with the framework's default (false) before `testbench.yaml`'s `env` applies, so the process variable is the setting that reaches it. The setup sets the same variable in `.mcp.json` (the host entry's `env` map, so it also starts on Windows) and the runner guideline. The command-line form `env APP_DEBUG=true ...` needs a POSIX shell: on Windows hosts use WSL or Git Bash, or set APP_DEBUG=true in the shell before running `php vendor/bin/testbench ...`. Run `boost:install` only after the first setup: before it, Testbench's `base_path()` is its own `@testbench` skeleton in `vendor/`, and Boost writes its files there instead of into the package. The setup warns when it finds Boost's files there.
 
 `workbench:install --devtool` writes a doubled import, `use Workbench\Workbench\Database\Factories\UserFactory;`, into `workbench/app/Models/User.php` and `workbench/database/seeders/DatabaseSeeder.php`, which fails PHPStan in the first `composer test`: change both to `use Workbench\Database\Factories\UserFactory;`. Until you do, `claude-skills:setup --check` names each file and exits 1.
 

@@ -76,7 +76,8 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  * are none.
  *
  * Exit codes: 0 when done, declined at the prompt or nothing to do; 2 when there was
- * a plan but no TTY to confirm it on and no --yes (nothing written); 1 with --check when
+ * a plan but no answer to the prompt (no TTY, -n or end of input) and no --yes,
+ * nothing written; 1 with --check when
  * something would change, an installed pack skill is stale, a package's boost namespace has no commands or its workbench holds a doubled import, for an invalid profile, when a step or action fails,
  * and when the project is in a state it refuses to touch.
  *
@@ -88,8 +89,9 @@ final class SetupCommand extends Command
     // =========================================================================
 
     /**
-     * The exit code of a run that had a plan to apply but no TTY to confirm it on
-     * and no --yes (tests/Profile/FirstInstallSetupTest.php).
+     * The exit code of a run that had a plan to apply but no answer to the prompt
+     * (no TTY, -n or end of input) and no --yes; never a usage error
+     * (tests/Profile/FirstInstallSetupTest.php).
      */
     public const NO_TTY = 2;
 
@@ -326,7 +328,7 @@ final class SetupCommand extends Command
         if (! $this->option('yes') && ! $this->confirm('Apply these changes?', false)) {
             // The prompt found no answer (no TTY, or -n): a declined plan there is an error, not a choice.
             if (! $this->input->isInteractive()) {
-                $this->error('Nothing written: no TTY to confirm the plan on. Rerun with --yes to apply it.');
+                $this->error('Nothing written: no answer to the prompt (no TTY, -n or end of input). Rerun with --yes to apply it.');
 
                 return self::NO_TTY;
             }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Michtio\LaravelClaudeSkills\Setup\Planners;
 
+use LogicException;
 use Michtio\LaravelClaudeSkills\Profile\ProfileValidator;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\PlannedFile;
@@ -340,7 +341,12 @@ final class WorkflowPlanner implements Planner
 
         if ($this->composerAuth) {
             // The secret reaches only the step that resolves dependencies, never the job's env.
-            $install = (int) array_search(self::INSTALL_RUN, $lines, true);
+            $install = array_search(self::INSTALL_RUN, $lines, true);
+
+            if ($install === false) {
+                throw new LogicException('The workflow has no composer install step to give COMPOSER_AUTH to.');
+            }
+
             array_splice($lines, $install, 0, ['        env:', '          COMPOSER_AUTH: ${{ secrets.COMPOSER_AUTH }}']);
         }
 
