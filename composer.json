@@ -49,11 +49,6 @@
             "pestphp/pest-plugin": true
         }
     },
-    "scripts": {
-        "post-autoload-dump": [
-            "@php vendor/bin/testbench package:discover --ansi"
-        ]
-    },
     "minimum-stability": "stable",
     "prefer-stable": true,
     "extra": {

@@ -1,0 +1,2 @@
+providers:
+  - Michtio\LaravelClaudeSkills\LaravelClaudeSkillsServiceProvider
