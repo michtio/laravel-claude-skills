@@ -104,6 +104,10 @@ A throttle that keeps its count and its window start as two cache keys has a gap
 - A stale start moves on by whole windows, never to the hit's own time: `$start + $window * floor(($now - $start) / $window)`, so every process computes the same next start.
 - Or write both keys in one atomic step (one Redis script) when the store has one.
 
+## Pitfall 11: a mailed link built on the request's host
+
+- `route()` and `url()` in a request build on the request's `Host` header, and on `X-Forwarded-Host` behind `trustProxies(at: '*')`, so a magic link, password reset or verification link mailed from a request with a forged `Host` carries the token to that host. Build mailed links on the `APP_URL` root by default. Use the request's host only when `Request::getTrustedHosts()` is non-empty (the `trustHosts()` middleware set the trusted host patterns, so Symfony's `getHost()` has already thrown `SuspiciousOperationException` for any other host; the list is empty when `trustHosts()` is not configured, in `local` and under unit tests), or when the route group is pinned to a domain read from config (`Route::domain($domain)`), so routing fixes the host. Build on `APP_URL` with `URL::useOrigin(config('app.url'))` and reset it with `URL::useOrigin(null)` in a `finally`: the URL generator is shared state that Octane and queue workers keep between requests and jobs; never use the deprecated `forceRootUrl()`. With `APP_URL` empty and no trusted source, refuse rather than mail a link.
+
 ## How to test it
 
 - Atomicity without a shared service in CI: interleave at every store step. Wrap the store in a recording double that, before each store operation of the first request in turn (every store step), runs a complete second request. Every cut must give exactly one success. The double's `add` must be atomic, as on a real driver, or the test proves the double wrong instead of the code. A blocking `block()` lock waits in-process (the second request would block the test forever), so this recipe pins non-blocking locks and atomic adds only.

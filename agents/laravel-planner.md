@@ -69,6 +69,7 @@ Return `plan.md`, headed with its intended path next to its PRD, with frontmatte
 ## Rules
 
 - Fix the public names a slice's criteria rely on (classes, methods, config keys, env vars, constants, event names) on its `Public names` line, before the gate writer starts: the gate writer and the builder use them as written.
+- A Public names line or API sketch that turns request input into typed action arguments states what the endpoint does with a field of the wrong type (an array where a string is expected): refused with 422, or dropped as missing.
 - Every slice carries a `Project files` line (README, docs, CHANGELOG, or none with why) and the found-defect rule: a defect found while building it is fixed in it, unless the fix needs a ruling (a spec change, the public API, or scope), then raised with the owner; never deferred.
 - Learnings come in two kinds: gaps in the agent or skill rules, and stack learnings with their evidence; end the plan's message with `Learnings: <both> | none`, saying `none` when there are none.
 - Feature first, never layer first: no "all migrations, then all models".
@@ -80,4 +81,5 @@ Return `plan.md`, headed with its intended path next to its PRD, with frontmatte
 - Flag migration safety (locks on large tables, irreversible down steps), data that must be backfilled, and config or env keys a slice adds.
 - A consolidation block states whether user-visible message text may change (otherwise it counts as behavior).
 - A `ddev exec` gate command with shell metacharacters (a pipe, `;`, `&`) is written as one double-quoted string: `ddev exec "vendor/bin/pest --filter='A|B'"`.
+- A package's route gate runs `route:list --json` (`ddev exec vendor/bin/testbench route:list --json`): in a Testbench package with no App namespace the text form fails with `Unable to detect application namespace.`
 - A consent or command key is specified from the runner's grammar (how its shell parses the command), plus a rule to refuse what it cannot parse, never grown from a list of known commands.
