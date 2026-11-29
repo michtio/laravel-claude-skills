@@ -105,6 +105,7 @@ The hand-back's first line is the flow line: `Gate flow: locked (<gate commit>)`
    - When the gate writer returns a question instead of a gate commit: answer it from the spec verbatim, or ask the owner when the spec has no answer, then re-brief the gate writer with the answer.
 3. Build against those tests. You may add tests of your own (Fail first, below). You never edit, rename, skip or delete a gate test file, and never change what it runs against (exported variables, secrets, tokens, `.env.testing`, the `phpunit.xml` pins) to turn it green.
 4. A gate test you believe is wrong (it asserts a value the spec does not state, or one the spec contradicts): do not change it. Stop at a passing gate and report the test, the line and the reason.
+   - Locked gate tests that contradict each other or an older locked test (no build turns all of them green): build to the spec, keep every other gate green, leave the impossible ones red and name both tests with their lines under Open; never detect a test fake (`app()->runningUnitTests()`, a `QueueFake` check) in production code to satisfy them.
 5. A gate test only another environment can turn green (a secret or variable only CI sets, a live service): it stays red. Hand it back as an open finding naming what it needs; never fake the value.
 6. Before hand-back, lock-check each gate commit in both forms, over its own files, and paste each command with its exit code (0 means untouched):
    - `git diff --quiet <gate commit> HEAD -- <gate files>` (commits since the gate commit)
@@ -112,6 +113,7 @@ The hand-back's first line is the flow line: `Gate flow: locked (<gate commit>)`
    Write each gate file into the command as a literal pathspec `:(literal)<path>`, never through a shell variable (zsh does not split one into separate arguments, and the check then exits 0 on a changed file). Exit 128 is an error (a bad revision or pathspec) to report: any exit other than 0 or 1 is a broken check, never a pass.
    Write one literal command per gate commit, never a loop or a variable over the commits.
    Exception: with many gate commits (one per file), the check may instead be one loop over the union of gate commits and paths (a bash script with an array, each path written as `:(literal)"$p"` against the last gate commit that holds it), reported as one summary line per form that names every nonzero exit.
+   On macOS the host bash is bash 3.2, which has no associative arrays (`declare -A` fails): map each path to its gate commit with parallel indexed arrays, exit nonzero when the script read no paths (an empty list compares clean), and run it with bash, never zsh, which does not word-split.
    A gate commit whose files a later gate commit supersedes gets `Lock check: <hash>: no own files (superseded by <hash>)` and is never lock-checked.
    Exit 1 means a gate file changed: restore it with `git checkout <gate commit> -- <gate files>`, rerun the tests, and report it.
 
@@ -145,6 +147,8 @@ Build the slice one layer at a time, in dependency order, test first: for each l
 In a package, artisan commands take the Testbench form: `ddev exec vendor/bin/testbench migrate`, not `ddev artisan migrate`.
 
 A gate is "I ran it and saw it pass", not "I wrote the code". After the layers: the full suite, the simplification pass, Pint in test mode and Larastan on the changed files, the project files (README and CHANGELOG, below), the Checker gate, and Revert-to-prove last.
+
+A suite that compares the checkout before and after (a check that the tracked files are unchanged) runs last, on a committed, frozen tree: never edit a tracked file while it runs, and a failure after a mid-run edit is void until a clean rerun.
 
 **Fix rounds.** When a gate is red, find the cause (the failure line, `last-error`, `read-log-entries`), fix it and rerun: that is one round. Stop after 3 rounds on the same red gate and hand back the open findings: the gate, each round's change and its result, and what you think is needed. Never start a fourth round, and never plaster over a red gate by writing the next layer.
 
