@@ -23,8 +23,8 @@ use stdClass;
  * every other `env` key stays. A package entry in one of the setup's earlier forms
  * (no prefix, or a host `"command": "env"`) is recognized as the setup's own and
  * replaced with a note, never reported as a hand edit, when the state records no
- * fingerprint, that earlier entry's, or the current one's; any other record means a
- * later deliberate edit, which asks for confirmation as usual.
+ * fingerprint or that earlier entry's; any other record (the current entry's, after a
+ * revert, included) means a later deliberate edit, which asks for confirmation as usual.
  *
  * Only `command` and `args` of that entry (and a host package's `env.APP_DEBUG`)
  * are owned and fingerprinted; every other key is kept. JSON is written pretty
@@ -188,8 +188,8 @@ final class McpPlanner implements Planner
     /**
      * Whether an existing entry is one of the setup's earlier package entries (by its
      * `command` and `args`, the part those runs owned, with none of the owned `env`
-     * keys set) and the state records nothing,
-     * that entry's fingerprint, or the current entry's: any other record is a later
+     * keys set) and the state records nothing or that entry's fingerprint: any other
+     * record, the current entry's included (a revert to the old entry), is a later
      * deliberate edit.
      *
      * @param array<mixed> $existing
@@ -215,7 +215,7 @@ final class McpPlanner implements Planner
 
         $recorded = SetupState::load($project->root)->recorded(self::PATH);
 
-        return $recorded === null || $recorded === JsonFile::fingerprint($commandArgs) || $recorded === JsonFile::fingerprint($wanted);
+        return $recorded === null || $recorded === JsonFile::fingerprint($commandArgs);
     }
 
     /**
