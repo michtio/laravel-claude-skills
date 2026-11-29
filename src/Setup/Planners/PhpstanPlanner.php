@@ -162,9 +162,14 @@ final class PhpstanPlanner implements Planner
             return null;
         }
 
-        return self::pestMajor($project) >= 5
-            ? 'phpstan.neon analyzes tests without Pest\'s PHPStan support: require '.self::PEST_PLUGIN.' (Pest 5) so $this in test closures is typed as the test case; the setup then includes it.'
-            : 'phpstan.neon analyzes tests, and '.self::PEST_PLUGIN.' needs Pest 5 (no version supports Pest 4): write tests without $this (app(), the test() helpers), or move to Pest 5 and require the plugin.';
+        $major = self::pestMajor($project);
+
+        return match (true) {
+            $major !== null && $major >= 5 => 'phpstan.neon analyzes tests without Pest\'s PHPStan support: require '.self::PEST_PLUGIN.' (Pest 5) so $this in test closures is typed as the test case; the setup then includes it.',
+            $major === 4 => 'phpstan.neon analyzes tests, and '.self::PEST_PLUGIN.' needs Pest 5 (no version supports Pest 4): write tests without $this (app(), the test() helpers), or move to Pest 5 and require the plugin.',
+            $major === null => 'phpstan.neon analyzes tests, and the Pest version is unknown: '.self::PEST_PLUGIN.' types $this in test closures on Pest 5 only; on another major write tests without $this.',
+            default => 'phpstan.neon analyzes tests on Pest '.$major.', which no '.self::PEST_PLUGIN.' version supports (it needs Pest 5): write tests without $this, or move to Pest 5 and require the plugin.',
+        };
     }
 
     /**
@@ -291,11 +296,12 @@ final class PhpstanPlanner implements Planner
 
     /**
      * The Pest major the project runs: the installed version in composer.lock, else
-     * the highest major its constraint names, else 0.
+     * the lowest major its constraint names (the oldest Pest it may install), else
+     * null when neither can be read.
      *
      * @author michtio
      */
-    private static function pestMajor(Project $project): int
+    private static function pestMajor(Project $project): ?int
     {
         $lock = PlannedFile::read($project->root, 'composer.lock');
         $decoded = $lock === null ? null : json_decode($lock, true);
@@ -313,7 +319,7 @@ final class PhpstanPlanner implements Planner
         $constraint = $composer['require-dev']['pestphp/pest'] ?? $composer['require']['pestphp/pest'] ?? '';
         preg_match_all('/(?<![\d.])(\d+)(?=\.|\b)/', is_string($constraint) ? $constraint : '', $majors);
 
-        return $majors[1] === [] ? 0 : max(array_map('intval', $majors[1]));
+        return $majors[1] === [] ? null : min(array_map('intval', $majors[1]));
     }
 
     /**

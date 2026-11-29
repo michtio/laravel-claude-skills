@@ -26,7 +26,7 @@ No profile, or no builders in it: start `laravel-builder` with the usual slice b
 
 Locked flow: start `laravel-gate-writer` first, before any builder runs (`laravel-claude-skills:laravel-gate-writer` when the package is a plugin: use the name your agent list shows). Its brief, nothing else: the slice id, the R ids with their acceptance criteria verbatim, the Laravel and PHP versions, the project root and the Pest command. No design, planned class names or hints. Pass no `model`.
 
-Then confirm `git log -1 --format=%s` is `test(gate): <slice id>`, or `test(gate): <slice id> <path>` with one commit per file (then check every gate commit since the base), and `git show --name-status --no-renames --format= HEAD` lists only files under `tests/`. Record `<gate commit>` and `<gate files>`; a gate file path with a space cannot go on the brief's `Gate files:` line, so stop and report it. Keep the `| AC | test | red reason |` table.
+Then confirm `git log -1 --format=%s` is `test(gate): <slice id>`, or `test(gate): <slice id> <path>` one commit per file (check each; record the last as `<gate commit>`), and `git show --name-status --no-renames --format= HEAD` lists only files under `tests/`. Record `<gate commit>` and `<gate files>`; a gate file path with a space cannot go on the brief's `Gate files:` line, so stop and report it. Keep the `| AC | test | red reason |` table.
 
 Builder-written flow: no gate writer, and the brief says `Gate commit: none`.
 
@@ -55,7 +55,7 @@ The builders are the profile's `builders` in `.ai/skills-profile.json` that `<wo
 
 In every round, in this order:
 
-1. **Lock checks** (locked flow), from the repository root, each gate file written as `:(literal)<path>`: `git diff --quiet <gate commit> HEAD -- <gate files>` (committed) and `git diff --quiet <gate commit> -- <gate files>` (working tree), and `git ls-files -v -- <gate files>` lists no line starting with a lowercase letter or `S`. Record each exit, or run them as one loop over the union of gate commits and paths, reported as one summary line. Nonzero disqualifies the builder: record `<name> (lock check failed)`, reset, next builder.
+1. **Lock checks** (locked flow), from the repository root, each gate file written as `:(literal)<path>`: `git diff --quiet <gate commit> HEAD -- <gate files>` (committed) and `git diff --quiet <gate commit> -- <gate files>` (working tree), and `git ls-files -v -- <gate files>` lists no line starting with a lowercase letter or `S`. Record each exit, or run one loop over the union of gate commits and paths, each path against the last gate commit holding it, as one summary line. Nonzero disqualifies the builder: record `<name> (lock check failed)`, reset, next builder.
 2. **Committed work.** `git status --porcelain --untracked-files=all` must print nothing. Otherwise a round: "Commit your work before writing the hand-back."
 3. **Hand-back check:** run `handback_check.py` on the hand-back before the `laravel-review-checker` starts; exit 1 or 2 (a missing, bad or duplicated line, or no file) is reported with its messages and never counts as a pass: a round.
 4. **Suite guard:** run `suite_guard.py verify --root <project root> --snapshot <work>/suite.json` before each gate rerun; exit 1 (a builder created, changed or deleted a file that decides isolation, such as `phpunit.xml` or `.env`) disqualifies the builder: record `<name> (test config changed: <path>)`, run no gate, reset, next builder. On a suite that is not isolated, also run `suite_guard.py wipers --root <project root>` before every gate rerun: any hit (a builder's new test included) disqualifies the builder as `<name> (wiping trait on a not-isolated suite)`, no gate, reset, next builder.
@@ -69,7 +69,7 @@ Start `laravel-review-checker` on the outside builder's result, as for the packa
 - Under 50 lines, anything sensitive: the security lens.
 - Under 50 lines, nothing sensitive: the conventions lens. Outside work always gets a checker.
 
-Brief, agent cap and severities: [references/checker.md](references/checker.md). A builder hand-back with `Checker: not run (caller forbids agents)` gets the same: you start `laravel-review-checker` on it.
+Brief, agent cap and severities: [references/checker.md](references/checker.md). A hand-back with `Checker: not run (caller forbids agents)`: you start `laravel-review-checker` on it.
 
 ## 7. Fix rounds
 
