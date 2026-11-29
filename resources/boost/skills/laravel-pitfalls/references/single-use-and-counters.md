@@ -93,7 +93,7 @@ A once-per-period claim ("alert once per new place", "one reminder a day") is wo
 
 ## Pitfall 10: a throttle window kept in two keys
 
-A throttle that keeps its count and its window start as two cache keys has a gap between the two writes, and a parallel hit in that gap sees a live counter with no start.
+A throttle that keeps its count and its window start as two cache keys has a gap between the two writes, and a parallel hit in that gap sees a live counter with no start. The full recipe, every step in order, is the cache-store fixed window in [concurrency](concurrency.md); the rules below are why it is shaped that way.
 
 - A counter and its window start kept in two keys and written counter first are not atomic: a missing start is ambiguous (a fresh window, or another hit between the counter's `add` and its start write), and "reset the counter when the start is missing" lets a racer past the limit.
 - Write the window start first with `add`: that add decides who owns the window, and only its winner opens it.

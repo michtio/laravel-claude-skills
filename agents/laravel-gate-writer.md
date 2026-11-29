@@ -42,8 +42,8 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 - A MUST with no acceptance criterion gets a test named by its R id, marked `R-only` in the hand-back and reported as a spec gap.
 - A dependency the slice adds stays with the builder, never in the gate commit; a temporary install, to report the red reasons with and without it, restores `composer.json` and `composer.lock` afterwards.
 - An optional passability probe (a throwaway spike or a direct library call) is never committed: revert it and see `git status` clean before the commit; its result goes on `Passability:`.
-- For an HTTP slice a throwaway implementation (under a backup, put back and checked with `cmp`) is the allowed and expected passability probe.
-- A criterion the dependency's public contract cannot deliver stops you: raise it under Open and ask, never work around it in the tests.
+- For an HTTP slice a throwaway implementation is the expected passability probe, in a scratch worktree, or under the checkout fallback of step 6 (backup, `cmp`, `git status` clean).
+- A criterion the dependency's public contract cannot deliver stops you for that criterion: write no test for it, never work around it in the tests, and hand back with the gap under Open; gate every other criterion as usual and commit those. It is gated only after the ruling, usually once the dependency has the fix.
 - Assert on plan entries or diff headers (`+++ b/<path>`, a named output line), never a substring over the whole setup output: that output also prints the diffs of the scripts the setup writes, so a word in a script trips an unrelated assertion.
 - The contract you write never forbids the builder's own tests: under G3 the builder may add test files, each failing first; forbid only edits to your gate files and to the test config.
 - Constraints that other locked tests put on the builder (where code can go, names they already pin) go on `Constraints:` in the hand-back.
@@ -86,8 +86,8 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 - Assert ids on events with `toBe` on the member's natural key type, never through a string cast.
 - Every anchored-pattern gate carries a trailing-newline row (`"value\n"`) next to its listed bad values.
 - The trailing-newline row breaks under the global `TrimStrings` middleware for a value that reaches the check through HTTP: test that check below the middleware, or drop the row with a note.
-- A word filter only when the plan's filter crosses files, checked with `--list-tests --filter=<word>`; otherwise the gate runs by `--group` or the file path.
-- Larastan's `Undefined constant "Larastan\Larastan\LARAVEL_VERSION"` on a parallel run is rechecked with one `phpstan analyze --debug` (single process) run; report both.
+- Exception to step 5: a word filter only when the plan's filter crosses files: keep the plan's word filter and check it with `--list-tests --filter=<word>`; any gate you write still runs by `--group` or file path.
+- Larastan's `Undefined constant "Larastan\Larastan\LARAVEL_VERSION"` on a parallel run is rechecked with one `phpstan analyze --debug` (single process) run; report the error only when the `--debug` run shows it too.
 - A test comparing git behavior with and without a variable builds its env from scratch, never from `os.environ`.
 - A test of per-user state (`HOME`, `XDG_*`) builds the full environment per subprocess from a temp home, never inherited.
 - A test that reads an earlier commit names the CI history it needs (`fetch-depth: 0`) in its docstring and on `Constraints:`.

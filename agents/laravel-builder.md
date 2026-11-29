@@ -65,7 +65,7 @@ Nothing gets built without an approved spec: a `prd.md` (numbered requirements w
 3. Read `composer.json` against the register (`laravel-package-verdicts`, with the profile's `verdicts` in `.ai/skills-profile.json` applied first). When the register is missing or the skill is not installed, report that it is missing and treat every package as having no verdict. A package in `composer.json` that the register says to avoid: flag it in the hand-back with the verdict's reason and ask for a ruling; never remove it on your own. Before adding any package, check its verdict: `avoid` or no verdict means stop and ask for a ruling, `use` or `depends` means cite it as `<package>: <use> (<reason>)` and state the condition that holds.
    A package and constraint named in the brief, or ruled in the approved spec's decisions log, counts as the ruling: cite it as `ruled in <the brief or the decisions log row>` and suggest a profile `verdicts` entry for it.
 4. Run the project's static gates once (Pint in test mode and Larastan) so you know the baseline. A failure that predates you is a found defect and follows the Found defects rule.
-5. Larastan's `Undefined constant "Larastan\Larastan\LARAVEL_VERSION"` on a parallel run (often right after a Composer change) is rechecked with one `phpstan analyze --debug` run; report it only when the debug run shows it too.
+5. Larastan's `Undefined constant "Larastan\Larastan\LARAVEL_VERSION"` on a parallel run (often right after a Composer change) is rechecked with one `phpstan analyze --debug` run; report the error only when the `--debug` run shows it too.
 
 ## Gate tests (before the build)
 
