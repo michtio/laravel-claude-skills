@@ -12,7 +12,7 @@ Boost's testing skill covers how to name, structure and isolate a test. These no
 - Never put a slice or round id in a file, helper, class, constant or comment name, nor in string literals (routes, cache store names, container keys, temp file prefixes): those ids mean nothing a month later.
 - Run gates as `--group=<id>` (or a file path), not a word filter that depends on description prefixes: a plain `--filter` is a case-insensitive match on the generated test name, so it only works while every description happens to hold the word.
 - `vendor/bin/pest --list-tests --group=AC8` lists exactly the tests in that group: check the selector before you rely on it.
-- A gate on several groups repeats the flag, one `--group=` per id (`--group=R3 --group=R4` selects the union): Pest 4 on PHPUnit 12 reads a comma list (`--group=R3,R4`) as a single group named `R3,R4` and answers `No tests found`.
+- A gate on several groups repeats the flag, one `--group=` per id (`--group=R3 --group=R4` selects the union): Pest 4 and 5 (PHPUnit 12 and 13) read a comma list (`--group=R3,R4`) as a single group named `R3,R4` and answer `No tests found`.
 - `->group()` chains anywhere on a test, before `->with()` or `->throws()` as well as after.
 - A rename script changes only the description line (the `it(` or `test(` line) and the closing `})` line of each test, so the diff is two lines per test and `git diff -M` still shows each renamed file as a move.
 - A rename also greps `src/` and the docs for the old test names and file names and updates every citation (a "Proven by" docblock, a README line) in the same change, or the citations point at tests that no longer exist.
