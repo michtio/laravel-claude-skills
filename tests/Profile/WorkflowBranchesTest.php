@@ -54,7 +54,6 @@ it('pushes on develop, uat and production by default', function (string $fixture
 })->with([
     'ddev app' => ['app', true],
     'host app' => ['app', false],
-    'package' => ['package', false],
 ])->group('R8', 'R11');
 
 it('never pushes on main, whatever origin HEAD and init.defaultBranch say', function () {

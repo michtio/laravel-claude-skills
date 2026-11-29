@@ -41,6 +41,7 @@ final class Profile
      * @param array<string, array<string, mixed>> $verdicts The profile's own verdicts, as written.
      * @param list<string> $unknownLaravelKeys Keys under `laravel` that are not options.
      * @param list<string> $explicit The options the profile sets itself.
+     * @param list<string>|null $defaultBranches The `branches` default for this project, when the setup computed one.
      * @author michtio
      */
     private function __construct(
@@ -50,6 +51,7 @@ final class Profile
         private readonly array $verdicts,
         private readonly array $unknownLaravelKeys,
         private readonly array $explicit = [],
+        private readonly ?array $defaultBranches = null,
     ) {
     }
 
@@ -97,6 +99,18 @@ final class Profile
     }
 
     /**
+     * This profile with the project's own `branches` default (ReleaseLine::defaultBranches()),
+     * which effective() and branches() use when the profile sets no `laravel.branches`.
+     *
+     * @param list<string> $branches
+     * @author michtio
+     */
+    public function withDefaultBranches(array $branches): self
+    {
+        return new self($this->exists, $this->laravel, $this->steps, $this->verdicts, $this->unknownLaravelKeys, $this->explicit, $branches);
+    }
+
+    /**
      * Whether the project has a profile file.
      *
      * @author michtio
@@ -124,7 +138,8 @@ final class Profile
 
     /**
      * Every Laravel option with its effective value: laravel() plus the defaults of
-     * the optional options the profile leaves out, always in the canonical order
+     * the optional options the profile leaves out (the `branches` default the setup computed
+     * for the project, when set), always in the canonical order
      * (the five of LARAVEL_DEFAULTS, then test_database, php_matrix, test_pins, ci_services, branches, ci_composer_auth).
      *
      * @return array<string, mixed>
@@ -135,6 +150,10 @@ final class Profile
         $options = [];
 
         foreach ([...ProfileValidator::LARAVEL_DEFAULTS, ...ProfileValidator::OPTIONAL_DEFAULTS] as $key => $default) {
+            if ($key === 'branches' && $this->defaultBranches !== null) {
+                $default = $this->defaultBranches;
+            }
+
             $options[$key] = array_key_exists($key, $this->laravel) ? $this->laravel[$key] : $default;
         }
 
@@ -189,7 +208,8 @@ final class Profile
 
     /**
      * The branches the CI workflow runs on when pushed: `laravel.branches` in profile
-     * order, else ProfileValidator::BRANCHES (effective()). Proven by tests/Profile/WorkflowBranchesTest.php.
+     * order, else the project's default (withDefaultBranches()), else ProfileValidator::BRANCHES
+     * (effective()). Proven by tests/Profile/WorkflowBranchesTest.php and tests/Profile/PackageReleaseLinesTest.php.
      *
      * @return list<string>
      * @author michtio

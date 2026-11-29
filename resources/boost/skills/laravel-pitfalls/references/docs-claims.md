@@ -29,6 +29,8 @@ public function record(array $event): void
 
 The test then has to fail when the behavior is removed. A claim backed by a test that stays green with the fix reverted still proves nothing.
 
+A README and the user docs stay user-facing: they describe behavior and never cite tests. Where a README claim needs proof, the mapping lives in a test map file or in a comment beside the code.
+
 ## Pitfall 2: a list in prose next to a condition in code
 
 A docblock lists which attributes trigger a recalculation, while the method checks a hand-written condition. The first change updates one of them. After that, the documentation describes behavior the code does not have, and a static analyser cannot see the difference.

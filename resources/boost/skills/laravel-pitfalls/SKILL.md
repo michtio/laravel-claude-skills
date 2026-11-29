@@ -6,9 +6,9 @@ when_to_use: Load when writing, reviewing or debugging code that changes state a
 
 # Laravel pitfalls
 
-Each reference describes one class of pitfall: what goes wrong, why it is easy to miss, the fix with a Laravel 13 example, a test that goes red when the fix is reverted, and the static check that catches it where one exists.
+Each reference describes one class of pitfall: what goes wrong, the fix with a Laravel 13 example, a test that goes red when the fix is reverted, and a static check where one exists.
 
-Every reference opens with a gap line. `Gap: not covered by Boost` means Boost's skills say nothing about it. `Gap: covered partly by Boost (<rule>)` names the Boost rule it builds on. Read that rule first: this skill only adds what the rule leaves out. Anything Boost already covers fully is left out of this skill.
+Every reference opens with a gap line. `Gap: not covered by Boost` means Boost's skills say nothing about it. `Gap: covered partly by Boost (<rule>)` names the Boost rule it builds on. Read that rule first: this skill only adds what it leaves out.
 
 ## Index
 
@@ -24,7 +24,7 @@ Every reference opens with a gap line. `Gap: not covered by Boost` means Boost's
 | [Single use, counters and throttles](references/single-use-and-counters.md) | A token, code or challenge may be used once; a counter must be exact; a throttle, a lock or a write-once key sits on a cache store; old rows are burned before a new one is inserted; a won claim is followed by side effects; a value goes through insert-or-ignore | Review only |
 | [Sign-in and sessions](references/sessions.md) | A `Login` listener, remember me, `password.confirm`, a session key a package writes, a per-route middleware that records state, a lookup by email, a secret derived from `APP_KEY`, laravel/passkeys | Review only |
 | [Queued payloads](references/queued-payloads.md) | A listener, job or notification is queued and carries a user, a secret or text in a locale | Review only |
-| [Environments](references/environments.md) | DDEV and CI run different engines, a suite moves from sqlite to MySQL, a suite or build uses Redis on DDEV, a script replaces a mounted DDEV approot or resets a reused working copy, a CI `run:` step holds check lines | Review only |
+| [Environments](references/environments.md) | DDEV and CI run different engines, a per-engine run, a suite moves from sqlite to MySQL, a suite or build uses Redis on DDEV, a script replaces a mounted DDEV approot or resets a reused working copy, a CI `run:` step holds check lines | Review only |
 | [Package authoring](references/package-authoring.md) | You write a package: its `require`, provider, config checks, tagged services, a singleton or alias consumers swap, a reach into a framework internal, a Testbench script, a Prunable model, a CI framework matrix | Review only |
 | [Commands, paths and repository identity](references/command-trust.md) | Tooling approves, caches or hashes a command a repository runs, reads the repository's git identity, or checks that a path is inside a project | Review only |
 | [Testing notes](references/testing.md) | Naming and grouping tests, a Testbench suite, a test that needs parallel processes, several devices or cookies in one test, time travel, `queue:work` in the suite, a lagging read replica (a snapshot connection) | Review only |

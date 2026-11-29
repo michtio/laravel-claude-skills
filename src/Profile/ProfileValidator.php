@@ -55,7 +55,8 @@ final class ProfileValidator
      * `php_matrix` (auto or a list of X.Y versions), `test_pins` (name => value
      * or `env`; empty means no override), `ci_services` (extra service containers
      * for the CI workflow's gate job; empty means none), `branches` (the branches
-     * a push runs the CI workflow on; BRANCHES by default) and `ci_composer_auth`
+     * a push runs the CI workflow on; BRANCHES by default, a package's release line
+     * from ReleaseLine) and `ci_composer_auth`
      * (the CI workflow's `composer install` step reads the `COMPOSER_AUTH` secret;
      * false by default).
      */
