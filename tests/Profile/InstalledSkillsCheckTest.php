@@ -123,11 +123,11 @@ it('names boost:update in the project\'s runner form', function (string $fixture
 
     [, $output] = $this->setupRun($dir, ['--check' => true]);
 
-    expect($output)->toContain($form);
+    expect($output)->toMatch($form);
 })->with([
-    'host app' => ['app', false, 'php artisan boost:update'],
-    'ddev app' => ['app', true, 'ddev artisan boost:update'],
-    'ddev package' => ['package', true, 'ddev exec php vendor/bin/testbench boost:update'],
+    'host app' => ['app', false, '/php artisan boost:update/'],
+    'ddev app' => ['app', true, '/ddev artisan boost:update/'],
+    'ddev package' => ['package', true, '/ddev exec (env )?((APP_DEBUG=true|APP_ENV=local) )*php vendor\/bin\/testbench boost:update/'],
 ])->group('R4', 'R8', 'R9');
 
 // Review round 1: what Boost writes is current

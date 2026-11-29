@@ -16,7 +16,12 @@ use Symfony\Component\Yaml\Yaml;
  *   require-dev) and `<root>/workbench` is a directory, otherwise app.
  *
  * A package has no artisan file; Testbench boots the application, so its
- * artisan commands run as `vendor/bin/testbench <command>`. DDEV only offers
+ * artisan commands run as `env APP_DEBUG=true php vendor/bin/testbench <command>`.
+ * The prefix is needed: testbench-core 11 caches the framework's default config
+ * in a throwaway app before testbench.yaml's `env` is applied, so a package with
+ * its own `config/` directory boots with `app.debug` false and Boost registers no
+ * commands (tests/S11e/CONTRACT.md section 4); a process variable is set before
+ * that cache. DDEV only offers
  * `ddev artisan` for projects of type laravel, so other DDEV project types get
  * `ddev exec php artisan`.
  *
@@ -30,6 +35,12 @@ final class Project
 {
     // Constants
     // =========================================================================
+
+    /**
+     * The process variable every package runner form sets before Testbench boots, so
+     * Boost sees `app.debug` true (see the class docblock).
+     */
+    public const PACKAGE_ENV = 'APP_DEBUG=true';
 
     /**
      * The longest identifier PostgreSQL keeps (MySQL allows 64): the limit for the test database name.
@@ -203,7 +214,7 @@ final class Project
      */
     public function artisan(): string
     {
-        $php = $this->isPackage() ? 'php vendor/bin/testbench' : 'php artisan';
+        $php = $this->isPackage() ? 'env '.self::PACKAGE_ENV.' php vendor/bin/testbench' : 'php artisan';
 
         if (! $this->usesDdev()) {
             return $php;
@@ -262,17 +273,26 @@ final class Project
 
     /**
      * The .mcp.json entry that starts Boost's MCP server through this project's runner.
+     * A package sets APP_DEBUG=true (PACKAGE_ENV) so Boost registers its commands: on DDEV
+     * through `env` inside the container, on the host through the entry's `env` map, so
+     * the entry also starts on Windows (tests/Profile/BoostCommandsInTestbenchTest.php).
      *
-     * @return array{command: string, args: list<string>}
+     * @return array{command: string, args: list<string>, env?: array<string, string>}
      * @author michtio
      */
     public function boostMcpServer(): array
     {
-        $args = $this->isPackage() ? ['vendor/bin/testbench', 'boost:mcp'] : ['artisan', 'boost:mcp'];
+        if ($this->isPackage()) {
+            [$name, $value] = explode('=', self::PACKAGE_ENV, 2);
+
+            return $this->usesDdev()
+                ? ['command' => 'ddev', 'args' => ['exec', 'env', self::PACKAGE_ENV, 'php', 'vendor/bin/testbench', 'boost:mcp']]
+                : ['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp'], 'env' => [$name => $value]];
+        }
 
         return $this->usesDdev()
-            ? ['command' => 'ddev', 'args' => ['exec', 'php', ...$args]]
-            : ['command' => 'php', 'args' => $args];
+            ? ['command' => 'ddev', 'args' => ['exec', 'php', 'artisan', 'boost:mcp']]
+            : ['command' => 'php', 'args' => ['artisan', 'boost:mcp']];
     }
 
     /**

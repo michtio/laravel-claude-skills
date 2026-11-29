@@ -76,6 +76,7 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 - "Layer A is checked before layer B" is pinned by recording B's side effects and asserting none on the A-refusal path.
 - Bulk edits use the Edit tool or `perl -pi`, never `sed -i` (BSD and GNU differ).
 - Check that a type exists (`interface_exists`, `class_exists`) before mocking it by name: Mockery declares a missing one for the rest of the run.
+- A failure message goes only to a single-value expectation (`toBe`, `toBeTrue`); `toContain()` is variadic and checks it as another needle.
 - Assert ids on events with `toBe` on the member's natural key type, never through a string cast.
 - Every anchored-pattern gate carries a trailing-newline row (`"value\n"`) next to its listed bad values.
 - A test comparing git behavior with and without a variable builds its env from scratch, never from `os.environ`.

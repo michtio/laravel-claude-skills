@@ -10,6 +10,7 @@ use Michtio\LaravelClaudeSkills\Profile\ProfileException;
 use Michtio\LaravelClaudeSkills\Setup\Advisories;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\DdevDatabaseSource;
+use Michtio\LaravelClaudeSkills\Setup\BoostCommandsSource;
 use Michtio\LaravelClaudeSkills\Setup\FileChange;
 use Michtio\LaravelClaudeSkills\Setup\InstalledSkills;
 use Michtio\LaravelClaudeSkills\Setup\FileWriter;
@@ -69,10 +70,12 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  *
  * It also compares the pack skills Boost installed under `.claude/skills/` with the
  * package's copy (InstalledSkills) and names each missing or stale file with
- * `boost:update` in the runner's form; it never writes there.
+ * `boost:update` in the runner's form; it never writes there. With --check in a
+ * package it asks BoostCommandsSource for the `boost` commands and says so when there
+ * are none.
  *
  * Exit codes: 0 when done, declined or nothing to do; 1 with --check when
- * something would change or an installed pack skill is stale, for an invalid profile, when a step or action fails,
+ * something would change, an installed pack skill is stale or a package's boost namespace has no commands, for an invalid profile, when a step or action fails,
  * and when the project is in a state it refuses to touch.
  *
  * @author michtio
@@ -240,6 +243,20 @@ final class SetupCommand extends Command
             $this->warn(OutputFormatter::escape($line));
         }
 
+        /** @var BoostCommandsSource $boostCommands */
+        $boostCommands = $this->laravel->make(BoostCommandsSource::class);
+        // Only --check reads the command list: it boots Testbench in a child process.
+        $noBoostCommands = $this->option('check') && $project->isPackage() && $boostCommands->read($root) === [];
+
+        if ($noBoostCommands) {
+            $this->warn(OutputFormatter::escape(sprintf(
+                'Boost registered no commands here: `%s list boost` finds no commands in the boost namespace. Boost runs only when app.debug is true as Testbench boots (the APP_DEBUG=true prefix of the runner form) and laravel/boost is installed; a BOOST_ENABLED false in testbench.yaml turns it off.',
+                $project->artisan(),
+            )));
+        }
+
+        $failsCheck = $staleSkills !== [] || $noBoostCommands;
+
         if (CreatedOnceFilePlanner::claudeMd()->creates($project) && file_exists($root.'/AGENTS.md')) {
             $this->warn('AGENTS.md exists but CLAUDE.md does not: the setup creates an empty CLAUDE.md, so Boost writes its guidelines there and Claude Code reads them. AGENTS.md is left alone.');
         }
@@ -256,8 +273,8 @@ final class SetupCommand extends Command
         if ($plan->isEmpty()) {
             $this->info('No changes.');
 
-            // A stale installed skill fails --check: only boost:update fixes it, never this setup.
-            return $this->option('check') && $staleSkills !== [] ? self::FAILURE : self::SUCCESS;
+            // A stale installed skill or an empty boost namespace fails --check: this setup fixes neither.
+            return $this->option('check') && $failsCheck ? self::FAILURE : self::SUCCESS;
         }
 
         foreach ($plan->changes as $change) {

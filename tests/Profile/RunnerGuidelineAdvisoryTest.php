@@ -43,7 +43,7 @@ it('names AGENTS.md too when its composed guideline is stale', function () {
 
     expect($code)->toBe(0)
         ->and($output)->toContain('AGENTS.md lacks the current runner guideline')
-        ->and($output)->toContain('ddev exec php vendor/bin/testbench boost:update');
+        ->and($output)->toMatch('/ddev exec (env )?((APP_DEBUG=true|APP_ENV=local) )*php vendor\/bin\/testbench boost:update/');
 })->group('R4', 'R8');
 
 it('gives no advisory when the composed block holds the current runner guideline', function () {

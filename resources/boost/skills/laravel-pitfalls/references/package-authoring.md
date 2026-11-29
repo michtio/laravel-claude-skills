@@ -60,6 +60,7 @@ A PHP script that boots Testbench's `Application::create()` and then throws can 
 
 - Wrap the script's work in `try { ... } catch (Throwable $e) { fwrite(STDERR, $e->getMessage()); exit(1); }`.
 - The parent requires a result marker (a `RESULT:` line the script prints last), never only the exit code.
+- testbench.yaml's `env:` does not reach the framework's default config in a package with its own `config/` directory (testbench-core 11): `vendor/bin/testbench` first boots a throwaway app that caches the framework's config files, `app.php` included, before the yaml `env` exists, and the real app takes every framework file missing from the package's `config/` from that cache. So `env('APP_DEBUG')` is true while `config('app.debug')` stays false, and Boost registers no commands. Set the variable in the process instead (`env APP_DEBUG=true php vendor/bin/testbench ...`), or turn on workbench config discovery with a `workbench/config/app.php`.
 
 ## Pitfall 5: a package model nobody prunes
 

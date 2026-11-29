@@ -72,12 +72,12 @@ ddev composer require --dev michtio/laravel-claude-skills
 ddev exec php vendor/bin/testbench workbench:install --basic --devtool --no-interaction
 ddev exec vendor/bin/pint workbench
 ddev exec php vendor/bin/testbench claude-skills:setup
-ddev exec php vendor/bin/testbench boost:install --guidelines --skills --mcp --no-interaction
+ddev exec env APP_DEBUG=true php vendor/bin/testbench boost:install --guidelines --skills --mcp --no-interaction
 ddev exec php vendor/bin/testbench claude-skills:setup
 ddev exec php vendor/bin/testbench claude-skills:setup --check
 ```
 
-On the host, drop `ddev exec` (and use `composer` for `ddev composer`). Run `boost:install` only after the first setup: before it, Testbench's `base_path()` is its own `@testbench` skeleton in `vendor/`, and Boost writes its files there instead of into the package. The setup warns when it finds Boost's files there.
+On the host, drop `ddev exec` (and use `composer` for `ddev composer`). Boost's commands (`boost:install`, `boost:update`, `boost:mcp`) run with `env APP_DEBUG=true` in front: Boost registers them only when `app.debug` is true, and in a package with its own `config/` directory Testbench boots with the framework's default (false) before `testbench.yaml`'s `env` applies, so the process variable is the setting that reaches it. The setup sets the same variable in `.mcp.json` (the host entry's `env` map, so it also starts on Windows) and the runner guideline. The command-line form `env APP_DEBUG=true ...` needs a POSIX shell: on Windows hosts use WSL or Git Bash, or set APP_DEBUG=true in the shell before running `php vendor/bin/testbench ...`. Run `boost:install` only after the first setup: before it, Testbench's `base_path()` is its own `@testbench` skeleton in `vendor/`, and Boost writes its files there instead of into the package. The setup warns when it finds Boost's files there.
 
 Boost decides whether its guidelines enforce tests with `config('boost.enforce_tests')`, else by running `artisan test --list-tests`, which a package has no `artisan` for, so enforcement stays off in a package. To switch it on, set `config(['boost.enforce_tests' => true]);` in the `register()` method of a provider Testbench loads (the workbench's `WorkbenchServiceProvider`, listed under `providers:` in `testbench.yaml`), then run `boost:install` again. The runner guideline tells agents to run a package's tests with `vendor/bin/pest`, to keep package classes under `src/`, and that `make:` generators write into the skeleton, not into `src/`.
 
@@ -92,7 +92,7 @@ The agents ship as a Claude Code plugin, separately from the skills. In Claude C
 
 The setup prints these two commands on every run until the project's `.claude/settings.json` enables the plugin.
 
-When the DDEV PHP version changes (`php_version` in `.ddev/config.yaml`), run `boost:update` (`ddev artisan boost:update`, or `ddev exec php vendor/bin/testbench boost:update` in a package): Boost's guidelines in `CLAUDE.md` keep naming the old PHP version until Boost composes them again. For an app with `"ci": true` and `"php_matrix": "auto"`, also rerun the setup: its CI workflow takes the PHP version from DDEV and refreshes it. A package matrix and a `php_matrix` list do not follow DDEV.
+When the DDEV PHP version changes (`php_version` in `.ddev/config.yaml`), run `boost:update` (`ddev artisan boost:update`, or `ddev exec env APP_DEBUG=true php vendor/bin/testbench boost:update` in a package): Boost's guidelines in `CLAUDE.md` keep naming the old PHP version until Boost composes them again. For an app with `"ci": true` and `"php_matrix": "auto"`, also rerun the setup: its CI workflow takes the PHP version from DDEV and refreshes it. A package matrix and a `php_matrix` list do not follow DDEV.
 
 Every setup run also prints suggested `.claude/settings.json` permissions for the project; the setup never writes that file.
 
@@ -119,7 +119,7 @@ ddev artisan boost:update
 ddev artisan claude-skills:setup --check
 ```
 
-On the host, drop `ddev` (`composer update ...`, `php artisan ...`); in a Testbench package, run the artisan commands through `vendor/bin/testbench` (`ddev exec php vendor/bin/testbench boost:update`). The setup refreshes the files it owns (the runner guideline, the CI workflow, the PHPUnit pins). Boost keeps its own copies in `.claude/skills/` and in `CLAUDE.md` or `AGENTS.md`, and only `boost:update` refreshes them: until it runs, `--check` names each stale skill file and exits 1, and says when the composed `CLAUDE.md` lacks the current runner guideline.
+On the host, drop `ddev` (`composer update ...`, `php artisan ...`); in a Testbench package, run the artisan commands through `vendor/bin/testbench` with the `APP_DEBUG=true` prefix (`ddev exec env APP_DEBUG=true php vendor/bin/testbench boost:update`, or `env APP_DEBUG=true php vendor/bin/testbench boost:update` on the host). `--check` also fails, with one line, when Boost registers no commands in the package. The setup refreshes the files it owns (the runner guideline, the CI workflow, the PHPUnit pins). Boost keeps its own copies in `.claude/skills/` and in `CLAUDE.md` or `AGENTS.md`, and only `boost:update` refreshes them: until it runs, `--check` names each stale skill file and exits 1, and says when the composed `CLAUDE.md` lacks the current runner guideline.
 
 ## Using it with Spatie's guidelines
 

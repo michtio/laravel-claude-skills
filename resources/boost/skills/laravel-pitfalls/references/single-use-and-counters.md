@@ -91,12 +91,23 @@ A once-per-period claim ("alert once per new place", "one reminder a day") is wo
 - Bound every column of the unique key, ids included, before insert-or-ignore: a member key longer than its column is truncated too, files a garbage row, and every exact-match read on the real key misses, with no error anywhere.
 - Test it on MySQL with a value one character over the column width and assert it is refused or normalized before the insert: sqlite does not enforce `char` and `varchar` widths, so the bug never shows there.
 
+## Pitfall 10: a throttle window kept in two keys
+
+A throttle that keeps its count and its window start as two cache keys has a gap between the two writes, and a parallel hit in that gap sees a live counter with no start.
+
+- A counter and its window start kept in two keys and written counter first are not atomic: a missing start is ambiguous (a fresh window, or another hit between the counter's `add` and its start write), and "reset the counter when the start is missing" lets a racer past the limit.
+- Write the window start first with `add`: that add decides who owns the window, and only its winner opens it.
+- The counter is keyed by the window start (`throttle:{key}:{start}`), so a new window starts a new counter and an old counter never leaks into it.
+- A stale start moves on by whole windows, never to the hit's own time: `$start + $window * floor(($now - $start) / $window)`, so every process computes the same next start.
+- Or write both keys in one atomic step (one Redis script) when the store has one.
+
 ## How to test it
 
 - Atomicity without a shared service in CI: interleave at every store step. Wrap the store in a recording double that, before each store operation of the first request in turn (every store step), runs a complete second request. Every cut must give exactly one success. The double's `add` must be atomic, as on a real driver, or the test proves the double wrong instead of the code. A blocking `block()` lock waits in-process (the second request would block the test forever), so this recipe pins non-blocking locks and atomic adds only.
 - A naive `Cache::pull()` consume fails that test; an atomic `add` marker or a `Cache::lock()->get()` passes it.
 - Eviction: delete the used marker by hand after a successful consume, then consume again: it must be refused because the issued record is gone.
 - Counters and deadlocks: parallel processes on the real engine, with exact counts; see the racer in [testing](testing.md).
+- Throttle windows: assert allowed and refused hits per window (the limit let through, the next one refused, a fresh window accepted again), never key names, so a change of key layout keeps the tests.
 - Burn order: issue two codes for one member (insert the older one live after the newer one to simulate the overlap), consume the newest code, then the older one is refused.
 
 ## Check

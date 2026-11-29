@@ -6,8 +6,10 @@ namespace Michtio\LaravelClaudeSkills;
 
 use Illuminate\Support\ServiceProvider;
 use Michtio\LaravelClaudeSkills\Console\SetupCommand;
+use Michtio\LaravelClaudeSkills\Setup\BoostCommandsSource;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\DdevDatabaseSource;
+use Michtio\LaravelClaudeSkills\Setup\TestbenchBoostCommandsSource;
 
 /**
  * Registers the package's console commands. Discovered through composer.json
@@ -28,6 +30,7 @@ final class LaravelClaudeSkillsServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bindIf(DdevDatabaseSource::class, DdevCliDatabaseSource::class);
+        $this->app->bindIf(BoostCommandsSource::class, TestbenchBoostCommandsSource::class);
     }
 
     /**
