@@ -31,6 +31,7 @@ Boost's testing skill covers how to name, structure and isolate a test. These no
 - Or check writes by behavior: run the code against a query-log listener (`DB::listen`) and assert which classes the writes come from (their call stack).
 - A grep architecture test is advisory: it checks spelling, not behavior, and a new write style passes it.
 - Mark a helper `@phpstan-impure` when it wraps a repeated call whose result changes (a cache add, a lock, a clock) and PHPStan reports a later call "always false"; never suppress the report with an ignore or an assert.
+- `Notification::fake()` swaps the notification channel manager, and the fake's `send()` only records through `sendNow()`, so a `ShouldQueue` notification never reaches the queue: under `Queue::fake()` the count of `SendQueuedNotifications` jobs stays at zero for every implementation. For that pair use each fake alone: `Queue::fake()` alone to count queued notification jobs, `Notification::fake()` alone to read what was sent.
 
 ## Package suites under Testbench
 
