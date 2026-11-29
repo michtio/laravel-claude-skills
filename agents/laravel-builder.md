@@ -128,6 +128,7 @@ The hand-back's first line is the flow line: `Gate flow: locked (<gate commit>)`
 - A test double may gain a method a ruled contract change requires, with no assertion changed: list it as `<test>: double extended with <method>`.
 - An existing test may get environment setup (a store, a config value) that a newly ruled requirement needs, when no assertion changes; name each one in the hand-back's `Tests:` line.
 - An old test that goes red because of your change is either a bug in your change (fix the code) or a spec conflict: report the red existing test with its failure line, never bend it.
+- A fix that removes a mechanism leaves locked tests whose names or headers describe it: list each under Open for a gate writer amendment; one that now passes vacuously is a defect, fixed before merge.
 
 ## Build
 
@@ -214,7 +215,7 @@ During the proof you never run `git stash`, `git checkout -- <files>`, `git rest
 - For each mutation, run the whole slice's test files, or name both the refusing and the accepting test of an allow/deny rule.
 - Index-level fixes (untracking a file, `git rm --cached`, a rename) are not reverted: the gate's red run on the gate commit proves them.
 - The red run must show `Tests: N failed`; a run with no output is a broken run, not a proof.
-- Copy, revert and restore run as one bash script with arrays of paths, and `git status` must show the tree changed before you read the red.
+- Copy, revert and restore run as one bash script with arrays of paths; before the red, check each reverted file against its saved copy (`! cmp -s <copy> <path>`), never `git status`, which stays empty when the base's file equals HEAD (gate commits touching only `tests/`, fix uncommitted).
 - A mutation runs as a small script: copy the file to the temporary folder, substitute the guarding line (`perl -pi`), assert the substitution applied (the file differs from the copy), run the tests, restore from the copy and `cmp` it.
 - A migrated test file is reverted with the code: that is expected, and it is restored with it.
 - Never pipe a revert or mutation script into `head`: a closed pipe kills it before the restore, so write its output to a file and restore the copies in a `trap`.
