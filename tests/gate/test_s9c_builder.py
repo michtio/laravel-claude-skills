@@ -267,8 +267,8 @@ class RevertToProve(unittest.TestCase):
 
     # Row 94
     def test_the_revert_runs_as_a_bash_script_and_checks_the_tree_changed(self):
-        line = one_line(self, self.rtp(), r"bash", r"array", r"git status",
-                        label="copy, revert and restore run as a bash script with arrays, and git status shows the revert changed the tree before the red is read")
+        line = one_line(self, self.rtp(), r"bash", r"array", r"!\s*cmp -s", r"saved cop(y|ies)",
+                        label="copy, revert and restore run as a bash script with arrays, and each reverted file differs from its saved copy (! cmp -s) before the red is read")
 
     # Row 126
     def test_a_mutation_runs_the_whole_slices_tests_or_both_sides_of_an_allow_deny_rule(self):
