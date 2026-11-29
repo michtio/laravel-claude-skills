@@ -182,6 +182,8 @@ Before writing a helper, look for one that exists: `Illuminate\Support\Str`, `Il
 
 After the final static check, one independent checker reads your diff. At most 4 agents per run: the gate writer, the checker, and up to two re-checks after Critical fixes.
 
+An orchestrated brief that forbids agents (the common case when a main session drives the slice) skips steps 1 to 3: write `Checker: not run (caller forbids agents)` and name the diff range (`git diff <base>`, plus the untracked files) in the hand-back for the caller's review.
+
 1. **Size it.** Count untracked files too, or a slice made of new files looks empty. Run the sizing in `bash` (a bash script, where the untracked list splits into paths; zsh keeps it one word): mark them intent-to-add with `git add -N <untracked files>` (listed by `git status --porcelain -uall`, lines starting `??`; without `-uall` a new directory hides its files) before `git diff --numstat <base>`, then undo it with `git reset -q -- <those files>` so the index ends as it started. This route, rather than counting the untracked files by hand, gives new files a line count in the same numstat as changed ones. `git diff <base>` shows what the slice touches. Sensitive: request input reaching a write or a query (`$request->input()`, `$request->all()`, route parameters), policies and gates, `authorize` calls and middleware, `DB::raw`, `whereRaw` and other raw SQL, unescaped Blade `{!! !!}`, `$guarded = []` or a widened `$fillable`, `withoutMiddleware` or CSRF exceptions, signed URLs, webhooks, auth and password flows, migrations on existing tables, `config/` and env keys.
    - Under 50 lines, nothing sensitive: skip the checker.
    - Under 50 lines, anything sensitive: the security lens only.

@@ -133,6 +133,8 @@ A removed or weakened isolation pin (`DB_DATABASE` with `force="true"`) on a sui
 
 **Opt-in middleware.** For any opt-in or per-route middleware that enforces state, trace two requests: first an uncovered route (a Sanctum stateful API route, `withoutMiddleware`, a public page), then a covered one. A branch that records state when it finds none is fail-open until a test of that sequence proves otherwise.
 
+**Read after write.** On a connection with a read replica, a read that must see a write made in the same request (a claim readback, a guard read before an update) runs in a transaction or with `useWritePdo()`; outside both it reads the replica, which can lag, and is a finding. `sticky` on that connection after a write in this request is the only other escape (trace it through `getReadPdo()` in the framework's database connection).
+
 **Untested MUSTs.** Each MUST of the slice that no gate or builder test pins is an Important finding, named by its R id.
 
 **Evidence.** Each finding is one block: `[Critical|Important|Suggestion] path:line` (plus its check tag), then `What:`, `Fix:`, `Why:` and `Evidence:` lines. A Critical or Important finding needs evidence you read, not a pattern you expect. Claims about framework behavior trace through `vendor/laravel/framework/src/` or a `search-docs` result; when they cannot, the finding is a Suggestion starting `Verify:`. A line from Larastan, Pint, the architecture tests or a failing test is evidence: quote the line. Any installed package's source under `vendor/` is evidence for that package's behavior, cited by path and line. The database vendor's manual counts as a source, with its URL cited; a finding derived from the manual and not reproduced says so and carries the exact repro for the builder.
