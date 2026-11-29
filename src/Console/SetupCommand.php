@@ -230,6 +230,7 @@ final class SetupCommand extends Command
                 $profile->steps(),
             );
             $phpstanNotice = $phpstan->notice($project);
+            $pestNotice = $phpstan->pestNotice($project);
             $shadowNotice = $phpstan->shadowNotice($project);
         } catch (SetupException $exception) {
             $this->error($exception->getMessage());
@@ -243,6 +244,10 @@ final class SetupCommand extends Command
 
         if ($phpstanNotice !== null) {
             $this->line($phpstanNotice);
+        }
+
+        if ($pestNotice !== null) {
+            $this->line(OutputFormatter::escape($pestNotice));
         }
 
         if ($shadowNotice !== null) {

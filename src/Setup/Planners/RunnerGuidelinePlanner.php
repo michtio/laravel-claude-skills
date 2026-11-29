@@ -17,7 +17,9 @@ use Michtio\LaravelClaudeSkills\Setup\Project;
  * mapping (Boost's host forms are right there), so none is written for it. A
  * Testbench package gets one on the host too: it has no artisan file. For a
  * package it also says where package classes go (`src/`, the composer namespace),
- * that `make:` generators write into the skeleton, and to test with Pest. On DDEV
+ * that `make:` generators write into the skeleton, that publishing through the
+ * command line writes into the package itself with `laravel: ./`
+ * (tests/Profile/RunnerGuidelinePublishingTest.php), and to test with Pest. On DDEV
  * it names Boost's `tinker` MCP tool first and gives the raw tinker form
  * (Project::rawArtisan()), which `ddev exec` does not expand a `$` in, and
  * says that a command with shell metacharacters goes in one double-quoted string
@@ -84,6 +86,7 @@ final class RunnerGuidelinePlanner implements Planner
             $lines[] = '- Artisan: there is no artisan file in a package; Testbench boots the application. Instead of `php artisan <command>`, run `'.$artisan.' <command>`, for example `'.$artisan.' route:list` or `'.$artisan.' list`.';
             $lines[] = '- Package classes: they live under `src/`'.($namespace === null ? ', in the namespace composer.json autoloads from it' : ' in the `'.$namespace.'` namespace (composer.json autoload)').'. Create them there by hand.';
             $lines[] = '- Generators: `make:` commands write into the Testbench skeleton (with `laravel: ./` in testbench.yaml, under the package root\'s app/ and database/ paths), never into `src/`; move or rewrite what they create.';
+            $lines[] = '- Publishing: with `laravel: ./` in testbench.yaml the command line\'s base path is the package root, so `vendor:publish` or an install command run through `vendor/bin/testbench` writes over, or deletes, the package\'s own `config/` files; test publishing in Pest, which boots the vendor skeleton.';
             $lines[] = '- Tests: instead of `php artisan test`, run `'.$project->vendorBin().'pest`, for example `'.$project->vendorBin().'pest --filter=Name`.';
         } else {
             $lines[] = '- Artisan: instead of `php artisan <command>`, run `'.$artisan.' <command>`, for example `'.$artisan.' route:list`, `'.$artisan.' make:model Post` or `'.$artisan.' test --compact`.';
