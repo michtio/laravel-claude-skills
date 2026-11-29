@@ -73,11 +73,12 @@ function boostCommandsRunnable(string $dir): void
  * Run a command line or an argv list in $dir with a clean environment. Returns the exit code and stdout plus stderr.
  *
  * @param string|list<string> $command
+ * @param array<string, string> $extraEnv Variables added for the child (an `.mcp.json` entry's `env`).
  * @return array{int, string}
  */
-function boostCommandsRun(string $dir, string|array $command): array
+function boostCommandsRun(string $dir, string|array $command, array $extraEnv = []): array
 {
-    $env = ['PATH' => getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin', 'HOME' => getenv('HOME') ?: sys_get_temp_dir()];
+    $env = ['PATH' => getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin', 'HOME' => getenv('HOME') ?: sys_get_temp_dir()] + $extraEnv;
     $process = proc_open(is_string($command) ? ['bash', '-c', $command] : $command, [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, $dir, $env);
     expect($process)->not->toBeFalse();
     $output = (string) stream_get_contents($pipes[1]);
@@ -154,7 +155,8 @@ function boostCommandsReadmeForms(): array
 /**
  * The `.mcp.json` Boost server as a command that runs inside this container, with `boost:mcp` replaced by
  * `list boost`: a `ddev exec` argv joined into one `bash -c` line (as DDEV does), a `ddev exec --raw --` argv
- * and a host argv run as they are.
+ * and a host argv run as they are. The entry's `env` map is applied by boostCommandsMcpEnv() for a host entry only:
+ * on a `ddev` entry it would reach the DDEV binary on the host, never the container.
  *
  * @param array{command: string, args: list<string>} $server
  * @return string|list<string>
@@ -177,6 +179,21 @@ function boostCommandsMcpCommand(array $server): string|array
     }
 
     return implode(' ', $rest);
+}
+
+/**
+ * The variables Claude Code sets for a host `.mcp.json` entry (its `env` map); none for a `ddev` entry.
+ *
+ * @param array<string, mixed> $server
+ * @return array<string, string>
+ */
+function boostCommandsMcpEnv(array $server): array
+{
+    if (($server['command'] ?? null) === 'ddev' || ! is_array($server['env'] ?? null)) {
+        return [];
+    }
+
+    return array_map('strval', $server['env']);
 }
 
 /**
@@ -255,7 +272,7 @@ it('starts the boost MCP server command from .mcp.json in a package with its own
     $server = $this->boostServer($dir);
     expect($server)->toBeArray();
 
-    [, $output] = boostCommandsRun($dir, boostCommandsMcpCommand($server));
+    [, $output] = boostCommandsRun($dir, boostCommandsMcpCommand($server), boostCommandsMcpEnv($server));
 
     expect($output)->not->toContain('There are no commands defined')
         ->and($output)->toContain('boost:mcp');
@@ -339,5 +356,99 @@ it('fails --check through the default source when Boost registers no commands in
     [$code, $output] = $this->setupRun($dir, ['--check' => true]);
 
     expect(boostCommandsMissingLines($output))->toHaveCount(1, $output)
+        ->and($code)->not->toBe(0);
+})->group('R4', 'R8');
+
+// 3. The host .mcp.json entry is portable to Windows: php with an env map, never `env` as the command
+// =========================================================================
+
+/**
+ * Replace the laravel-boost entry of a project's .mcp.json, and optionally record it in the state file the way an
+ * earlier setup run did: the fingerprint of its `command` and `args`, the part that setup owned.
+ *
+ * @param array<string, mixed> $entry
+ */
+function boostCommandsMcpEntry(string $dir, array $entry, bool $recorded): void
+{
+    file_put_contents($dir.'/.mcp.json', json_encode(['mcpServers' => ['laravel-boost' => $entry]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+
+    if (! $recorded) {
+        return;
+    }
+
+    $statePath = $dir.'/.ai/claude-skills-setup.json';
+    $state = json_decode((string) file_get_contents($statePath), true);
+    $state['files']['.mcp.json'] = 'sha256:'.hash('sha256', (string) json_encode(['command' => $entry['command'], 'args' => $entry['args']], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    file_put_contents($statePath, json_encode($state, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+}
+
+it('writes the host package entry as php with APP_DEBUG in its env map', function () {
+    $dir = $this->applied('package', ['version' => 1]);
+    $server = $this->boostServer($dir) ?? [];
+
+    expect($server['command'] ?? null)->toBe('php')
+        ->and($server['args'] ?? null)->toBe(['vendor/bin/testbench', 'boost:mcp'])
+        ->and($server['env']['APP_DEBUG'] ?? null)->toBe('true');
+})->group('R4', 'R8');
+
+it('migrates an earlier host package entry without reporting a hand edit', function (array $entry, bool $recorded) {
+    $dir = $this->applied('package', ['version' => 1]);
+    boostCommandsMcpEntry($dir, $entry, $recorded);
+
+    [$check, $checkOutput] = $this->setupRun($dir, ['--check' => true]);
+    [$code, $output] = $this->setupRun($dir, ['--yes' => true]);
+    $server = $this->boostServer($dir) ?? [];
+
+    expect($checkOutput)->not->toContain('edited by hand: .mcp.json')
+        ->and($output)->not->toContain('edited by hand: .mcp.json')
+        ->and($check)->not->toBe(0)
+        ->and($code)->toBe(0)
+        ->and($server['command'] ?? null)->toBe('php')
+        ->and($server['args'] ?? null)->toBe(['vendor/bin/testbench', 'boost:mcp'])
+        ->and($server['env']['APP_DEBUG'] ?? null)->toBe('true');
+})->with([
+    'unprefixed, recorded' => [['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp']], true],
+    'unprefixed, no record' => [['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp']], false],
+    'env command, recorded' => [['command' => 'env', 'args' => ['APP_DEBUG=true', 'php', 'vendor/bin/testbench', 'boost:mcp']], true],
+    'env command, no record' => [['command' => 'env', 'args' => ['APP_DEBUG=true', 'php', 'vendor/bin/testbench', 'boost:mcp']], false],
+])->group('R4', 'R8');
+
+it('keeps a key the user added to the host entry env map', function () {
+    $dir = $this->applied('package', ['version' => 1]);
+    $server = $this->boostServer($dir) ?? [];
+    $server['env'] = ($server['env'] ?? []) + ['BOOST_LOG' => 'debug'];
+    boostCommandsMcpEntry($dir, $server, false);
+
+    [$check, $checkOutput] = $this->setupRun($dir, ['--check' => true]);
+    $this->setupRun($dir, ['--yes' => true]);
+    $after = $this->boostServer($dir) ?? [];
+
+    expect($checkOutput)->not->toContain('edited by hand: .mcp.json')
+        ->and($check)->toBe(0)
+        ->and($after['env'] ?? null)->toEqual(['APP_DEBUG' => 'true', 'BOOST_LOG' => 'debug'])
+        ->and($after['command'] ?? null)->toBe('php');
+})->group('R4', 'R8');
+
+it('keeps a user env key while migrating an earlier host entry', function () {
+    $dir = $this->applied('package', ['version' => 1]);
+    boostCommandsMcpEntry($dir, ['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp'], 'env' => ['BOOST_LOG' => 'debug']], true);
+
+    [, $output] = $this->setupRun($dir, ['--yes' => true]);
+    $after = $this->boostServer($dir) ?? [];
+
+    expect($output)->not->toContain('edited by hand: .mcp.json')
+        ->and($after['env']['BOOST_LOG'] ?? null)->toBe('debug')
+        ->and($after['env']['APP_DEBUG'] ?? null)->toBe('true');
+})->group('R4', 'R8');
+
+it('still reports a hand-edited command in the host entry as edited by hand', function () {
+    $dir = $this->applied('package', ['version' => 1]);
+    $server = $this->boostServer($dir) ?? [];
+    $server['command'] = 'php8.3';
+    boostCommandsMcpEntry($dir, $server, false);
+
+    [$code, $output] = $this->setupRun($dir, ['--check' => true]);
+
+    expect($output)->toContain('edited by hand: .mcp.json')
         ->and($code)->not->toBe(0);
 })->group('R4', 'R8');
