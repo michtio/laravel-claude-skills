@@ -8,7 +8,7 @@ declare(strict_types=1);
  * local runner can override through workflow variables, and gitleaks installed for the runner's architecture.
  * Requirement R28 (AC33, AC34). Gaps row 349. Contract: tests/S12e/CONTRACT.md, section 2.
  *
- * Pinned: each service's `ports` entry is `${{ vars.CI_<KEY>_PORT || <port> }}:<port>` (the host port from an
+ * Pinned: each service's `ports` entry is `${{ vars.CI_<KEY>_HOST_PORT || <port> }}:<port>` (the host port from its own
  * optional variable, the engine's port by default), and the env the `composer test` step runs with (its own `env`
  * over the job's) reads `vars.CI_DB_HOST`, `vars.CI_DB_PORT`, `vars.CI_REDIS_HOST` and `vars.CI_REDIS_PORT` with the
  * GitHub-hosted defaults (`127.0.0.1` and the engine's port). The job-level env keeps its literal values, which
@@ -131,7 +131,7 @@ it('takes each service host port from a workflow variable, never a fixed host po
 
     expect($services)->toHaveKeys(['database', 'redis']);
 
-    $expected = ['database' => ['CI_DB_PORT', $port], 'redis' => ['CI_REDIS_PORT', '6379']];
+    $expected = ['database' => ['CI_DB_HOST_PORT', $port], 'redis' => ['CI_REDIS_HOST_PORT', '6379']];
     foreach ($expected as $service => [$variable, $containerPort]) {
         $ports = array_map('strval', $services[$service]['ports'] ?? []);
 
