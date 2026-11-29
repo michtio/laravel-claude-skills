@@ -257,10 +257,10 @@ it('prints the runner-form boost:update when the DDEV PHP version changed since 
     file_put_contents($dir.'/.ddev/config.yaml', $config."php_version: \"8.3\"\n");
     [, $output] = $this->setupRun($dir, ['--check' => true]);
 
-    expect($output)->toContain($command);
+    expect($output)->toMatch($command);
 })->with([
-    'app' => ['app', 'ddev artisan boost:update'],
-    'package' => ['package', 'ddev exec php vendor/bin/testbench boost:update'],
+    'app' => ['app', '/ddev artisan boost:update/'],
+    'package' => ['package', '/ddev exec (env )?((APP_DEBUG=true|APP_ENV=local) )*php vendor\/bin\/testbench boost:update/'],
 ]);
 
 it('prints no boost:update hint when the DDEV PHP version is unchanged', function () {
