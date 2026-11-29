@@ -120,7 +120,7 @@ try {
 ## Scripts and runner output
 
 - Gate a shell setup script that talks to one external tool: copy the script into a temp checkout first, then put a fake tool first on PATH (a `ddev` script that logs `$*` and exits 0). The script runs to the end in the temp tree, the log pins the arguments it passes, and the real directory is never touched, which matters when the script's `--force` runs `rm -rf`.
-- Before a push, a test that reads an earlier commit (`git show <sha>:<path>`) needs the CI checkout's history: check the workflow's `actions/checkout` `fetch-depth` (`0` is full history) and report a shallow one before the push.
+- Before a push, a test that reads an earlier commit (`git show <sha>:<path>`) needs the CI checkout's history: check the workflow's `actions/checkout` `fetch-depth` (`0` is full history) and raise a shallow one under Open.
 - A check that parses runner output for test names accepts laravel/pao's form: under an agent environment PHPUnit with laravel/pao prints one JSON object instead of the usual table, failing tests as `Tests\\Feature\\FooTest::test_name`, so parse that JSON.
 
 ## Several devices in one test

@@ -6,9 +6,9 @@ when_to_use: Load when writing, reviewing or debugging code that changes state a
 
 # Laravel pitfalls
 
-Each reference describes one class of pitfall: what goes wrong, why it is easy to miss, the fix with a Laravel 13 example, a test that goes red when the fix is reverted, and the static check that catches it where one exists.
+Each reference describes one class of pitfall: what goes wrong, the fix with a Laravel 13 example, a test that goes red when the fix is reverted, and a static check where one exists.
 
-Every reference opens with a gap line. `Gap: not covered by Boost` means Boost's skills say nothing about it. `Gap: covered partly by Boost (<rule>)` names the Boost rule it builds on. Read that rule first: this skill only adds what the rule leaves out. Anything Boost already covers fully is left out of this skill.
+Every reference opens with a gap line. `Gap: not covered by Boost` means Boost's skills say nothing about it. `Gap: covered partly by Boost (<rule>)` names the Boost rule it builds on. Read that rule first: this skill only adds what it leaves out.
 
 ## Index
 
