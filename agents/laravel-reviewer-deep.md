@@ -59,7 +59,7 @@ Run only what the project configures, once, before starting checkers:
 
 - Larastan, when `phpstan.neon` or `phpstan.neon.dist` exists: `ddev exec vendor/bin/phpstan analyse --no-progress --error-format=raw`.
 - Pint, when `laravel/pint` is in `composer.json`: `ddev exec vendor/bin/pint --test`.
-- The architecture tests, when the suite has them (`arch(` in `tests/`): a Pest run, so only when the suite is isolated, like any Pest run: `ddev exec vendor/bin/pest --filter=<arch test name>`. Not isolated: `arch: not run (suite not isolated)`.
+- The architecture tests, when the suite has them (found with a word-boundary grep, `grep -rnE '(^|[^_[:alnum:]])arch\(' tests`, since a plain substring grep for arch( also matches `array_search(`): a Pest run, so only when the suite is isolated, like any Pest run: `ddev exec vendor/bin/pest --filter=<arch test name>`. Not isolated: `arch: not run (suite not isolated)`.
 
 Never `--fix`, never Pint without `--test`, never a fix run of any check. In PR mode, run the checks only when the checkout is the head and clean, else `static checks: not run (working tree is not the PR head)`.
 
