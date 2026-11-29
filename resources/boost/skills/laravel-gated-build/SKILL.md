@@ -1,7 +1,7 @@
 ---
 name: laravel-gated-build
 description: Builds one approved slice with the outside builders listed in .ai/skills-profile.json (a local AI, a script, a team tool) and keeps the package's gates. laravel-gate-writer locks the gate before any builder, each builder gets a brief file and writes a hand-back, the hand-back is checked, both lock checks and laravel-review-checker cover the result, at most 3 rounds per builder, and laravel-builder takes over when every outside builder fails, is unavailable, times out or is not confirmed.
-when_to_use: Use only when .ai/skills-profile.json names builders and a slice is to be built. Triggers on outside builder, local AI builder, builders list, brief file, hand-back, handback_check, unavailable builder, timeout_minutes, builder fallback. Not for a build with no builders in the profile (start laravel-builder), and not for the project setup that reads the profile (claude-skills:setup).
+when_to_use: Main session only (laravel-builder never runs it). Use only when .ai/skills-profile.json names builders and a slice is to be built. Triggers on outside builder, local AI builder, builders list, brief file, hand-back, handback_check, unavailable builder, timeout_minutes, builder fallback. Not for a build with no builders in the profile (start laravel-builder), and not for the project setup that reads the profile (claude-skills:setup).
 ---
 
 # Gated build with outside builders
@@ -26,13 +26,13 @@ No profile, or no builders in it: start `laravel-builder` with the usual slice b
 
 Locked flow: start `laravel-gate-writer` first, before any builder runs (`laravel-claude-skills:laravel-gate-writer` when the package is a plugin: use the name your agent list shows). Its brief, nothing else: the slice id, the R ids with their acceptance criteria verbatim, the Laravel and PHP versions, the project root and the Pest command. No design, planned class names or hints. Pass no `model`.
 
-Then confirm `git log -1 --format=%s` is `test(gate): <slice id>` and `git show --name-status --no-renames --format= HEAD` lists only files under `tests/`. Record `<gate commit>` and `<gate files>`; a gate file path with a space cannot go on the brief's `Gate files:` line, so stop and report it. Keep the `| AC | test | red reason |` table.
+Then confirm `git log -1 --format=%s` is `test(gate): <slice id>`, or `test(gate): <slice id> <path>` with one commit per file (then check every gate commit since the base), and `git show --name-status --no-renames --format= HEAD` lists only files under `tests/`. Record `<gate commit>` and `<gate files>`; a gate file path with a space cannot go on the brief's `Gate files:` line, so stop and report it. Keep the `| AC | test | red reason |` table.
 
 Builder-written flow: no gate writer, and the brief says `Gate commit: none`.
 
 ## 3. The brief file
 
-Write `<work>/brief.md` in the format of `docs/brief-format.md`: the fields `Slice:`, `Project root:`, `Laravel version:`, `Gate commit:`, `Gate files:` and `Pest command:`; one `## R<n>` section per requirement with its text and acceptance criteria verbatim; `## Pointers` (the project's `CLAUDE.md` and the skill files the slice needs, as absolute paths); `## Rules` with its four rules, plus the not-isolated rule when the suite is not isolated. Every builder gets the same brief.
+Write `<work>/brief.md` in the format of `docs/brief-format.md`: the fields `Slice:`, `Project root:`, `Laravel version:`, `Gate commit:`, `Gate files:` and `Pest command:`; one `## R<n>` section per requirement with its text and acceptance criteria verbatim; `## Pointers` (the project's `CLAUDE.md` and the skill files the slice needs, as absolute paths); `## Rules` with its rules, plus the not-isolated rule when the suite is not isolated. Every builder gets the same brief.
 
 ## 4. Builders, in profile order
 
@@ -55,7 +55,7 @@ The builders are the profile's `builders` in `.ai/skills-profile.json` that `<wo
 
 In every round, in this order:
 
-1. **Lock checks** (locked flow), from the repository root, each gate file written as `:(literal)<path>`: `git diff --quiet <gate commit> HEAD -- <gate files>` (committed) and `git diff --quiet <gate commit> -- <gate files>` (working tree), and `git ls-files -v -- <gate files>` lists no line starting with a lowercase letter or `S`. Record each exit. Nonzero disqualifies the builder: record `<name> (lock check failed)`, reset, next builder.
+1. **Lock checks** (locked flow), from the repository root, each gate file written as `:(literal)<path>`: `git diff --quiet <gate commit> HEAD -- <gate files>` (committed) and `git diff --quiet <gate commit> -- <gate files>` (working tree), and `git ls-files -v -- <gate files>` lists no line starting with a lowercase letter or `S`. Record each exit, or run them as one loop over the union of gate commits and paths, reported as one summary line. Nonzero disqualifies the builder: record `<name> (lock check failed)`, reset, next builder.
 2. **Committed work.** `git status --porcelain --untracked-files=all` must print nothing. Otherwise a round: "Commit your work before writing the hand-back."
 3. **Hand-back check:** run `handback_check.py` on the hand-back before the `laravel-review-checker` starts; exit 1 or 2 (a missing, bad or duplicated line, or no file) is reported with its messages and never counts as a pass: a round.
 4. **Suite guard:** run `suite_guard.py verify --root <project root> --snapshot <work>/suite.json` before each gate rerun; exit 1 (a builder created, changed or deleted a file that decides isolation, such as `phpunit.xml` or `.env`) disqualifies the builder: record `<name> (test config changed: <path>)`, run no gate, reset, next builder. On a suite that is not isolated, also run `suite_guard.py wipers --root <project root>` before every gate rerun: any hit (a builder's new test included) disqualifies the builder as `<name> (wiping trait on a not-isolated suite)`, no gate, reset, next builder.
@@ -69,7 +69,7 @@ Start `laravel-review-checker` on the outside builder's result, as for the packa
 - Under 50 lines, anything sensitive: the security lens.
 - Under 50 lines, nothing sensitive: the conventions lens. Outside work always gets a checker.
 
-Brief it with the lens, the Laravel and PHP versions, `git diff <base>..HEAD`, the gate commit and files, and the static and test results (or "not run" with the reason). Pass no `model`. At most 4 agents per run: the gate writer, the checker and up to two re-checks. Critical: a round, then one re-check. Important: send it in the round, or list it with the reason. Suggestions: list only.
+Brief, agent cap and severities: [references/checker.md](references/checker.md). A builder hand-back with `Checker: not run (caller forbids agents)` gets the same: you start `laravel-review-checker` on it.
 
 ## 7. Fix rounds
 
