@@ -56,7 +56,7 @@ All notable changes to this package are documented here. The format follows [Kee
 - The DDEV runner guideline says a `ddev exec` command with shell metacharacters goes in one double-quoted string, `ddev exec "vendor/bin/pest --filter='A|B'"`.
 - The README has an `## Upgrading` section: `composer update`, the setup, `boost:update`, then `--check`.
 - In a Testbench package, `--check` fails with one line when Boost registers no commands (the `boost` namespace is empty); a command list the setup cannot read never fails it. The list comes from `Setup\BoostCommandsSource`, which a project can bind.
-- `laravel-pitfalls`: a throttle window kept in two keys (start written first with `add`, counter keyed by the start, a stale start moved by whole windows, tests by allowed and refused hits); `Auth::extend()` binds its closure to the `AuthManager`, so name the guard class explicitly; testbench.yaml `env:` misses the framework config in a package with its own `config/` directory.
+- `laravel-pitfalls`: a throttle window kept in two keys (start written first with `add`, counter keyed by the start, a stale start moved by whole windows, tests by allowed and refused hits); `Auth::extend()` binds its closure to the `AuthManager`, so name the guard class explicitly; testbench.yaml `env:` misses the framework config in a package with its own `config/` directory. Pest's variadic `toContain()` takes no failure message (testing note and gate writer rule).
 
 ### Changed
 
