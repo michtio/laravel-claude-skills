@@ -49,6 +49,11 @@ Developing two packages side by side, one installs the other from its checkout (
 - The symlink tests whatever the sibling checkout holds, uncommitted changes and an unpushed branch included: a green suite proves the pair on this machine, not a released version; check the sibling's state before calling the pair done.
 - A CI workflow checks out only the project, so it cannot resolve the path repository: mount or check the sibling out at the same relative path before `composer install`, or install it from a VCS or Composer repository in CI. A Composer auth secret does not help: a path repository has no host to log in to.
 
+## Pitfall 8: PHPUnit pins and a per-engine run
+
+- PHPUnit writes each `<server>` pin into `$_SERVER` unconditionally, and Laravel's env repository reads `$_SERVER` first, so a `<server name="DB_CONNECTION">` pin beats the process env; a forced `<env>` pin only sets `putenv()` and `$_ENV`, so it loses to a variable the process env already carries. A per-engine run that sets `DB_CONNECTION=pgsql` in the shell is then tested on the pinned engine: drop the `<server>` pin for the variables a run moves and keep an unforced `<env>` pin as the default, or give each engine its own PHPUnit configuration (`-c phpunit.pgsql.xml`). On a setup-owned `phpunit.xml`, the per-engine `-c` configuration is the fix.
+- On DDEV the web container carries `DB_HOST=db` (a `web_environment` entry), so a run that names only another engine reaches DDEV's own database and passes: set a `DB_HOST` the engine's service answers to (the sidecar's service name), and add a test that the connection's driver matches what `select version()` reports.
+
 ## How to test it
 
 - Engine parity: compare the image in `.ddev/config.yaml` with the CI service image; a test that depends on engine behavior (a collation, a lock) runs on the production engine in both.
