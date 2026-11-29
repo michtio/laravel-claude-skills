@@ -254,7 +254,7 @@ final class SetupCommand extends Command
             $this->warn($shadowNotice);
         }
 
-        foreach (Advisories::lines($project) as $advisory) {
+        foreach (Advisories::lines($project, $options['ci'] === true) as $advisory) {
             $this->warn(OutputFormatter::escape($advisory));
         }
 
