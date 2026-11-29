@@ -202,9 +202,8 @@ During the proof you never run `git stash`, `git checkout -- <files>`, `git rest
 - A mutation that stays green means a weak test (strengthen it) or a redundant line (delete it), decided by reading the code; say which in the hand-back. Look for a second guard covering the same rule first: give each guard a test that disables the other, then mutate each.
 - For each mutation, run the whole slice's test files, or name both the refusing and the accepting test of an allow/deny rule.
 - Index-level fixes (untracking a file, `git rm --cached`, a rename) are not reverted: the gate's red run on the gate commit proves them.
-- The red run must show `Tests: N failed`; a run with no output is a broken run, not a proof.
 - Copy, revert and restore run as one bash script with arrays of paths; before the red, check each reverted file against its saved copy (`! cmp -s <copy> <path>` or `exit 1`), never `git status`, which stays empty when the base's file equals HEAD (gate commits touching only `tests/`, fix uncommitted).
-- A mutation runs as a small script: copy the file to the temporary folder, substitute the guarding line (`perl -pi`), assert the substitution applied (the file differs from the copy), run the tests, restore from the copy and `cmp` it.
+- A mutation is a bash script, test files in an array: copy the file to the temp folder, count the pattern's matches first (exactly one, else exit 1), substitute (`perl -pi`), check it applied (`! cmp -s`), run the tests, restore and `cmp` it; the red run must show `Tests: N failed`; no `Tests:` line (no output) is a broken run: exit 1.
 - A migrated test file is reverted with the code: that is expected, and it is restored with it.
 - Never pipe a revert or mutation script into `head`: a closed pipe kills it before the restore, so write its output to a file and restore the copies in a `trap`.
 - Global middleware can mask a mutation: a guard that `TrimStrings` or `ConvertEmptyStringsToNull` makes unreachable keeps a test that switches that middleware off (`withoutMiddleware()`), or goes as redundant.

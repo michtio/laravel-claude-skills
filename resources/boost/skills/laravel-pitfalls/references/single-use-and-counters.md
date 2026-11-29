@@ -104,6 +104,10 @@ A throttle that keeps its count and its window start as two cache keys has a gap
 - A stale start moves on by whole windows, never to the hit's own time: `$start + $window * floor(($now - $start) / $window)`, so every process computes the same next start.
 - Or write both keys in one atomic step (one Redis script) when the store has one.
 
+## Pitfall 11: a mailed link built on the request's host
+
+- `route()` and `url()` in a request build on the request's `Host` header, and on `X-Forwarded-Host` behind `trustProxies(at: '*')`, so a magic link, password reset or verification link mailed from a request with a forged `Host` carries the token to that host. Use the request's host only when it is trusted (the configured domain, or a pattern in the app's trusted hosts, `Request::getTrustedHosts()`), otherwise build on the `APP_URL` root (`URL::useOrigin(config('app.url'))` around the build, `URL::useOrigin(null)` after, where a fixed origin is wanted; never the deprecated `forceRootUrl()`); with `APP_URL` empty and an untrusted host, refuse rather than mail a link.
+
 ## How to test it
 
 - Atomicity without a shared service in CI: interleave at every store step. Wrap the store in a recording double that, before each store operation of the first request in turn (every store step), runs a complete second request. Every cut must give exactly one success. The double's `add` must be atomic, as on a real driver, or the test proves the double wrong instead of the code. A blocking `block()` lock waits in-process (the second request would block the test forever), so this recipe pins non-blocking locks and atomic adds only.
