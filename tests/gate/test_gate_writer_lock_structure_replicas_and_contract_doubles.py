@@ -31,9 +31,12 @@ class LockPinnedByStructure(unittest.TestCase):
 
     def test_a_race_fixed_by_a_lock_is_pinned_by_its_structure_from_the_query_log(self):
         line = line_in(self, writer(self), r"DB::listen", r"\b(one|single|same) connection\b", r"structur",
-                       r"FOR UPDATE", r"no commit between",
+                       r"FOR UPDATE", r"no outermost commit between",
                        label="the interleave harness (DB::listen) runs on one connection, so a race a row lock fixes is "
-                             "pinned by structure: FOR UPDATE inside the transaction before the write, no commit between")
+                             "pinned by structure: FOR UPDATE inside the transaction before the write, no outermost commit "
+                             "between")
+        self.assertRegex(line, r"(?i)\bracer", "the racer pattern still applies when a shared service exists")
+        self.assertRegex(line, r"(?i)shared service", "the racer pattern still applies when a shared service exists")
         self.assertRegex(line, r"(?i)transaction.event", "the structure is read from a query and transaction-event log")
         self.assertRegex(line, r"\bOpen\b", "the structural pin is named under Open")
 
@@ -56,6 +59,9 @@ class InterfaceGrowsAMethod(unittest.TestCase):
                        label="a gate that adds a method to an interface greps `implements <Interface>` across the tests and "
                              "amends every double, because a double missing the method fatals its file on load")
         self.assertRegex(line, r"(?i)same (gate )?round", "the doubles are amended in the same gate round")
+        self.assertRegex(line, r"(?i)\bunlocked\b", "unlocked doubles are amended in the same round")
+        self.assertRegex(line, r"Amendment mode", "locked doubles are amended only under Amendment mode")
+        self.assertRegex(line, r"(?i)stop and ask", "without an amendment ruling, stop and ask")
 
 
 class DdevScratchWorktree(unittest.TestCase):
