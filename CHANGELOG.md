@@ -55,8 +55,12 @@ All notable changes to this package are documented here. The format follows [Kee
 - A hand-edited CI workflow that holds a `redis` service the profile does not list gets a hint: `set laravel.ci_services: ["redis"] in .ai/skills-profile.json to keep it`.
 - The DDEV runner guideline says a `ddev exec` command with shell metacharacters goes in one double-quoted string, `ddev exec "vendor/bin/pest --filter='A|B'"`.
 - The README has an `## Upgrading` section: `composer update`, the setup, `boost:update`, then `--check`.
+- In a Testbench package, `--check` fails with one line when Boost registers no commands (the `boost` namespace is empty); a command list the setup cannot read never fails it. The list comes from `Setup\BoostCommandsSource`, which a project can bind.
+- `laravel-pitfalls`: a throttle window kept in two keys (start written first with `add`, counter keyed by the start, a stale start moved by whole windows, tests by allowed and refused hits); `Auth::extend()` binds its closure to the `AuthManager`, so name the guard class explicitly; testbench.yaml `env:` misses the framework config in a package with its own `config/` directory.
 
 ### Changed
+
+- Every package runner form carries `env APP_DEBUG=true`: the artisan form in the runner guideline and the setup's hints, the `.mcp.json` Boost server (`"command": "env"` on the host) and the README. In a package with its own `config/` directory Testbench boots with `app.debug` false before `testbench.yaml`'s `env` applies, so Boost registered no commands and `boost:update` and `boost:mcp` failed. The setup replaces its own earlier `.mcp.json` entry with a note, never as a hand edit.
 
 - The CI workflow pushes on the long-lived environment branches (`develop`, `uat`, `production`, or `laravel.branches`), never on `main` or the branch git calls default. Shipped docs and agents no longer name `main` as a branch.
 - docs/profile.md says a setup-owned workflow takes no hand comments (the next run overwrites them); docs/outside-builders.md says the builder command runs through `sh -c` and is shell source; docs/evals.md adds a mutation per requirement when adding a benchmark task; the gated build's report treats a failed reset as a harness error, never the builder's failure.
