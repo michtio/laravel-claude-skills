@@ -101,7 +101,7 @@ final class RunnerGuidelinePlanner implements Planner
             $lines[] = '- The Laravel Boost MCP server already runs inside DDEV (see `.mcp.json`); use its tools as usual.';
         } else {
             $lines[] = '- Composer, npm and vendor binaries run as usual from the package root.';
-            $lines[] = '- The Laravel Boost MCP server runs through `env '.Project::PACKAGE_ENV.' php vendor/bin/testbench boost:mcp` (see `.mcp.json`); use its tools as usual.';
+            $lines[] = '- The Laravel Boost MCP server runs through `php vendor/bin/testbench boost:mcp` with `'.Project::PACKAGE_ENV.'` in its `env` (see `.mcp.json`); use its tools as usual.';
         }
 
         $lines[] = '';

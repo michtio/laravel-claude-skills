@@ -70,8 +70,9 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  *
  * It also compares the pack skills Boost installed under `.claude/skills/` with the
  * package's copy (InstalledSkills) and names each missing or stale file with
- * `boost:update` in the runner's form; it never writes there. In a package it asks
- * BoostCommandsSource for the `boost` commands and says so when there are none.
+ * `boost:update` in the runner's form; it never writes there. With --check in a
+ * package it asks BoostCommandsSource for the `boost` commands and says so when there
+ * are none.
  *
  * Exit codes: 0 when done, declined or nothing to do; 1 with --check when
  * something would change, an installed pack skill is stale or a package's boost namespace has no commands, for an invalid profile, when a step or action fails,
@@ -244,7 +245,8 @@ final class SetupCommand extends Command
 
         /** @var BoostCommandsSource $boostCommands */
         $boostCommands = $this->laravel->make(BoostCommandsSource::class);
-        $noBoostCommands = $project->isPackage() && $boostCommands->read($root) === [];
+        // Only --check reads the command list: it boots Testbench in a child process.
+        $noBoostCommands = $this->option('check') && $project->isPackage() && $boostCommands->read($root) === [];
 
         if ($noBoostCommands) {
             $this->warn(OutputFormatter::escape(sprintf(

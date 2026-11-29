@@ -24,7 +24,7 @@ final class TestbenchBoostCommandsSource implements BoostCommandsSource
     /**
      * Seconds the command list may take before it counts as unreadable.
      */
-    public const TIMEOUT = 60;
+    public const TIMEOUT = 20;
 
     /**
      * What Symfony Console prints when a namespace has no commands.
@@ -35,8 +35,9 @@ final class TestbenchBoostCommandsSource implements BoostCommandsSource
     // =========================================================================
 
     /**
-     * The boost commands, an empty list when the namespace has none, or null when
-     * there is no `vendor/bin/testbench` or the output cannot be read.
+     * The boost commands; an empty list only when Symfony Console says the namespace
+     * has no commands; null when there is no `vendor/bin/testbench`, the command fails
+     * otherwise, or a successful run lists no `boost:` command (unparsable output).
      *
      * @return list<string>|null
      * @author michtio
@@ -74,6 +75,6 @@ final class TestbenchBoostCommandsSource implements BoostCommandsSource
             }
         }
 
-        return $commands;
+        return $commands === [] ? null : $commands;
     }
 }

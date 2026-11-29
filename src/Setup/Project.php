@@ -273,20 +273,21 @@ final class Project
 
     /**
      * The .mcp.json entry that starts Boost's MCP server through this project's runner.
-     * A package runs it through `env APP_DEBUG=true` (PACKAGE_ENV), `"command": "env"` on
-     * the host, so Boost registers its commands (tests/Profile/BoostCommandsInTestbenchTest.php).
+     * A package sets APP_DEBUG=true (PACKAGE_ENV) so Boost registers its commands: on DDEV
+     * through `env` inside the container, on the host through the entry's `env` map, so
+     * the entry also starts on Windows (tests/Profile/BoostCommandsInTestbenchTest.php).
      *
-     * @return array{command: string, args: list<string>}
+     * @return array{command: string, args: list<string>, env?: array<string, string>}
      * @author michtio
      */
     public function boostMcpServer(): array
     {
         if ($this->isPackage()) {
-            $args = [self::PACKAGE_ENV, 'php', 'vendor/bin/testbench', 'boost:mcp'];
+            [$name, $value] = explode('=', self::PACKAGE_ENV, 2);
 
             return $this->usesDdev()
-                ? ['command' => 'ddev', 'args' => ['exec', 'env', ...$args]]
-                : ['command' => 'env', 'args' => $args];
+                ? ['command' => 'ddev', 'args' => ['exec', 'env', self::PACKAGE_ENV, 'php', 'vendor/bin/testbench', 'boost:mcp']]
+                : ['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp'], 'env' => [$name => $value]];
         }
 
         return $this->usesDdev()

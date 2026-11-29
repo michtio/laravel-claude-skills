@@ -87,6 +87,12 @@ it('returns an empty list when the boost namespace has no commands', function ()
     expect((new TestbenchBoostCommandsSource())->read($root))->toBe([]);
 })->group('R4', 'R8');
 
+it('returns null when a successful run lists no boost command', function () {
+    $root = boostSourceProject("<?php\necho \"Laravel Framework 13\\n\\nUsage:\\n  command [options]\\n\";\nexit(0);\n");
+
+    expect((new TestbenchBoostCommandsSource())->read($root))->toBeNull();
+})->group('R4', 'R8');
+
 it('returns null when the command list fails for another reason, or there is no testbench', function () {
     $root = boostSourceProject("<?php\nfwrite(STDERR, 'Fatal: something else');\nexit(255);\n");
 
