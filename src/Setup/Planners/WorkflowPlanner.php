@@ -40,7 +40,12 @@ use Symfony\Component\Yaml\Yaml;
  *   tests/Profile/CiServicesTest.php;
  * - private dependencies: with the profile's `laravel.ci_composer_auth`, the
  *   `composer install` step (that step only) reads `COMPOSER_AUTH` from the
- *   repository secret of that name (tests/Profile/CiComposerAuthTest.php);
+ *   repository secret of that name (tests/Profile/CiComposerAuthTest.php). The
+ *   step secret wins over the `github-oauth.github.com` token setup-php writes
+ *   into the global auth.json: Composer loads `COMPOSER_AUTH` after every
+ *   auth.json and merges per host, the later source on top (composer 2.11.3,
+ *   Factory::createComposer, Config::merge; tests/Profile/ComposerAuthPrecedenceTest.php
+ *   pins the shape, tests/S12b/CONTRACT.md section 5);
  * - gitleaks: installed from its release, checksum verified, because the secret
  *   scan step of `composer test` fails in CI without it.
  *
