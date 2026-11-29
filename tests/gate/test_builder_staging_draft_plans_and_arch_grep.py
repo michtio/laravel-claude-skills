@@ -1,5 +1,5 @@
 """Builder and deep reviewer rules from a package's build and deep review: `git rm` and `git mv` stage at once, against
-the builder's nothing-staged-until-commit rule; a brief that stands in for a draft plan block needs a stated scope; and
+the builder's nothing-staged-until-commit rule; a brief against a draft plan block is refused, a review follow-up cites its approved block; and
 the deep reviewer's `arch(` grep matches `array_search(` unless it is anchored on a word boundary.
 
 Requirement R38 (AC57 to AC59). Gaps rows 388, 389 and 390.
@@ -39,18 +39,19 @@ class DeletesAndMovesUnderTheStagingRule(unittest.TestCase):
 
 
 class BriefStandingInForADraftPlan(unittest.TestCase):
-    """R38, AC58 (row 389): when a brief may stand in for a draft plan block, and what the hand-back says."""
+    """R38, AC58 (row 389): a brief against a draft plan block is refused; a review follow-up cites its approved block."""
 
-    def test_the_spec_gate_says_when_a_brief_stands_in_for_a_draft_plan_and_refuses_otherwise(self):
+    def test_the_spec_gate_refuses_a_brief_against_a_draft_plan_block_and_follow_ups_cite_the_approved_block(self):
         body = section(builder(self), "Spec gate")
         self.assertTrue(body, "agents/laravel-builder.md has no `## Spec gate` section")
-        line = line_in(self, body, r"\bdraft\b", r"\bplan\b", r"\bbrief\b", r"\bstands? in\b", r"\bapproved\b",
-                       label="a brief stands in for a draft plan block only in named cases (a review follow-up of an "
-                             "approved slice, rulings already in the approved PRD), else refuse")
-        self.assertRegex(line, r"(?i)follow-up", "a review follow-up of an approved slice is one case")
-        self.assertRegex(line, r"(?i)(PRD|decisions log)", "rulings already in the approved PRD are the other case")
-        self.assertRegex(line, r"(?i)\brefuse", "any other draft plan is refused")
-        self.assertRegex(line, r"(?i)(hand-back|\bOpen\b)", "the hand-back says the brief stood in, and why")
+        line = line_in(self, body, r"\bdraft\b", r"plan block", r"\bbrief\b", r"\brefuse",
+                       label="a brief pointing at a draft plan block is refused, and the builder says so instead of "
+                             "building; a review follow-up is briefed against the approved slice's block and cites it")
+        self.assertRegex(line, r"(?i)follow-up", "a review follow-up of an approved slice is named")
+        self.assertRegex(line, r"(?i)approved slice", "the follow-up is briefed against the approved slice's block")
+        self.assertRegex(line, r"(?i)\bcit(e|es|ing)\b", "the brief cites the approved block it builds against")
+        self.assertRegex(line, r"(?i)instead of building", "the builder reports the refusal instead of building")
+        self.assertNotRegex(body, r"(?i)\bstands? in\b", "no Spec gate line lets a brief stand in for a plan block")
 
 
 class ArchGrepOnAWordBoundary(unittest.TestCase):
