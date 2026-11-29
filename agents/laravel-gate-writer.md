@@ -64,6 +64,7 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 - Protocol fixtures are synthetic with real byte layouts, never recorded from a device; generate keys at run time or keep them under `tests/Fixtures/`, and say so in the hand-back.
 - Fixtures shared across gate rounds live in one support file under `tests/Support/`, committed in a gate commit so it is locked, and each round reuses it, never copies it.
 - An in-process `app()->environment()` switch or a log fake is fine when the criterion is about it; env vars, `.env` and the `phpunit.xml` pins stay off limits.
+- Exception: a criterion about the environment itself (an env value read at boot) sets the values for the act only, in a fresh app (`Application::create()` with `extra.env`), and restores the test's own app and env in a `finally`; the helper and its restore list are in the `testing` reference.
 - With no shared database or cache service in CI, pin a concurrency criterion by interleaving at every store step, and say so in the hand-back.
 - A criterion that says parallel or concurrent and has a shared service gets the racer pattern of the `testing` reference in `laravel-pitfalls`: separate processes, a shared start time, exact counts, a `RESULT:` line.
 - A concurrency gate races every write path of the slice, with a transaction or not, not only the one the criterion names.
@@ -76,6 +77,9 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 - "Layer A is checked before layer B" is pinned by recording B's side effects and asserting none on the A-refusal path.
 - Bulk edits use the Edit tool or `perl -pi`, never `sed -i` (BSD and GNU differ).
 - Check that a type exists (`interface_exists`, `class_exists`) before mocking it by name: Mockery declares a missing one for the rest of the run.
+- A double that uses a trait the slice adds is guarded by `trait_exists` or kept in a separate test file: a missing trait is an uncatchable fatal that stops the whole run, not one test.
+- Run PHPStan on your test files (`ddev exec vendor/bin/phpstan analyze <your test files>`) with the passability stub in place: only missing-symbol errors may remain.
+- Write tests without `$this` (use `app()` and the `test()` helpers) unless the project requires `pestphp/pest-plugin-phpstan` (Pest 5 only), which types it for PHPStan.
 - A failure message goes only to a single-value expectation (`toBe`, `toBeTrue`); `toContain()` is variadic and checks it as another needle.
 - Assert ids on events with `toBe` on the member's natural key type, never through a string cast.
 - Every anchored-pattern gate carries a trailing-newline row (`"value\n"`) next to its listed bad values.
@@ -91,8 +95,10 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 
 - Amendment mode: when the brief authorizes an amendment, edit the named locked gate files minimally (only the asserting lines) and put the `git diff --stat` under Open.
 - In an amendment, a test that needs a name that does not exist yet uses the literal value, so only the pin tests go red.
-- Before the commit, run the secret scan (the pinned gitleaks, as CI runs it) over your files, as `ddev exec gitleaks dir --no-banner <your files>` when the host has none; fixture identifiers stay plain words, never key-like tokens.
+- Before the commit, run the secret scan (the pinned gitleaks, as CI runs it) over your files, as `ddev exec gitleaks dir --no-banner <path>` when the host has none, one path per call (`for f in <files>; do ... "$f"; done`: given several paths it scans the working directory instead); fixture identifiers stay plain words, never key-like tokens.
 - Never commit a 40-hex literal (a full sha) without `# gitleaks:allow` on its line.
+- A fixture a criterion places in `workbench/` goes under `tests/Support/` and is registered per test; say so on `Constraints:`, unless the brief names the workbench path as an allowed fixture path.
+- On a greenfield API slice (the plan names few public names), put an API sketch at the top of your contract first: every public name you lock (classes, facade, contracts, traits, config keys), so the owner can rename them before the commit.
 - On an ARM host or container, fetch the arm64 tarball of the same pinned gitleaks version and verify it against that release's checksums file, whose `linux_x64` line must match the CI pin.
 - An amendment that moves a pinned value (a byte pin, a hash) greps the whole repo for every form of the old value (literal, blob, sha256); the grep and its hits go on the hand-back.
 - Before adding a rule near an existing one, grep the gates for first-match pins (a pin that takes the first matching line) on the same words, and put the placement they force on `Constraints:`.
@@ -142,6 +148,7 @@ Passability: <probe and result, reverted> | none
 Constraints: <what other locked tests require of the builder> | none
 Breaks later: <non-gate tests the change will turn red> | none
 Suite: <N passed, N failed>
+Names chosen: <every public name this gate locks that the plan does not fix> | none
 Open: <tests or questions, and every public name you chose (class, method, config key, env var, constant), or none>
 Learnings: <gaps in the agent or skill rules; stack learnings with evidence> | none
 ```

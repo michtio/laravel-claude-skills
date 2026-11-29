@@ -75,6 +75,16 @@ A PHP script that boots Testbench's `Application::create()` and then throws can 
 - A package singleton never captures a swappable collaborator (the event dispatcher, the mailer, a contract consumers rebind) in its constructor: it keeps the instance it was built with, so `Event::fake()` or `app()->instance(Geo::class, $fake)` after the service was first resolved never reaches it, and the event is dispatched but not recorded. Resolve such collaborators from the container per call (`$this->app->make(Dispatcher::class)` inside the method), or make the service non-shared.
 - Never alias a public class name you document as swappable: `Container::instance()` and `bind()` on an alias silently remove the alias (both drop it before binding), so `app()->instance(Auditor::class, $fake)` detaches the fake from everything that resolves the other name. To keep an old name and an interface in step, keep the class as its own singleton and bind the interface per resolution to it: `$this->app->bind(Audit::class, fn ($app) => $app->make(Auditor::class))`.
 
+## Pitfall 7: config handed to another package, and components that render views
+
+- Writing into another package's config in `register()` clobbers its nested arrays whenever your provider registers first: `mergeConfigFrom` is a shallow `array_merge`, so the other package's `tokens` array becomes the one key you set. Forward in `$app->booting()` (every provider has registered), or at once when the app has already booted.
+- Validate and forward in the same `booting(` callback: validating in `packageRegistered()` reads the value before a later provider's `register()` changes it, so the check is skipped for what you forward.
+- Test the hand-off with the provider order reversed and with non-default values of the sibling keys: the other package refills missing nested keys with its defaults at boot, so default values hide the loss.
+- A class component that forwards its attributes takes only its own props in the constructor: a constructor parameter the container injects (a service, a `Factory`) still claims an attribute of that name. Resolve services inside `render()`.
+- In a class component `$this->attributes` is still null inside `render()` (the compiled tag resolves the view before `withAttributes()`); reach extra attributes through the closure `render()` returns (`$data['attributes']`), and send rendered HTML through a view, since a closure returning a string is compiled as Blade.
+- A view name from a registry is not a `view-string` for Larastan: guard it with `Factory::exists()` (with `@phpstan-assert-if-true view-string`), which also gives a clear error for a missing view.
+- With `laravel: ./` in testbench.yaml, `vendor/bin/testbench` uses the package root as `base_path()`, so `vendor:publish` or an install command run through the CLI publishes config onto, or deletes, the package's own `config/` files; Pest boots the vendor skeleton, so test publishing in Pest, never through the CLI.
+
 ## How to test it
 
 - Dependencies: a CI job that installs the package with `--prefer-lowest` against each supported Laravel major.
