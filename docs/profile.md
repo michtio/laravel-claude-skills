@@ -258,17 +258,17 @@ The setup owns the file like every file it writes: the plan shows it as a diff, 
 
 ### Local runs with act
 
-The workflow also runs on a local Docker runner such as act (https://nektosact.com), unchanged. Each service's host port and the hosts and ports the `composer test` step runs with read optional workflow variables: `CI_DB_HOST`, `CI_DB_PORT`, `CI_REDIS_HOST` and `CI_REDIS_PORT`. On GitHub they are unset, so the defaults apply (`127.0.0.1` and the engine's port), and the job's own env keeps those literal values.
+The workflow also runs on a local Docker runner such as act (https://nektosact.com), unchanged. Each service's `ports` entry reads its own optional workflow variable for the host port, `CI_DB_HOST_PORT` and `CI_REDIS_HOST_PORT`, and the hosts and ports the `composer test` step connects to read `CI_DB_HOST`, `CI_DB_PORT`, `CI_REDIS_HOST` and `CI_REDIS_PORT`. On GitHub they are all unset, so the defaults apply (`127.0.0.1` and the engine's port), and the job's own env keeps those literal values.
 
 - act reads the project's `.env` by default (its `--env-file` defaults to `.env`) and loads it into the job containers, so a local run can carry real secrets: run act with `--env-file /dev/null`, or with a CI-only env file of your own.
 - Under act, a job without `container:` runs on the host network and cannot resolve a service by its name (`database`, `redis`): only a container job can, so the workflow reaches its services on `127.0.0.1` through the published host ports.
-- A local MySQL, DDEV or Redis already holding a host port makes the service collide: move it with `--var`, for example `act --env-file /dev/null --var CI_DB_PORT=13306 --var CI_REDIS_PORT=16379`; the service publishes that host port and the gate step connects to it.
-- A runner that starts the services on a private network of its own, without published host ports, sets `CI_DB_HOST` and `CI_REDIS_HOST` to the service containers' names and leaves the port variables unset, so the step uses the container ports.
+- Under act on the host network, a local MySQL, DDEV or Redis already holding a host port makes the service collide, and the step connects to that same host port, so move both together with `--var`, for example `act --env-file /dev/null --var CI_DB_HOST_PORT=13306 --var CI_DB_PORT=13306 --var CI_REDIS_HOST_PORT=16379 --var CI_REDIS_PORT=16379`.
+- A runner that starts the services on a private network of its own sets `CI_DB_HOST` and `CI_REDIS_HOST` to the service containers' names and leaves `CI_DB_PORT` and `CI_REDIS_PORT` unset, so the step uses the container ports; when it still publishes `ports:` and a host port collides, it moves only that host port with `CI_DB_HOST_PORT` or `CI_REDIS_HOST_PORT`.
 - The gitleaks step picks the x64 or arm64 archive by `uname -m` (an Apple silicon runner gets arm64), each checked against gitleaks' own checksum; any other architecture fails the step before a download.
 
 ### Path repositories
 
-A dependency installed from a sibling checkout through a Composer path repository (`"type": "path"`, `"url": "../sibling-package"`) is not in the repository the workflow checks out, so `composer install` in CI cannot resolve it. With `"ci": true` the setup names each path repository in composer.json; it changes nothing.
+A dependency installed from a sibling checkout through a Composer path repository (`"type": "path"`, `"url": "../sibling-package"`) is not in the repository the workflow checks out, so `composer install` in CI cannot resolve it. With `"ci": true` the setup names each path repository in composer.json whose url leaves the checkout (a leading `..` segment, or an absolute path); a url inside it (`packages/*`, `./modules/x`) is checked out with the repository and gets no line. The setup changes nothing either way.
 
 - `ci_composer_auth` does not reach a path repository: it only authenticates VCS and Composer repositories, and a path repository has no host to log in to.
 - To run the workflow anyway, check the sibling out at the same relative path before `composer install` in a workflow of your own, or install the dependency from a VCS or Composer repository in CI. The `laravel-pitfalls` environments reference has the local recipe (symlink, `options.versions`, the DDEV mount).
