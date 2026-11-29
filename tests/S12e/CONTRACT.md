@@ -10,18 +10,20 @@ Run, from the repo root:
 ddev exec vendor/bin/pest tests/Profile/LocalCiWorkflowTest.php
 ddev exec vendor/bin/pest tests/Profile/PathRepositoryAdvisoryTest.php
 python3 -m unittest discover -s tests/gate -p 'test_local_ci_path_repos_and_stacked_merges.py'
+ddev exec vendor/bin/pest tests/Profile/PathRepositoryInsideCheckoutTest.php
+python3 -m unittest discover -s tests/gate -p 'test_ci_host_ports_and_stack_wording.py'
 sh scripts/check.sh
 env -u GIT_OPTIONAL_LOCKS python3 -m unittest discover -s tests/gate
 ddev exec vendor/bin/pest
 ```
 
-The Pest gates also run by group: `--group=R28` (AC33, AC34), `--group=R29` (AC36). The Python file carries AC35, AC37 and AC38 in its class docstrings.
+The Pest gates also run by group: `--group=R28` (AC33, AC34), `--group=R29` (AC36, AC39), or `--group=AC39`. The Python files carry AC35, AC37, AC38 and AC40 in their class docstrings.
 
 ## 1. Triage and design choice
 
 | Row | Requirement | Design (smallest change that fixes the row) |
 |---|---|---|
-| 349 | R28 | One workflow, `laravel.ci` stays boolean. Each service's host port reads an optional workflow variable, `${{ vars.CI_DB_PORT \|\| 3306 }}:3306` (`CI_REDIS_PORT` for redis); the `composer test` step's env carries `DB_HOST`, `DB_PORT`, `REDIS_HOST`, `REDIS_PORT` as `${{ vars.CI_<NAME> \|\| <default> }}`; the gitleaks step picks its archive by `uname -m`; docs/profile.md documents a local run with act. On GitHub nothing changes: unset variables are empty strings, so the defaults apply |
+| 349 | R28 | One workflow, `laravel.ci` stays boolean. Each service's host port reads its own optional workflow variable, `${{ vars.CI_DB_HOST_PORT \|\| 3306 }}:3306` (`CI_REDIS_HOST_PORT` for redis; amended, section 10); the `composer test` step's env carries `DB_HOST`, `DB_PORT`, `REDIS_HOST`, `REDIS_PORT` as `${{ vars.CI_<NAME> \|\| <default> }}`; the gitleaks step picks its archive by `uname -m`; docs/profile.md documents a local run with act. On GitHub nothing changes: unset variables are empty strings, so the defaults apply |
 | 350 | R29 | With CI on, the setup prints one line per Composer path repository (it names the url, says `path repository`, points at docs/profile.md); the environments pitfall reference carries the sibling recipe; docs/profile.md says `ci_composer_auth` does not reach a path repository. No generated DDEV mount (see Open) |
 | 351 | R30 | README, beside the merge-commit rule for gated pull requests: retarget the stack before merging bottom-up, why (a deleted base closes the next PR), and auto-delete off per merge in a private repository without rulesets |
 
@@ -38,7 +40,7 @@ Docs consulted: GitHub contexts reference (https://docs.github.com/en/actions/re
 
 `tests/Profile/LocalCiWorkflowTest.php` (Pest, groups R28 and AC33 or AC34). The project is a package on the DDEV test database (`fakeDdevDatabase` mariadb 11.8 or postgres 17) with `ci: true` and `ci_services: ["redis"]`.
 
-1. AC33: the `database` and `redis` services each have exactly one `ports` entry, matching `^\$\{\{\s*vars\.CI_DB_PORT\s*\|\|\s*'?<port>'?\s*\}\}:<port>$` (3306 or 5432; `CI_REDIS_PORT` and 6379 for redis). No fixed host port remains.
+1. AC33: the `database` and `redis` services each have exactly one `ports` entry, matching `^\$\{\{\s*vars\.CI_DB_HOST_PORT\s*\|\|\s*'?<port>'?\s*\}\}:<port>$` (3306 or 5432; `CI_REDIS_HOST_PORT` and 6379 for redis; amended, section 10). No fixed host port remains, and the `ports` entry never reads the step's `CI_DB_PORT` or `CI_REDIS_PORT`.
 2. AC33: the env the step whose `run` is exactly `composer test` runs with (`array_merge(job env, step env)`) has `DB_HOST` `${{ vars.CI_DB_HOST || '127.0.0.1' }}`, `DB_PORT` `${{ vars.CI_DB_PORT || <port> }}`, `REDIS_HOST` `${{ vars.CI_REDIS_HOST || '127.0.0.1' }}`, `REDIS_PORT` `${{ vars.CI_REDIS_PORT || 6379 }}` (whitespace and quotes around the default free).
 3. AC34: the step whose `run` holds `gitleaks` and `curl` is run with `bash -e`, its own `env`, and stubbed `uname` (answers `-m` with the case's value), `curl` (logs each https URL, creates the `-o` file), `sha256sum` (logs its stdin and arguments) and `tar`. x86_64 asks for `/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz` and checks the x64 sum, never the arm64 one; aarch64 and arm64 ask for `linux_arm64` and check the arm64 sum (`e4a487ee...b080`), never the x64 one; each exits 0.
 4. AC34: `s390x` exits non-zero with no curl call.
@@ -89,3 +91,22 @@ AC38, Python file (`StackedPullRequests`), each one line of README.md: `stack`, 
 ## 9. Gate commits
 
 One commit per file, subjects `test(gate): laravel-layer S12e <path>`: 96d44fb (tests/Profile/LocalCiWorkflowTest.php), 33870f8 (tests/Profile/PathRepositoryAdvisoryTest.php), 718e55a (tests/gate/test_local_ci_path_repos_and_stacked_merges.py), then this contract. The lock check may run as one loop over the union of these commits and paths (tests/S12c/CONTRACT.md section 3.1).
+
+## 10. Review-round amendment (gaps row 365, two review nits)
+
+Rulings (orchestrator, pending Michael; PRD decisions log 2026-11-29, AC33 amended, AC35 extended, AC39 and AC40 new):
+
+- AC33 amended: each service's `ports:` entry reads its own variable, `"${{ vars.CI_DB_HOST_PORT || 3306 }}:3306"` (5432 on postgres; `CI_REDIS_HOST_PORT` and 6379 for redis). The `composer test` step's env keeps `CI_DB_HOST`, `CI_DB_PORT`, `CI_REDIS_HOST`, `CI_REDIS_PORT` (section 2 item 2, unchanged). A runner on a private network that still publishes `ports:` moves a colliding host port without moving the port the step connects to on the service container; act on the host network sets both. The locked file changed only in its `$expected` variable names and the matching docblock line (`git diff --stat 2318cc3 6441cea -- tests/Profile/LocalCiWorkflowTest.php`: 1 file, 2 insertions, 2 deletions).
+- AC35 extended, `tests/gate/test_ci_host_ports_and_stack_wording.py` (`HostPortVariables`), each one line of docs/profile.md: `ports` with `CI_DB_HOST_PORT` and `CI_REDIS_HOST_PORT`; `act`, `host network`, `--var CI_DB_HOST_PORT=<n>` and `--var CI_DB_PORT=<n>`; `private network`, `CI_DB_HOST_PORT`, `CI_DB_HOST` (as a whole word), `CI_DB_PORT` and `unset`. The AC35 lines of section 2 still hold (`--var` with `CI_DB_PORT` and a collision word; `CI_DB_HOST` with `CI_REDIS_HOST` and `network`).
+- AC39, `tests/Profile/PathRepositoryInsideCheckoutTest.php` (groups R29, AC39): with `ci: true`, a path url inside the checkout (`packages/foo`, `./modules/x`, `packages/*`) gives no output line matching `path repositor`; `../sibling-package` and the absolute `/opt/shared/sibling-package` still get a line with the url and `docs/profile.md`, in the same dataset; an app with `packages/*`, `../sibling-package` and `./modules/x` gets exactly one such line, naming `../sibling-package`; every run exits 0. Inside means no leading `..` segment and not absolute.
+- AC40, same Python file (`StackRetargetReason`): no README.md line matches `GitHub ... (documents|documented|docs say|docs state|docs describe) ... retarget`; one line carries `observ` (or `saw`, `seen`), `delet`, `clos`, `retarget`, `safe` and `either way`. AC38's line (`stack`, `delet`, `clos`) must still hold.
+
+Red on 279d9ae plus the gate commits: AC33 `Failed asserting that '${{ vars.CI_DB_PORT || 3306 }}:3306' matches PCRE pattern "/^\$\{\{\s*vars\.CI_DB_HOST_PORT ...` (and the 5432 row; the redis assertion runs after the database one and is reached once the database entry passes); AC39 the three inside rows `Failed asserting that two arrays are identical` (a line was printed), the mixed case `actual size 3 matches expected size 1`; AC35 extension and AC40 the five Python cases (`no single paragraph or bullet states: ...`, and `Lists differ: [] != ['Why: GitHub documents retargeting ...']`). Green by design: AC39's two outside rows (the advisory fires today for every path url), each paired with inside rows that must change.
+
+Passability: no `src/` or docs probe (this round may write only tests/, the contract and internal-docs). The AC33 pattern is the section 2 pattern with the variable renamed, proven passable in section 7; each Python pattern was checked against a sample target line (all match, AC38's line still matches the new README sample, the forbidden pattern does not).
+
+Suite with the gate commits: `sh scripts/check.sh` passes; `ddev exec vendor/bin/pest` 824 passed, 6 failed (AC33 two, AC39 four); `env -u GIT_OPTIONAL_LOCKS python3 -m unittest discover -s tests/gate` 1076 run, 6 failures, 3 skipped: the five new cases and `test_benchmark` `test_the_runs_leave_the_package_checkout_unchanged`, which compares the checkout before and after and failed because this contract was edited during the run; it passes rerun on a clean checkout.
+
+Constraints for the builder: keep the job env literal (S9b) and the step env reading `CI_DB_PORT`/`CI_REDIS_PORT` (section 2 item 2); the docs' existing AC35 lines and tests/gate/test_local_ci_docs.py lines must survive the docs rewrite; README keeps the AC38 lines.
+
+Gate commits of this round, subjects `test(gate): S12e <path>`: 6441cea (tests/Profile/LocalCiWorkflowTest.php, amendment), f5434b3 (tests/Profile/PathRepositoryInsideCheckoutTest.php), d3b85c5 (tests/gate/test_ci_host_ports_and_stack_wording.py), then this contract. The lock check takes the union with section 9, LocalCiWorkflowTest.php against 6441cea.
