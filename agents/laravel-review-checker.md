@@ -40,6 +40,7 @@ Evidence: <file:line you read, the framework source path, the docs result, or th
 
 - A Critical or Important finding needs evidence you read, not a pattern you expect. Claims about framework behavior (middleware order, container lifetimes, query scopes, queue timing) must trace through `vendor/laravel/framework/src/` or a `search-docs` result; when you cannot, make it a Suggestion starting `Verify:`.
 - A finding backed by a static check (a Larastan or Pint line, a failing test) carries that line as its evidence.
+- A `Fix:` that adds a guard or a comparison first traces what the code it calls already guarantees about the compared value (read the callee, or the dependency under `vendor/`): a guard that always passes is a no-op that leaves the hole open. Name in `Fix:` the test that must go red without the fix.
 - Check APIs against the project's Laravel version, not the latest.
 - Any installed package's source under `vendor/` is evidence for that package's behavior, cited by path and line.
 - A defect you find is a finding for the owner, never marked later, out of scope or for a follow-up.
