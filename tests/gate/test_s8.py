@@ -129,7 +129,8 @@ class Frontmatter(unittest.TestCase):
                 self.assertNotIn(RECORD_RULE, tools)
                 if stem != "laravel-builder":
                     self.assertNotIn(TINKER, tools)
-                self.assertTrue(set(agent_budget.as_list(data, "disallowedTools")), f"{stem} lost its disallowedTools")
+                if stem != "laravel-builder":  # the builder lists Agent in tools (AD8), so it carries no deny line
+                    self.assertTrue(set(agent_budget.as_list(data, "disallowedTools")), f"{stem} lost its disallowedTools")
 
 
 class Budgets(unittest.TestCase):
