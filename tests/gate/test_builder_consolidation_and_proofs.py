@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from skill_content import agent, line_in, section  # noqa: E402
+from builder_procedures import builder_rules, builder_rules_section  # noqa: E402  (S12n amendment)
 
 
 def builder(test: unittest.TestCase) -> str:
@@ -25,8 +26,8 @@ def builder(test: unittest.TestCase) -> str:
 
 
 def consolidation(test: unittest.TestCase) -> str:
-    body = section(builder(test), "Consolidation mode")
-    test.assertTrue(body, "laravel-builder.md has no Consolidation mode section")
+    body = builder_rules_section(test, "Consolidation mode")  # S12n amendment: agent file plus reference
+    test.assertTrue(body.strip(), "laravel-builder.md has no Consolidation mode section")
     return body
 
 
@@ -66,13 +67,13 @@ class MutationProofs(unittest.TestCase):
 
     def test_a_revert_script_is_never_piped_into_head(self):
         # Row 247
-        line = line_in(self, section(builder(self), "Revert-to-prove"), r"\bhead\b", r"(pipe|\|)", r"(file|trap)",
+        line = line_in(self, builder_rules_section(self, "Revert-to-prove"), r"\bhead\b", r"(pipe|\|)", r"(file|trap)",
                        label="never pipe a revert or mutation script into head; write its output to a file and restore in a trap")
         self.assertRegex(line, r"(?i)trap", "the copies are restored in a trap")
 
     def test_mutation_proofs_run_on_named_files_without_known_red_files(self):
         # Row 222
-        line_in(self, section(builder(self), "Revert-to-prove"), r"named (test )?files", r"(known red|red for another reason)",
+        line_in(self, builder_rules_section(self, "Revert-to-prove"), r"named (test )?files", r"(known red|red for another reason)",
                 label="run mutation proofs on named test files, leaving out files known red for another reason")
 
     def test_existence_checks_are_literal_cat_file_lines(self):

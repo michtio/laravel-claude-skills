@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_s8 as s8  # noqa: E402
 from test_s9b_agents import fenced_blocks, one_line, section  # noqa: E402
+from builder_procedures import builder_rules, builder_rules_section  # noqa: E402  (S12n amendment)
 
 
 def text() -> str:
@@ -155,13 +156,13 @@ class Environment(unittest.TestCase):
 
     # Rows 25 (open part), 51 (builder part)
     def test_a_setup_owned_file_blocking_a_gate_is_taken_over_never_hand_edited(self):
-        line = one_line(self, text(), r"setup", r"(owns|owned|claude-skills-setup\.json)", r"(block|fail)",
+        line = one_line(self, builder_rules(self), r"setup", r"(owns|owned|claude-skills-setup\.json)", r"(block|fail)",
                         label="a setup-owned config that blocks a gate is never hand-edited: change the profile or take it over")
         self.assertRegex(line, r"(?i)never[^.]{0,60}(hand[- ]edit|edit it|edit the)")
         self.assertRegex(line, r"(?i)(\.dist|take (it )?over|ownership|profile)")
 
     def test_after_taking_a_file_over_the_setup_is_rerun_and_the_manifest_committed(self):
-        line = one_line(self, text(), r"claude-skills:setup --yes", r"(manifest|claude-skills-setup\.json)",
+        line = one_line(self, builder_rules(self), r"claude-skills:setup --yes", r"(manifest|claude-skills-setup\.json)",
                         label="after taking over a setup-owned file, run claude-skills:setup --yes and commit the manifest")
         self.assertRegex(line, r"(?i)(commit|same change)")
 
@@ -231,7 +232,8 @@ class FailFirstAndExistingTests(unittest.TestCase):
 
 class RevertToProve(unittest.TestCase):
     def rtp(self) -> str:
-        return section(text(), "Revert-to-prove")
+        # S12n amendment: the section in the agent file plus the reference's Revert-to-prove section.
+        return builder_rules_section(self, "Revert-to-prove")
 
     # Rows 28, 95
     def test_new_files_are_proved_by_mutating_the_guarding_line_as_well(self):

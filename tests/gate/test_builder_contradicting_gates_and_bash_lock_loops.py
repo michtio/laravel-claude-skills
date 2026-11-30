@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from skill_content import agent, line_in  # noqa: E402
+from builder_procedures import builder_rules, builder_rules_section  # noqa: E402  (S12n amendment)
 
 
 def builder(test: unittest.TestCase) -> str:
@@ -39,7 +40,8 @@ class Bash32LockLoop(unittest.TestCase):
     """R32, AC45 (row 360): the union lock loop in a form macOS's bash 3.2 runs."""
 
     def test_the_lock_loop_uses_indexed_arrays_and_fails_on_no_paths(self):
-        line = line_in(self, builder(self), r"bash 3\.2", r"associative", r"indexed", r"(nonzero|non-zero)",
+        # S12n amendment: the loop's form lives in the builder's on-demand reference.
+        line = line_in(self, builder_rules(self), r"bash 3\.2", r"associative", r"indexed", r"(nonzero|non-zero)",
                        r"no paths",
                        label="on macOS bash 3.2 the lock loop uses parallel indexed arrays (no associative arrays) and exits "
                              "nonzero when it read no paths")

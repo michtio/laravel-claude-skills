@@ -21,11 +21,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from skill_content import agent, line_in, section  # noqa: E402
+from builder_procedures import builder_rules, builder_rules_section  # noqa: E402  (S12n amendment)
 
 
 def revert_to_prove(test: unittest.TestCase) -> str:
-    body = section(agent(test, "laravel-builder"), "Revert-to-prove")
-    test.assertTrue(body, "laravel-builder.md has no Revert-to-prove section")
+    body = builder_rules_section(test, "Revert-to-prove")  # S12n amendment: agent file plus reference
+    test.assertTrue(body.strip(), "laravel-builder.md has no Revert-to-prove section")
     return body
 
 

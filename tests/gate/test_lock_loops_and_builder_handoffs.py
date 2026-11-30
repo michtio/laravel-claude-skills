@@ -19,6 +19,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from skill_content import REPO, agent, line_in, read, section  # noqa: E402
+from builder_procedures import builder_rules, builder_rules_section  # noqa: E402  (S12n amendment)
 
 GATED_BUILD = REPO / "resources/boost/skills/laravel-gated-build/SKILL.md"
 
@@ -60,7 +61,7 @@ class UnionLoopLockCheck(unittest.TestCase):
                 label="laravel-gated-build: the lock check may be one loop over the union of gate commits and paths, one summary line")
 
     def test_the_builder_allows_one_loop_over_the_union(self):
-        line_in(self, builder(self), *UNION_LOOP,
+        line_in(self, builder_rules(self), *UNION_LOOP,  # S12n amendment: agent file plus reference
                 label="laravel-builder: the lock check may be one loop over the union of gate commits and paths, one summary line")
 
     def test_the_reviewer_allows_one_loop_over_the_union(self):
@@ -102,7 +103,7 @@ class CallerForbidsAgents(unittest.TestCase):
 class CompiledViews(unittest.TestCase):
     def test_revert_to_prove_clears_compiled_views_before_each_run(self):
         # Row 322
-        line_in(self, section(builder(self), "Revert-to-prove"), r"view:clear", r"Blade", r"\b(each|every)\b",
+        line_in(self, builder_rules_section(self, "Revert-to-prove"), r"view:clear", r"Blade", r"\b(each|every)\b",
                 label="when Blade components are involved, clear compiled views (view:clear) before each proof run")
 
 

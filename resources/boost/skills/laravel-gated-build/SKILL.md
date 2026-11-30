@@ -8,7 +8,7 @@ when_to_use: Main session only (laravel-builder never runs it). Use only when .a
 
 The main session runs this for one slice: the package's gate flow (gate writer, lock checks, checker gate, 3-round cap) with the build handed to the profile's outside builders, in order, and `laravel-builder` last. Protocol: `docs/outside-builders.md`; brief and hand-back formats: `docs/brief-format.md`. Both, and the scripts, ship in the package: `vendor/michtio/laravel-claude-skills/` in a Composer install (`<pkg>` below), else the package checkout.
 
-Main session only; running as the builder: `references/as-builder.md`; checkouts and sibling builds: `references/orchestrator.md`.
+Main session only; running as the builder: `references/as-builder.md`; checkouts, sibling builds, briefs: `references/orchestrator.md`.
 
 The build never stops silently: every skip, failure, fallback and skipped gate goes in the report.
 

@@ -25,7 +25,9 @@ use Michtio\LaravelClaudeSkills\Setup\Project;
  * says that a command with shell metacharacters goes in one double-quoted string
  * (tests/Profile/RunnerQuotingTest.php), how to pass several paths held in a
  * variable (tests/Profile/RunnerPathListTest.php) and how a zsh host loop splits
- * a value. Every guideline it writes says to clear a stale Larastan result cache
+ * a value, and to kill a test run left orphaned in the container after a
+ * background `ddev exec` is stopped (tests/Profile/RunnerOrphanedRunsTest.php).
+ * Every guideline it writes says to clear a stale Larastan result cache
  * once before calling the analyzer broken
  * (tests/Profile/RunnerHostLoopAndLarastanCacheTest.php).
  *
@@ -107,6 +109,7 @@ final class RunnerGuidelinePlanner implements Planner
             $lines[] = '- Shell metacharacters: `ddev exec` hands its arguments to the container\'s `bash -c` with the quotes gone, so a command with a pipe, `;`, `&`, `<` or `>` goes in one double-quoted string, for example `ddev exec "vendor/bin/pest --filter=\'A|B\'"`.';
             $lines[] = '- Several paths in a variable: zsh does not split a variable into words, so `ddev exec vendor/bin/pint $F` passes the path list as one argument; write the paths out, or put the command in one string in double quotes, `ddev exec "vendor/bin/pint $F"`, which the container\'s bash splits.';
             $lines[] = '- Host loops: a zsh loop does not split a variable either, so `for e in "mariadb db 3306"; do set -- $e` gives the script one argument; call the script once per value with literal arguments, or split the value explicitly with `set -- ${=e}`.';
+            $lines[] = '- Orphaned runs: stopping a background `ddev exec` (a host task or job) stops only the host-side client, so pest or a racer can keep running in the container on the shared test database; check `ddev exec "ps -eo pid,args"` for orphaned runs and kill them before the next run.';
             $lines[] = '- The Laravel Boost MCP server already runs inside DDEV (see `.mcp.json`); use its tools as usual.';
         } else {
             $lines[] = '- Composer, npm and vendor binaries run as usual from the package root.';
