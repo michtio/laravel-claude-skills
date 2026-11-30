@@ -31,6 +31,8 @@ use Michtio\LaravelClaudeSkills\Setup\Project;
  * once before calling the analyzer broken
  * (tests/Profile/RunnerHostLoopAndLarastanCacheTest.php), and to run one test
  * suite per test database at a time (tests/Profile/RunnerOneRunPerDatabaseTest.php).
+ * A package's guideline also says how a local full run gets a throwaway app key,
+ * since a package has no `.env` (tests/Profile/RunnerAppKeyTest.php).
  *
  * @author michtio
  */
@@ -95,6 +97,7 @@ final class RunnerGuidelinePlanner implements Planner
             $lines[] = '- Generators: `make:` commands write into the Testbench skeleton (with `laravel: ./` in testbench.yaml, under the package root\'s app/ and database/ paths), never into `src/`; move or rewrite what they create.';
             $lines[] = '- Publishing: with `laravel: ./` in testbench.yaml the command line\'s base path is the package root, so `vendor:publish` or an install command run through `vendor/bin/testbench` writes over, or deletes, the package\'s own `config/` files; test publishing in Pest, which boots the vendor skeleton.';
             $lines[] = '- Tests: instead of `php artisan test`, run `'.$project->vendorBin().'pest`, for example `'.$project->vendorBin().'pest --filter=Name`.';
+            $lines[] = '- App key: a package has no `.env`, so a full local run without `APP_KEY` in the environment fails with `MissingAppKeyException`; pass a throwaway key per run, `'.$this->withThrowawayKey($project).'`, and never commit a key into the PHPUnit file.';
         } else {
             $lines[] = '- Artisan: instead of `php artisan <command>`, run `'.$artisan.' <command>`, for example `'.$artisan.' route:list`, `'.$artisan.' make:model Post` or `'.$artisan.' test --compact`.';
         }
@@ -127,6 +130,18 @@ final class RunnerGuidelinePlanner implements Planner
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * The package's Pest command with a throwaway app key generated for the run, in the runner's form.
+     *
+     * @author michtio
+     */
+    private function withThrowawayKey(Project $project): string
+    {
+        $command = 'APP_KEY=base64:$(openssl rand -base64 32) vendor/bin/pest';
+
+        return $project->usesDdev() ? 'ddev exec "'.$command.'"' : $command;
+    }
 
     /**
      * The PSR-4 namespace composer.json autoloads from `src/`, or null when none does.
