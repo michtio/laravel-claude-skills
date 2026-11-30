@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_s8 as s8  # noqa: E402
+from builder_procedures import builder_rules, builder_rules_section  # noqa: E402  (S12n amendment)
 from test_s9b_agents import fenced_blocks, one_line  # noqa: E402
 
 
@@ -50,7 +51,8 @@ class ConsolidationMode(unittest.TestCase):
 class BuilderWorkflowsAfterASetupChange(unittest.TestCase):
     # Row 140, builder half: the setup's own workflow got the database service, the project's other one did not
     def test_every_ci_workflow_reaches_the_pinned_database_before_the_first_push(self):
-        line = one_line(self, builder(), r"(every|each|all)[^.]{0,40}(CI )?workflows?", r"database", r"(push|before)",
+        # S12n amendment: the setup-change bullets live in the builder's on-demand reference.
+        line = one_line(self, builder_rules(self), r"(every|each|all)[^.]{0,40}(CI )?workflows?", r"database", r"(push|before)",
                         label="after a setup change that pins a real test database, every CI workflow that runs the tests can reach it before the first push")
         self.assertRegex(line, r"(?i)(setup|test_database|pin)")
 
