@@ -111,7 +111,7 @@ A throttle that keeps its count and its window start as two cache keys has a gap
 
 ## Pitfall 12: a burn that replaces the token hash
 
-- A store that burns a link by replacing its token hash (with a claim value) keeps no row under that hash, so a second consume of the same link finds no row and the store reports it `unknown`, never `already_used`: the consumer passes the store's reason on as given (in its log and its answer), and a gate expects the reason the store's burn produces, never the one a store that flags used rows would give.
+- A store that burns a link by replacing its token hash (with a claim value) keeps no row under that hash, so a second consume of the same link finds no row and the store reports it `unknown`, never `already_used`: the consumer passes the store's reason on as given to its internal result and its log, while the reply the user sees stays the same for every reason (see Pitfall 5's decoy rule: a reply that varies by reason tells callers which links exist), and a gate expects the reason the store's burn produces, never the one a store that flags used rows would give.
 
 ## How to test it
 

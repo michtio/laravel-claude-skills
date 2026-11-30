@@ -63,7 +63,7 @@ A per-route middleware that enforces state and records it when missing ("signed 
 ## Pitfall 8: email verification on the base User model
 
 - Laravel's base `Illuminate\Foundation\Auth\User` uses the `MustVerifyEmail` trait without implementing the contract, so every user model that extends it has `hasVerifiedEmail()` and `markEmailAsVerified()`: decide whether a model verifies email with `instanceof Illuminate\Contracts\Auth\MustVerifyEmail` (only a model that implements the contract opted in), as Laravel's own verification listener does, never the trait or a check that the methods exist, which treats every user model as verifying.
-- `markEmailAsVerified()` only saves `email_verified_at` and dispatches no `Illuminate\Auth\Events\Verified` event; `EmailVerificationRequest::fulfill()` dispatches it after the call, so code that verifies another way (a magic link, an admin action) dispatches it itself: the caller's job, `event(new Verified($user))`.
+- `markEmailAsVerified()` only saves `email_verified_at` and dispatches no `Illuminate\Auth\Events\Verified` event; `EmailVerificationRequest::fulfill()` dispatches it after the call, and only when `hasVerifiedEmail()` was false before it, so code that verifies another way (a magic link, an admin action) dispatches it itself under the same check: the caller's job, `event(new Verified($user))` only for a user that was not verified yet.
 
 ## How to test it
 
