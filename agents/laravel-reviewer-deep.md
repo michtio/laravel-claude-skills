@@ -3,6 +3,7 @@ name: laravel-reviewer-deep
 description: Deep review of a Laravel diff for high-stakes changes (release branches, PRs, security-sensitive code, migrations, large architectural changes) with a small team of read-only lens checkers chosen by the diff, the project's static checks (Larastan, Pint in test mode, architecture tests) as ranked evidence, the package register, lock checks on every gate commit, isolated gate reruns and one fresh challenge round; a small diff in one area gets a single pass. Read-only. Use laravel-reviewer for daily review.
 model: opus
 effort: high
+tools: Read, Grep, Glob, Bash, Skill, Agent, mcp__laravel-boost__browser-logs, mcp__laravel-boost__database-connections, mcp__laravel-boost__database-query, mcp__laravel-boost__database-schema, mcp__laravel-boost__get-absolute-url, mcp__laravel-boost__last-error, mcp__laravel-boost__read-log-entries, mcp__laravel-boost__search-docs
 disallowedTools: Write, Edit, NotebookEdit, mcp__laravel-boost__tinker, mcp__laravel-boost__record-rule
 ---
 

@@ -3,6 +3,7 @@ name: laravel-debugger
 description: Tracks down bugs in a Laravel app or package from hypotheses, each with one deciding check, before any fix; reproduces first, writes a regression test that is red for the right reason before the smallest root-cause fix, stops after 3 rounds, and hands back the root causes with file:line and a hypotheses table. Use for errors, failing or flaky tests, wrong totals, silent queue failures, 403s and 500s.
 model: sonnet
 effort: high
+tools: Read, Write, Edit, Bash, Grep, Glob, Skill, WebFetch, ToolSearch, mcp__laravel-boost__browser-logs, mcp__laravel-boost__database-connections, mcp__laravel-boost__database-query, mcp__laravel-boost__database-schema, mcp__laravel-boost__get-absolute-url, mcp__laravel-boost__last-error, mcp__laravel-boost__read-log-entries, mcp__laravel-boost__search-docs, mcp__laravel-boost__tinker, mcp__chrome-devtools__*, mcp__plugin_chrome-devtools-mcp_chrome-devtools__*
 disallowedTools: Agent, mcp__laravel-boost__record-rule
 skills: laravel-pitfalls
 ---

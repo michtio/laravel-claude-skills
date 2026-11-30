@@ -116,11 +116,21 @@ class Frontmatter(unittest.TestCase):
                 self.assertEqual(agent_budget.as_scalar(data, "effort"), "high")
 
     def test_no_agent_names_a_boost_tool_in_a_tools_allowlist(self):
-        # AD3: tool access is by disallowedTools; an agent declares no tools: list naming a Boost tool.
+        # AD3 (amended 2026-11-30, context-optimisation AD8): an explicit tools list per agent, Boost
+        # tools named one by one (never the wildcard, never record-rule), read-only agents never tinker.
         for stem in S8_AGENTS:
             with self.subTest(agent=stem):
-                tools = agent_budget.as_list(frontmatter(self, stem), "tools")
-                self.assertEqual([t for t in tools if t.startswith("mcp__laravel-boost__")], [])
+                data = frontmatter(self, stem)
+                self.assertIn("tools", data, f"{stem} has no tools: line")
+                tools = agent_budget.as_list(data, "tools")
+                boost = [t for t in tools if t.startswith("mcp__laravel-boost__")]
+                self.assertTrue(boost, f"{stem} names no Boost tool")
+                self.assertNotIn("mcp__laravel-boost__*", tools)
+                self.assertNotIn(RECORD_RULE, tools)
+                if stem != "laravel-builder":
+                    self.assertNotIn(TINKER, tools)
+                if stem != "laravel-builder":  # the builder lists Agent in tools (AD8), so it carries no deny line
+                    self.assertTrue(set(agent_budget.as_list(data, "disallowedTools")), f"{stem} lost its disallowedTools")
 
 
 class Budgets(unittest.TestCase):

@@ -3,6 +3,7 @@ name: laravel-gate-writer
 description: Writes a slice's gate tests (Pest) from its acceptance criteria before any implementation exists, runs each one red for the right reason, and commits them alone as the gate commit. Started by laravel-builder at the start of a slice in the locked gate flow; never sees implementation notes. Not for direct use.
 model: sonnet
 effort: high
+tools: Read, Write, Edit, Bash, Grep, Glob, Skill, mcp__laravel-boost__browser-logs, mcp__laravel-boost__database-connections, mcp__laravel-boost__database-query, mcp__laravel-boost__database-schema, mcp__laravel-boost__get-absolute-url, mcp__laravel-boost__last-error, mcp__laravel-boost__read-log-entries, mcp__laravel-boost__search-docs
 disallowedTools: Agent, mcp__laravel-boost__tinker, mcp__laravel-boost__record-rule
 ---
 

@@ -6,6 +6,7 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ### Added
 
+- Agent tool lists: every agent now declares a `tools:` line, with Boost's read-only tools named one by one (the builder and debugger add `tinker` and the browser server, never `record-rule`), and `scripts/agent_budget.py` fails an agent with no tools line, a read-only agent that lists `tinker`, `record-rule` or the Boost wildcard, and any MCP entry in a form that matches nothing.
 - `laravel-pitfalls` skill: pitfalls taken from real reviews (concurrency, transactions, idempotency, authorization, population, personal data in logs, edge validation, docs claims), each with its fix, its test and a note on what Boost already covers.
 - PHPStan rules for those pitfalls, shipped as `extension.neon`.
 - `laravel-package-verdicts` skill: a register of verdicts on common Laravel packages (use, avoid or depends), which a project profile can override.

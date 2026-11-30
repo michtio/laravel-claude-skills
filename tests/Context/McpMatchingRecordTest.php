@@ -19,6 +19,7 @@ declare(strict_types=1);
 const MCP_RECORD_ROOT = __DIR__.'/../..';
 const MCP_RECORD_PATH = MCP_RECORD_ROOT.'/internal-docs/spikes/2026-11-30-mcp-matching.md';
 const MCP_RECORD_BASE = 'f1c1c68';
+const MCP_RECORD_MERGE = '2e45547';
 
 dataset('mcp probe forms', [
     'tools: exact mcp__<server>__*' => ['~mcp__chrome-devtools-isolated__\*~'],
@@ -95,7 +96,7 @@ it('ships the probe script, executable', function () {
     expect(is_executable($script))->toBeTrue('scripts/probe_mcp_matching.sh must be executable');
 })->group('McpMatchingRecord', 'AC12');
 
-it('changes no file under agents/ from the slice base', function () {
+it('changes no file under agents/ in the S1 merge itself', function () {
     if (! is_dir(MCP_RECORD_ROOT.'/.git')) {
         test()->markTestSkipped('No git history here; the agents/ unchanged check needs it.');
     }
@@ -104,7 +105,13 @@ it('changes no file under agents/ from the slice base', function () {
         test()->markTestSkipped('Base commit '.MCP_RECORD_BASE.' is not in this clone (shallow or fresh); skipping.');
     }
 
-    exec('git -C '.escapeshellarg(MCP_RECORD_ROOT).' diff --quiet '.MCP_RECORD_BASE.' -- agents/', $o, $code);
+    // S1's own guard (no agent change before the proof), scoped to S1's own diff: the merge
+    // commit against its first parent. Later slices (S4 adds tools lines) may change agents/.
+    exec('git -C '.escapeshellarg(MCP_RECORD_ROOT).' cat-file -e '.MCP_RECORD_MERGE.'^{commit} 2>&1', $o2, $merged);
+    if ($merged !== 0) {
+        test()->markTestSkipped('S1 merge commit '.MCP_RECORD_MERGE.' is not in this clone; skipping.');
+    }
+    exec('git -C '.escapeshellarg(MCP_RECORD_ROOT).' diff --quiet '.MCP_RECORD_MERGE.'^1 '.MCP_RECORD_MERGE.' -- agents/', $o, $code);
 
-    expect($code)->toBe(0, 'a file under agents/ differs from '.MCP_RECORD_BASE);
+    expect($code)->toBe(0, 'a file under agents/ changed in the S1 merge '.MCP_RECORD_MERGE);
 })->group('McpMatchingRecord');

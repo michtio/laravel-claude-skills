@@ -118,6 +118,9 @@ must_fail "agent self-test (deep reviewer, cap 6)" "cap above 5" python3 scripts
 must_fail "agent self-test (plain reviewer with a cap line still inherits Agent)" "must disallow Agent" python3 scripts/agent_budget.py --root evals/fixtures/agent-reviewer-with-cap-line
 must_fail "agent self-test (another *-reviewer-deep name is not exempt)" "must disallow Agent" python3 scripts/agent_budget.py --root evals/fixtures/agent-other-reviewer-deep
 must_fail "agent self-test (debugger inherits Agent, no cap line)" "Agent tool without an 'At most N agents per run|review' line" python3 scripts/agent_budget.py --root evals/fixtures/agent-debugger-with-agent
+must_fail "agent self-test (no tools line)" "needs a tools: line" python3 scripts/agent_budget.py --root evals/fixtures/agent-no-tools-line
+must_fail "agent self-test (read-only agent with the Boost wildcard)" "must not list the Boost wildcard" python3 scripts/agent_budget.py --root evals/fixtures/agent-readonly-boost-wildcard
+must_fail "agent self-test (unproven MCP prefix form)" "unproven MCP form" python3 scripts/agent_budget.py --root evals/fixtures/agent-unproven-mcp-form
 gate      "agent rules pass on evals/fixtures/agent-reviewer-deep-orchestrator (cap 5)" python3 scripts/agent_budget.py --root evals/fixtures/agent-reviewer-deep-orchestrator
 gate      "agent rules pass on evals/fixtures/agent-debugger-valid (cap 0)" python3 scripts/agent_budget.py --root evals/fixtures/agent-debugger-valid
 must_fail "skill self-test (body over 12 KB)" "max 12288" bash scripts/validate-skills.sh --root evals/fixtures/skill-body-over-12kb

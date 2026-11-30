@@ -3,6 +3,7 @@ name: laravel-planner
 description: Turns an approved PRD for a Laravel app or package into plan.md, vertical slices that each name their R ids and a runnable verification gate, checking every package against the package-verdicts register and asking for a ruling on any it says to avoid. Read-only; returns the plan for the caller to save. Use before laravel-builder on anything with more than 3 steps.
 model: opus
 effort: high
+tools: Read, Grep, Glob, Bash, WebFetch, Skill, mcp__laravel-boost__browser-logs, mcp__laravel-boost__database-connections, mcp__laravel-boost__database-query, mcp__laravel-boost__database-schema, mcp__laravel-boost__get-absolute-url, mcp__laravel-boost__last-error, mcp__laravel-boost__read-log-entries, mcp__laravel-boost__search-docs
 disallowedTools: Write, Edit, NotebookEdit, Agent, mcp__laravel-boost__tinker, mcp__laravel-boost__record-rule
 skills: laravel-package-verdicts
 ---

@@ -109,11 +109,18 @@ class Frontmatter(unittest.TestCase):
                 self.assertEqual(agent_budget.as_scalar(data, "effort"), "high")
 
     def test_no_agent_has_a_tools_allowlist_that_names_a_boost_tool(self):
-        # AD3: a tools: list naming a Boost tool stops the agent launching in a repo without Boost's MCP.
+        # AD3 (amended 2026-11-30, context-optimisation AD8): an explicit tools list, Boost tools named
+        # one by one, never the wildcard or record-rule; only the debugger may list tinker.
         for stem in S9_AGENTS:
             with self.subTest(agent=stem):
                 data = s8.frontmatter(self, stem)
-                self.assertEqual([t for t in agent_budget.as_list(data, "tools") if t.startswith("mcp__laravel-boost__")], [])
+                self.assertIn("tools", data, f"{stem} has no tools: line")
+                tools = agent_budget.as_list(data, "tools")
+                self.assertTrue([t for t in tools if t.startswith("mcp__laravel-boost__")], f"{stem} names no Boost tool")
+                self.assertNotIn("mcp__laravel-boost__*", tools)
+                self.assertNotIn(s8.RECORD_RULE, tools)
+                if stem != "laravel-debugger":
+                    self.assertNotIn(s8.TINKER, tools)
 
     def test_the_reviewers_deny_every_write_tool_and_keep_boost_reachable(self):
         for stem in ("laravel-reviewer", "laravel-reviewer-deep"):
@@ -122,7 +129,10 @@ class Frontmatter(unittest.TestCase):
                 disallowed = set(agent_budget.as_list(data, "disallowedTools"))
                 for tool in ("Write", "Edit", "NotebookEdit", s8.TINKER, s8.RECORD_RULE):
                     self.assertIn(tool, disallowed, f"{stem} does not disallow {tool}")
-                self.assertNotIn("tools", data, "a tools: allowlist would cut off Boost's tools (AD3)")
+                tools = agent_budget.as_list(data, "tools")
+                self.assertIn("mcp__laravel-boost__search-docs", tools, "Boost's read-only tools stay reachable, named one by one (AD3 amended)")
+                self.assertNotIn(s8.TINKER, tools)
+                self.assertNotIn(s8.RECORD_RULE, tools)
 
     def test_the_plain_reviewer_starts_no_agents_the_deep_reviewer_does(self):
         plain = set(agent_budget.as_list(s8.frontmatter(self, "laravel-reviewer"), "disallowedTools"))
