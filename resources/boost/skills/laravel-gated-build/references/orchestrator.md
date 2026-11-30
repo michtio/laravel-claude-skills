@@ -14,7 +14,10 @@ Rules for the main session that runs SKILL.md, beside the gate flow: where it re
 
 - A brief names only a per-engine test command the repository has: read the scripts in `composer.json` (and the CI jobs) before naming one, never name a script the repository lacks, and with none say so in the brief and point at [environments, Pitfall 8](../../laravel-pitfalls/references/environments.md).
 - A brief that asks for a backward-compatible change to what a call returns states the call's current return type, so the options it offers fit it: a call that returns `?User` carries no new property or method, so the options become a carrier the call already has, such as an event it dispatches.
+- A package's dependency step (`ddev composer require ...`) commits `composer.json` only: a library ignores `composer.lock`, so the brief never asks to commit it and the builder never force-adds the ignored lock (an app commits both).
+- Before each build, the installed skills in the repository match the pack: `composer update michtio/laravel-claude-skills` (`ddev composer update ...` on DDEV; the vendor copy moves only then), then Boost's `boost:update` in the runner's form, then `claude-skills:setup --check` exits 0; never a brief line "load X (if present)", which hides a skill that never arrived.
 
 ## Setup runs
 
 - A setup run is a rerun only when the repository has the setup manifest (`.ai/claude-skills-setup.json`): without one it is a first setup, which writes the agent files, Boost's files, `.ai/`, the hooks and the composer and PHPUnit edits, and needs its own decision before it runs, never a plan step that calls it a rerun.
+- A setup rerun that changes the workflow runs through the repository's local CI runner before it is committed: a runner that stops on an expression the workflow uses turns every gate job red locally (docs/profile.md, Local runs with act).

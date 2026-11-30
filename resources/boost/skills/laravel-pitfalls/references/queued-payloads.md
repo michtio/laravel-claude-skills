@@ -19,6 +19,7 @@ A queued notification is serialized with its public properties and the notifiabl
 - A queued job or notification that carries a secret (a token, a one-time code, a magic link) implements `ShouldBeEncrypted`: the queue encrypts the payload, and `SendQueuedNotifications` copies the flag from the notification.
 - A "we store only hashes" claim is checked against the queue payload and `failed_jobs`, not only the package's own table.
 - Mark secret parameters `#[\SensitiveParameter]`, so a stack trace in the log never shows them.
+- `#[\SensitiveParameter]` redacts only the frames of code you own: a vendor call that receives a secret as a plain string (a QR writer given an `otpauth://` URI with the secret inside) prints it in its own frames of the trace when it throws. Mark your own wrappers, and treat each vendor call that receives a secret as a leak path: catch around it and rethrow a new exception without the previous one, or accept the risk and document it.
 - A sync queue sends inline: "queued" in a test on the sync connection proves nothing about when or where it runs.
 
 ## Pitfall 3: a queued notification renders in the worker's locale
