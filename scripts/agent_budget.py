@@ -31,7 +31,14 @@ Rules (tests/gate/CONTRACT.md section 1):
     .ai/rules);
   - a planner, reviewer or checker also disallows Write, Edit and NotebookEdit
     (the gate writer writes tests, so it is exempt from that one);
-  - reviewer and checker agents never use effort: xhigh (quotes stripped).
+  - reviewer and checker agents never use effort: xhigh (quotes stripped);
+  - every agent has a `tools:` line (R11, plan AD8), and a read-only agent's list
+    never names tinker, record-rule or the Boost wildcard `mcp__laravel-boost__*`
+    (which reaches both);
+  - every MCP entry in `tools:` is in a form the S1 probe proved to match
+    (internal-docs/spikes/2026-11-30-mcp-matching.md): `mcp__<server>__*`,
+    `mcp__<server>__<tool>` or `mcp__plugin_<plugin>_<server>__*`. A prefix with
+    `*` mid-name (`mcp__chrome-devtools*`) or a bare `mcp__<server>` matches nothing.
 Role markers match both the file stem and the frontmatter `name:`.
 
 Usage:
@@ -57,6 +64,11 @@ RECORD_RULE = "mcp__laravel-boost__record-rule"  # writes .ai/rules
 WRITE_TOOLS = ("Write", "Edit", "NotebookEdit")
 READ_ONLY_MARKERS = ("planner", "reviewer", "checker", "gate-writer")
 NO_WRITE_MARKERS = ("planner", "reviewer", "checker")
+BOOST_WILDCARD = "mcp__laravel-boost__*"
+PROVEN_MCP = (
+    re.compile(r"mcp__[\w-]+__(?:\*|[\w-]+)"),  # exact server wildcard or exact tool
+    re.compile(r"mcp__plugin_[\w-]+_[\w-]+__\*"),  # plugin-qualified server wildcard
+)
 DEEP_REVIEWER = "laravel-reviewer-deep"  # the one reviewer that orchestrates (AD12)
 
 
@@ -222,6 +234,20 @@ def check(agent: Path, skills_dir: Path) -> tuple[str, list[str]]:
         problems.append("read-only agent must disallow Write, Edit, NotebookEdit")
     if role("reviewer", "checker") and as_scalar(data, "effort") == "xhigh":
         problems.append("reviewer agents use effort high, not xhigh")
+
+    if not tools_declared:
+        problems.append("needs a tools: line (an agent with none inherits every tool)")
+    if role(*READ_ONLY_MARKERS):
+        for entry in as_list(data, "tools"):
+            if entry == BOOST_WILDCARD:
+                problems.append(f"read-only agent must not list the Boost wildcard {BOOST_WILDCARD} "
+                                "(it reaches tinker and record-rule)")
+            elif entry in (TINKER, RECORD_RULE):
+                problems.append(f"read-only agent must not list {entry}")
+    for entry in as_list(data, "tools"):
+        if entry.startswith("mcp__") and not any(p.fullmatch(entry) for p in PROVEN_MCP):
+            problems.append(f"unproven MCP form {entry} (use mcp__<server>__*, mcp__<server>__<tool> "
+                            "or mcp__plugin_<plugin>_<server>__*)")
 
     parts = ", ".join(f"{s} {b / 1024:.1f}" for s, b in sizes.items())
     line = (f"{stem:26} {cap_label}  {total / 1024:5.1f} KB (~{total // 4 // 1000}K tokens) = "

@@ -3,6 +3,7 @@ name: laravel-review-checker
 description: Checks one lens of a Laravel code review (security, conventions, or another lens the brief names) on a diff, started by laravel-builder before it hands back or by a reviewer with a lens brief; also challenges other checkers' findings. Read-only. Not for direct use.
 model: sonnet
 effort: high
+tools: Read, Grep, Glob, Bash, Skill, mcp__laravel-boost__browser-logs, mcp__laravel-boost__database-connections, mcp__laravel-boost__database-query, mcp__laravel-boost__database-schema, mcp__laravel-boost__get-absolute-url, mcp__laravel-boost__last-error, mcp__laravel-boost__read-log-entries, mcp__laravel-boost__search-docs
 disallowedTools: Write, Edit, NotebookEdit, Agent, mcp__laravel-boost__tinker, mcp__laravel-boost__record-rule
 skills: laravel-pitfalls
 ---

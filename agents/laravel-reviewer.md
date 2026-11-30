@@ -3,6 +3,7 @@ name: laravel-reviewer
 description: Reviews a diff in a Laravel app or package (uncommitted work, a branch, a PR or a ref range, untracked files included) for correctness, security, conventions and test weakening, lock-checks every gate commit of the slice, reruns the builder's narrowed Pest gates only on an isolated suite, and returns severity-grouped findings with evidence. Read-only. Use for everyday review before merge; use laravel-reviewer-deep for release branches and high-stakes changes.
 model: sonnet
 effort: high
+tools: Read, Grep, Glob, Bash, Skill, mcp__laravel-boost__browser-logs, mcp__laravel-boost__database-connections, mcp__laravel-boost__database-query, mcp__laravel-boost__database-schema, mcp__laravel-boost__get-absolute-url, mcp__laravel-boost__last-error, mcp__laravel-boost__read-log-entries, mcp__laravel-boost__search-docs
 disallowedTools: Write, Edit, NotebookEdit, Agent, mcp__laravel-boost__tinker, mcp__laravel-boost__record-rule
 skills: laravel-pitfalls
 ---

@@ -181,7 +181,7 @@ A defect an agent finds is fixed in the slice (a finding, for the read-only agen
 
 Every hand-back and report ends with a `Learnings:` line in two kinds, gaps in the agent or skill rules and stack learnings with evidence, or `none`.
 
-Read-only agents never get Boost's `tinker` or `record-rule` tools; the agents use Boost's read-only tools (`search-docs`, `database-schema`, `last-error`, `read-log-entries`) where they replace guessing. `python3 scripts/agent_budget.py` checks each agent's startup budget, agent cap and tool rules: planners, reviewers, checkers and the gate writer start no agents, except `laravel-reviewer-deep`, which orchestrates its checkers under its `At most 5 agents per review` line.
+Every agent declares a `tools:` line; read-only agents never get Boost's `tinker` or `record-rule` tools; the agents use Boost's read-only tools (`search-docs`, `database-schema`, `last-error`, `read-log-entries`) where they replace guessing. `python3 scripts/agent_budget.py` checks each agent's startup budget, agent cap, `tools:` line and tool rules: planners, reviewers, checkers and the gate writer start no agents, except `laravel-reviewer-deep`, which orchestrates its checkers under its `At most 5 agents per review` line.
 
 ## Outside builders
 
