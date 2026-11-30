@@ -55,6 +55,7 @@ Return `plan.md`, headed with its intended path next to its PRD, with frontmatte
 
 - **Deliverable:** staff log in with email and password and log out.
 - **Requirements:** R1
+- **Not here:** rulings that touch this slice's flows but are built in another slice, each with its slice (password confirmation for staff: S4), or none
 - **Layers:** routes, controller, form request, view, Pest tests
 - **Verification gate:** `ddev exec vendor/bin/pest --group=AC1` green
 - **Public names:** `StaffLoginController`, `config('auth.staff_guard')`, `STAFF_GUARD`

@@ -87,6 +87,14 @@ A PHP script that boots Testbench's `Application::create()` and then throws can 
 - Package routes loaded on an already-booted app (a provider registered after boot, a test that registers the package again) keep unresolved names: `route()` names resolve only after `refreshNameLookups()`, which the app runs in its booted callback. After loading routes in `boot()`, call `refreshNameLookups()` and `refreshActionLookups()` on the route collection when the app has booted, and skip loading when `routesAreCached()`.
 - With `laravel: ./` in testbench.yaml, `vendor/bin/testbench` uses the package root as `base_path()`, so `vendor:publish` or an install command run through the CLI publishes config onto, or deletes, the package's own `config/` files; Pest boots the vendor skeleton, so test publishing in Pest, never through the CLI.
 
+## Pitfall 8: a cache that outlives its request
+
+- A per-request cache (a schema check, a resolved setting) kept in a property of a controller, or of an action injected into its constructor, outlives the request: the route keeps its controller instance once resolved, so a second request in the same app (a test that fixes the data and calls again) reuses the first answer. Octane flushes the route's controller after each request (laravel/octane 2.x), so tests show it first; a scoped binding resolved per call is flushed by Octane and by the queue worker, but survives across requests in one test. Keep the value on the request (`$request->attributes`), never in such a property.
+
+## Pitfall 9: a route parameter name a dependency binds
+
+- A dependency's provider can bind a route parameter name for every route of the app (laravel/passkeys 0.3 calls `Route::bind('passkey', ...)` in its provider's `boot()`, even with its routes switched off), so your route `passkeys/{passkey}` gets the dependency's model of any user and answers 404 for an unknown id. Before naming a route parameter, grep the installed packages' providers for `Route::bind(` and `Route::model(` on that name, and never reuse a bound name when the id must be scoped to the user or answered the same for any value; pick another name (`{id}`).
+
 ## How to test it
 
 - Dependencies: a CI job that installs the package with `--prefer-lowest` against each supported Laravel major.

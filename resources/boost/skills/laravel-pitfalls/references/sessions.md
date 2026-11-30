@@ -59,6 +59,7 @@ A per-route middleware that enforces state and records it when missing ("signed 
 - Synced passkeys (platform password managers) report a signature counter of 0 on every use, so the counter check cannot catch a replay or a cloned credential.
 - Its actions store no challenge: the bundled routes keep the options in the session and pull them, but when your app calls the actions itself, single use of the options is your app's job.
 - Its passkey management routes use `password.confirm` by default (`passkeys.management_middleware`), with the global timeout of pitfall 2, and its events (`PasskeyVerified`, `PasskeyRegistered`) carry the user model with `SerializesModels`, so a queued listener carries only the class and key and reloads the user in the worker (see [queued payloads](queued-payloads.md)).
+- It ships no test helpers or fixtures in its dist (no `tests/` directory, nothing for tests under `src/`), and Testbench discovers no package unless the test case enables discovery (`ignorePackageDiscoveriesFrom()` returns `['*']` without `WithWorkbench`), so a consumer package's gate brings its own synthetic authenticator and, in set-up (`beforeEach`), registers `PasskeysServiceProvider` with `app()->register()` and sets `passkeys.user_handle_secret` (`PasskeyAuthenticatable` reads it with `Config::string()`), as discovery and the config file would in an app.
 
 ## Pitfall 8: email verification on the base User model
 

@@ -29,7 +29,8 @@ use Michtio\LaravelClaudeSkills\Setup\Project;
  * background `ddev exec` is stopped (tests/Profile/RunnerOrphanedRunsTest.php).
  * Every guideline it writes says to clear a stale Larastan result cache
  * once before calling the analyzer broken
- * (tests/Profile/RunnerHostLoopAndLarastanCacheTest.php).
+ * (tests/Profile/RunnerHostLoopAndLarastanCacheTest.php), and to run one test
+ * suite per test database at a time (tests/Profile/RunnerOneRunPerDatabaseTest.php).
  *
  * @author michtio
  */
@@ -117,6 +118,7 @@ final class RunnerGuidelinePlanner implements Planner
         }
 
         $lines[] = '- Larastan: when an analysis stops with `Undefined constant "Larastan\\Larastan\\LARAVEL_VERSION"`, the result cache is likely stale (often after a Larastan update): run `'.$project->vendorBin().'phpstan clear-result-cache` once, then analyse again, before calling PHPStan broken.';
+        $lines[] = '- Test runs: one suite run per test database at a time. A background run and a foreground run on the same test database, or runs in two worktrees of the project that share it, drop each other\'s tables and fail at random; start the next run only after the background run has finished, and check that it has completed before reusing the database.';
         $lines[] = '';
         $lines[] = 'This file is written by `claude-skills:setup` and refreshed when the runner changes. Put project notes in another file under `.ai/guidelines/`.';
 
