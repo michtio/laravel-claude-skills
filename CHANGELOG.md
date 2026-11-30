@@ -110,6 +110,10 @@ All notable changes to this package are documented here. The format follows [Kee
 - The review checker, reviewer and deep reviewer trace what the called code already guarantees before a `Fix:` that adds a guard, and name the test that must go red without it.
 - `laravel-gated-build`: a brief that asks for a backward-compatible result change states the call's current return type. The planner's slice block has a `Not here` line for rulings built in another slice.
 - Every runner guideline says one suite run per test database at a time.
+- `laravel-pitfalls`: actions are injected into controller methods, never the constructor, so a fake or swap made mid-test reaches them; a package's member-only route throws `AuthenticationException` with its guards and a `redirectTo` of its own sign-in route only when that route exists, never `route('login')`; a race on issued credentials has the racer report what it mailed and consumes oldest first; a security fact reported only on an event is captured per call by one instance bound at boot and listened to as that object, failing closed; a locked re-read compares the proved value, not only the flag; listener-fed state under Octane is never a scoped service; a claim-by-UPDATE revert runs on PostgreSQL or reverts the affected-row check too; a trace-leak test renders the trace while the `zend.exception_*` settings are in force.
+- The gate writer proves a dependency-only slice red against the dependency's previous sha, keeps posted fields equal in a flashed-key comparison, names the engine of a claim revert, and gives listener-fed state an Octane-clone sandbox test without installing Octane.
+- `laravel-gated-build`: the builder procedures check each mutation restore with `cmp` and a code line with `grep -F`, never a regex count; a setup run is a rerun only when the repository has the setup manifest, otherwise a first setup that needs its own decision.
+- A package's runner guideline says how a local full run gets a throwaway `APP_KEY` (`APP_KEY=base64:$(openssl rand -base64 32)` before the Pest command, through the runner), never a key committed into the PHPUnit file.
 
 ### Changed
 
