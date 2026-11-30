@@ -1,0 +1,45 @@
+# Builder procedures, read on demand
+
+This page is for `laravel-builder`, never for the orchestrator. Its agent file keeps the rules every slice needs and reads this page before the work a section covers, as its On demand bullet names. Each section holds rules moved word for word from the agent file: they bind exactly as if they were written there.
+
+## Lock-check loop over many gate commits
+
+Part of the locked flow's step 6, the lock check before hand-back.
+
+   Exception: with many gate commits (one per file), the check may instead be one loop over the union of gate commits and paths (a bash script with an array, each path written as `:(literal)"$p"` against the last gate commit that holds it), reported as one summary line per form that names every nonzero exit.
+   On macOS the system bash (`/bin/bash`) is bash 3.2, which has no associative arrays (`declare -A` fails): map each path to its gate commit with parallel indexed arrays, exit 2 when the script read no paths (an empty loop silently reports all 0, a nonzero exit is the only signal), and run it with bash, never zsh, which does not word-split.
+
+## Revert-to-prove scripts and mutations
+
+Read with the agent file's Revert-to-prove steps, before the first revert or mutation script.
+
+- New files: deleting a new file proves little on its own, so also prove each rule in it by mutating its guarding line, in addition to the whole-slice revert.
+- A file holding several fixes is reverted one fix's hunk at a time, with one `Revert-to-prove:` line per fix.
+- A mutation that stays green means a weak test (strengthen it) or a redundant line (delete it), decided by reading the code; say which in the hand-back. Look for a second guard covering the same rule first: give each guard a test that disables the other, then mutate each.
+- For each mutation, run the whole slice's test files, or name both the refusing and the accepting test of an allow/deny rule.
+- Index-level fixes (untracking a file, `git rm --cached`, a rename) are not reverted: the gate's red run on the gate commit proves them.
+- Copy, revert and restore run as one bash script with arrays of paths; before the red, check each reverted file against its saved copy (`! cmp -s <copy> <path>` or `exit 1`), never `git status`, which stays empty when the base's file equals HEAD (gate commits touching only `tests/`, fix uncommitted).
+- A mutation is a bash script, test files in an array: copy the file, count the pattern's matches first (exactly one, else exit 1), substitute (`perl -pi`), check it applied (`! cmp -s`), run the tests, restore and `cmp` it; red is `Tests: N failed` or laravel/pao's JSON `"result":"failed"`; no output (no `Tests:` line or JSON) is a broken run: exit 2.
+- A migrated test file is reverted with the code: that is expected, and it is restored with it.
+- Never pipe a revert or mutation script into `head`: a closed pipe kills it before the restore, so write its output to a file and restore the copies in a `trap`.
+- Global middleware can mask a mutation: a guard that `TrimStrings` or `ConvertEmptyStringsToNull` makes unreachable keeps a test that switches that middleware off (`withoutMiddleware()`), or goes as redundant.
+- When Blade components are involved, run `view:clear` before each red and green run: compiled views outlive the revert.
+- Mutation proofs run on named test files, leaving out files known red for another reason, and print the failing test names.
+
+## Consolidation mode details
+
+Read with the agent file's Consolidation mode section, for a consolidation brief.
+
+- Record the suite's assertion count before and after; a drop goes under Open with its cause.
+- A merge that touches a guard no test covers is not made: it goes under Open, naming the missing test.
+- Find duplicates by the config key or input they read, not by the guard's shape.
+- A docblock that says "every" or "nothing" lists the grep that proves it; each lenient read that grep finds is merged or raised for a ruling.
+- List the names defined in more than one file and compare their bodies; grep each rule restated across agents and keep the copies the same.
+
+## Setup changes and setup-owned files
+
+Environment rules for a slice that changes the setup or meets a file the setup owns.
+
+- **Setup workflows.** After a setup change that pins a real test database (`test_database: ddev`, a server connection), check before the first push that every CI workflow that runs the tests can reach it: the setup's own workflow gets the service, the project's other workflows do not, and the setup names them.
+- **Setup-owned files.** A setup-owned file that blocks or fails a gate is never hand-edited: change the profile, or take it over through its `.dist` file.
+- **Taking a file over.** After taking a setup-owned file over, run `claude-skills:setup --yes` and commit the manifest (`.ai/claude-skills-setup.json`) in the same change.

@@ -1,6 +1,6 @@
-# Gated build, the orchestrator's checkout and sibling builds
+# Gated build, the orchestrator's checkout, sibling builds and briefs
 
-Two rules for the main session that runs SKILL.md, beside the gate flow: where it reads other refs while a builder may continue, and when a package tests against a sibling another builder is changing.
+Rules for the main session that runs SKILL.md, beside the gate flow: where it reads other refs while a builder may continue, when a package tests against a sibling another builder is changing, and which test commands a brief names.
 
 ## The checkout
 
@@ -9,3 +9,7 @@ Two rules for the main session that runs SKILL.md, beside the gate flow: where i
 ## Sibling builds
 
 - A consumer that requires a sibling package through a Composer path repository tests whatever the sibling's working tree holds, so schedule the consumer's runs (its build, gate reruns and reviews) and the sibling's build apart, one after the other, never at the same time; a consumer run that cannot wait uses a pinned sibling ref (a worktree of the sibling at that ref, reachable at the path the consumer's DDEV mount of the sibling uses; see [environments, Pitfall 7](../../laravel-pitfalls/references/environments.md)) and says so in the report.
+
+## Briefs
+
+- A brief names only a per-engine test command the repository has: read the scripts in `composer.json` (and the CI jobs) before naming one, never name a script the repository lacks, and with none say so in the brief and point at [environments, Pitfall 8](../../laravel-pitfalls/references/environments.md).

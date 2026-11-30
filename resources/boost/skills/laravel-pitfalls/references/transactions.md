@@ -120,6 +120,13 @@ DB::transaction(function () use ($code) {
 });
 ```
 
+## Pitfall 5: savepoints and plans on PostgreSQL
+
+Two PostgreSQL traps that MySQL and MariaDB do not show, both found in a per-call hot path that a caller can run many times inside its own transaction.
+
+- `DB::transaction()` inside a caller's open transaction makes a savepoint; on PostgreSQL each savepoint that writes keeps a subtransaction lock until the top-level commit, so 10,000 calls in one caller transaction fail with `out of shared memory` (the `max_locks_per_transaction` pool runs out). In a hot path a caller may wrap, run the closure directly when `DB::transactionLevel()` is above 0, and open a transaction only when none is open.
+- On a table created and filled in one transaction (no statistics yet), PostgreSQL plans `kind IN (...) AND (member_id = ? OR subject = ?)` on an index prefix and scans every row per call; write hot predicates as a `UNION ALL` of per-kind equality branches, which use the full indexes without statistics, and time the PostgreSQL suite so a plan like this shows as a slow run.
+
 ## How to test it
 
 Fake the side effect, make the transaction fail after the point where the call is made, and assert nothing went out:

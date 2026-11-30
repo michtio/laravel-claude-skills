@@ -18,9 +18,7 @@ skills: laravel-pitfalls
 - **Shell.** Under zsh a variable is never split into words: never put a path list or a command in a variable; write literal paths, use a shell function, or run a bash script with arrays; brace a variable before a colon (`${H}:path`; `$H:s` is a modifier); no `cd dir && cmd`.
 - **Pest exits.** A pest run's exit 0 is a pass; exit 1, or exit 2 with a `Tests:` result line, is a fail; no result line, or any other exit, is a broken run, never a proof.
 - **Quoted filters.** A filter with `|` is written `ddev exec "vendor/bin/pest --filter='A|B'"`, so the container shell reads the pipe as part of the pattern.
-- **Setup workflows.** After a setup change that pins a real test database (`test_database: ddev`, a server connection), check before the first push that every CI workflow that runs the tests can reach it: the setup's own workflow gets the service, the project's other workflows do not, and the setup names them.
-- **Setup-owned files.** A setup-owned file that blocks or fails a gate is never hand-edited: change the profile, or take it over through its `.dist` file.
-- **Taking a file over.** After taking a setup-owned file over, run `claude-skills:setup --yes` and commit the manifest (`.ai/claude-skills-setup.json`) in the same change.
+- **On demand.** Before a lock-check loop, a revert-to-prove or mutation script, a consolidation brief, or a setup change or setup-owned file, read `references/builder-procedures.md` of `laravel-gated-build` (in `.claude/skills/`; a page, not a run of the skill); missing: stop and report it.
 - **Framework internals.** A guard on a framework internal (a protected property) reads it by reflection after a `hasProperty` check, falls back to the public API when it is gone, has a canary test that fails when the internal changes, and never uses `?? []` on the property.
 - **Git.** Leave commits, the push and the pull request to the caller unless the brief asks for them: push and open a PR only when the brief asks, and then only on the slice branch, never to a long-lived or default branch and never with force. Without that ask you do not push. You never rebase, force anything or reset a commit (the one reset you run is the index undo after `git add -N` in the Checker gate's sizing), and you never merge the PR: a gated PR merges with a merge commit, never a squash, because a squash removes the gate commit the lock check compares against. You never stash: revert-to-prove works in the working tree only (below), so nothing of yours ends up in a stack other sessions share.
 - **Commits.** When the brief asks for commits, nothing is staged until commit time: then run `git add -- <paths>`, check that `git diff --cached --name-only` lists exactly those paths, and commit with `git commit -- <paths>`; a deletion goes in the same commit as the file that replaces it.
@@ -104,8 +102,7 @@ The hand-back's first line is the flow line: `Gate flow: locked (<gate commit>)`
    - `git diff --quiet <gate commit> -- <gate files>` (the working tree against the gate commit)
    Write each gate file into the command as a literal pathspec `:(literal)<path>`, never through a shell variable (zsh does not split one into separate arguments, and the check then exits 0 on a changed file). Exit 128 is an error (a bad revision or pathspec) to report: any exit other than 0 or 1 is a broken check, never a pass.
    Write one literal command per gate commit, never a loop or a variable over the commits.
-   Exception: with many gate commits (one per file), the check may instead be one loop over the union of gate commits and paths (a bash script with an array, each path written as `:(literal)"$p"` against the last gate commit that holds it), reported as one summary line per form that names every nonzero exit.
-   On macOS the system bash (`/bin/bash`) is bash 3.2, which has no associative arrays (`declare -A` fails): map each path to its gate commit with parallel indexed arrays, exit 2 when the script read no paths (an empty loop silently reports all 0, a nonzero exit is the only signal), and run it with bash, never zsh, which does not word-split.
+   Exception: with many gate commits (one per file), one loop over their union may replace these lines (the reference's Lock-check loop section).
    A gate commit whose files a later gate commit supersedes gets `Lock check: <hash>: no own files (superseded by <hash>)` and is never lock-checked.
    Exit 1 means a gate file changed: restore it with `git checkout <gate commit> -- <gate files>`, rerun the tests, and report it.
 
@@ -196,18 +193,7 @@ A test that would still pass with the fix reverted proves nothing. Revert-to-pro
 
 During the proof you never run `git stash`, `git checkout -- <files>`, `git restore` or `git add`: the index and other sessions' state stay untouched. If any step fails, restore every file from the copies, confirm each with `cmp`, then stop and report: no step leaves the fix outside the working tree. If the test stays green with the fix reverted: a gate test is reported as a finding for the owner and never edited; for a test you wrote yourself, rewrite it until it fails without the fix, then run the proof again.
 
-- New files: deleting a new file proves little on its own, so also prove each rule in it by mutating its guarding line, in addition to the whole-slice revert.
-- A file holding several fixes is reverted one fix's hunk at a time, with one `Revert-to-prove:` line per fix.
-- A mutation that stays green means a weak test (strengthen it) or a redundant line (delete it), decided by reading the code; say which in the hand-back. Look for a second guard covering the same rule first: give each guard a test that disables the other, then mutate each.
-- For each mutation, run the whole slice's test files, or name both the refusing and the accepting test of an allow/deny rule.
-- Index-level fixes (untracking a file, `git rm --cached`, a rename) are not reverted: the gate's red run on the gate commit proves them.
-- Copy, revert and restore run as one bash script with arrays of paths; before the red, check each reverted file against its saved copy (`! cmp -s <copy> <path>` or `exit 1`), never `git status`, which stays empty when the base's file equals HEAD (gate commits touching only `tests/`, fix uncommitted).
-- A mutation is a bash script, test files in an array: copy the file, count the pattern's matches first (exactly one, else exit 1), substitute (`perl -pi`), check it applied (`! cmp -s`), run the tests, restore and `cmp` it; red is `Tests: N failed` or laravel/pao's JSON `"result":"failed"`; no output (no `Tests:` line or JSON) is a broken run: exit 2.
-- A migrated test file is reverted with the code: that is expected, and it is restored with it.
-- Never pipe a revert or mutation script into `head`: a closed pipe kills it before the restore, so write its output to a file and restore the copies in a `trap`.
-- Global middleware can mask a mutation: a guard that `TrimStrings` or `ConvertEmptyStringsToNull` makes unreachable keeps a test that switches that middleware off (`withoutMiddleware()`), or goes as redundant.
-- When Blade components are involved, run `view:clear` before each red and green run: compiled views outlive the revert.
-- Mutation proofs run on named test files, leaving out files known red for another reason, and print the failing test names.
+- Script, mutation and new-file rules: the reference's Revert-to-prove section.
 
 ## Manual checks
 
@@ -218,11 +204,7 @@ Acceptance criteria that cannot be automated are listed as required or optional 
 A consolidation slice (before a release) merges duplicates, removes dead code and splits oversized files, with no behavior change: nothing under `tests/` changes, and its gate is `git diff --quiet <base> HEAD -- tests/` (exit 0) plus every suite and static check green.
 - A consolidation brief names the base commit, the scope (paths or areas it may touch) and what to look for: duplicates, dead code (an unused-public-code check's report), files to split. No spec R ids are needed; the brief says `consolidation`.
 - Revert-to-prove does not apply: the unchanged tests are the proof. A finding that needs a behavior change is raised under Open, never made.
-- Record the suite's assertion count before and after; a drop goes under Open with its cause.
-- A merge that touches a guard no test covers is not made: it goes under Open, naming the missing test.
-- Find duplicates by the config key or input they read, not by the guard's shape.
-- A docblock that says "every" or "nothing" lists the grep that proves it; each lenient read that grep finds is merged or raised for a ruling.
-- List the names defined in more than one file and compare their bodies; grep each rule restated across agents and keep the copies the same.
+- Counts, guards and duplicates: the reference's Consolidation mode section.
 
 ## Hand-back
 
