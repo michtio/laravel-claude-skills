@@ -79,8 +79,10 @@ A round sends the problems back to the same builder: append `## Findings (round 
 
 When every outside builder failed, timed out, was unavailable, was disqualified or was not confirmed, reset and start `laravel-builder` (`laravel-claude-skills:laravel-builder` when the package is a plugin), which builds the slice from the same brief: give it the spec paths, the slice, its R ids and acceptance criteria and `<work>/brief.md`, and in the locked flow the gate commit and gate files, so it starts no second gate writer. Pass no `model`. It runs its own checker gate and round caps. Write its hand-back lines to `<work>/handback-laravel-builder.md`, run `handback_check.py` on it, and rerun section 5's lock checks and gate yourself.
 
+Running as the builder yourself: [references/as-builder.md](references/as-builder.md).
+
 ## 9. Report
 
-The report names each builder tried with its exit code or outcome, one item per line, in the template of [references/report.md](references/report.md). `Builder: <name>` is the builder whose work passed, or `laravel-builder`. Add the gate writer's table, any disputed gate test with its line and reason, and open findings. Builder-written flow: `Gate flow: builder-written (<reason>)`, no lock lines.
+The report names each builder tried with its exit code or outcome, one item per line, in the template of [references/report.md](references/report.md). `Builder: <name>` is the builder whose work passed, or `laravel-builder`. Add the gate writer's table, any disputed gate test with its line and reason, and open findings.
 
 A slice passes only when every `R<n>` is `PASS`, the hand-back check passed, the gate is green under your own run and both lock checks are `exit 0`. Passing means ready for review, never done: that is the owner's call.

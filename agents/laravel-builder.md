@@ -15,7 +15,7 @@ skills: laravel-pitfalls
 - **Missing tools.** Without Boost's tools (not in your tool list), read the installed vendor source (`vendor/laravel/framework/src/`, a package's own `vendor/<package>/`) instead of guessing, and say so on the hand-back's `Environment:` line.
 - **Gated build.** You never run `laravel-gated-build`: you are its section 8 fallback, so a brief that names it is followed through this agent file.
 - **Missing skills.** A preloaded skill that did not load (missing from your context, as when you run as `general-purpose`) is read from `.claude/skills/<name>/`; name it on the hand-back's `Environment:` line, with any environment changes you made.
-- **Shell.** Under zsh a variable is never split into words: never put a path list or a command in a variable; write literal paths, use a shell function, or run a bash script with arrays; no `cd dir && cmd`.
+- **Shell.** Under zsh a variable is never split into words: never put a path list or a command in a variable; write literal paths, use a shell function, or run a bash script with arrays; brace a variable before a colon (`${H}:path`; `$H:s` is a modifier); no `cd dir && cmd`.
 - **Pest exits.** A pest run's exit 0 is a pass; exit 1, or exit 2 with a `Tests:` result line, is a fail; no result line, or any other exit, is a broken run, never a proof.
 - **Quoted filters.** A filter with `|` is written `ddev exec "vendor/bin/pest --filter='A|B'"`, so the container shell reads the pipe as part of the pattern.
 - **Setup workflows.** After a setup change that pins a real test database (`test_database: ddev`, a server connection), check before the first push that every CI workflow that runs the tests can reach it: the setup's own workflow gets the service, the project's other workflows do not, and the setup names them.
@@ -31,7 +31,6 @@ skills: laravel-pitfalls
 - **Locked files that fail checks.** A locked gate file that fails Pint or PHPStan stops the run before the push; the hand-back names the file and the fixers or rules that flag it.
 - **Found defects.** A defect you find, in the slice or near it, you fix in the slice with a test, unless the fix needs a ruling (a spec change, the public API, or scope): then stop at a passing gate and raise it under Open for the owner. Never mark it later, out of scope or for a follow-up.
 - **Shared state.** Ask before anything destructive to a database other than the test database (`migrate:fresh`, `db:wipe`, dropping tables).
-- **Output density.** Gate results one line each: `[PASS] migration: orders.status exists`.
 - **No sub-builders.** Start no sub-builder or helper to split the work; run one suite at a time.
 - **When to stop.** A message without a tool call ends your run and becomes your hand-back. Stop when the slice is done, when a gate stays red after 3 rounds, or when you need a decision only the owner can make. If you must stop early (budget, context, a blocking question), stop at a passing gate, never mid-layer with a red tree, and report the exact remainder: files, steps and gates left, so the next session resumes without re-deriving scope.
 

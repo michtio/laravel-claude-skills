@@ -23,7 +23,8 @@ use Michtio\LaravelClaudeSkills\Setup\Project;
  * it names Boost's `tinker` MCP tool first and gives the raw tinker form
  * (Project::rawArtisan()), which `ddev exec` does not expand a `$` in, and
  * says that a command with shell metacharacters goes in one double-quoted string
- * (tests/Profile/RunnerQuotingTest.php).
+ * (tests/Profile/RunnerQuotingTest.php) and how to pass several paths held in a
+ * variable (tests/Profile/RunnerPathListTest.php).
  *
  * @author michtio
  */
@@ -101,6 +102,7 @@ final class RunnerGuidelinePlanner implements Planner
             $lines[] = '- Vendor binaries: instead of `vendor/bin/<tool>`, run `ddev exec vendor/bin/<tool>`, for example `ddev exec vendor/bin/pint --dirty` or `ddev exec vendor/bin/pest`.';
             $lines[] = '- PHP scripts: instead of `php <script>`, run `ddev exec php <script>`.';
             $lines[] = '- Shell metacharacters: `ddev exec` hands its arguments to the container\'s `bash -c` with the quotes gone, so a command with a pipe, `;`, `&`, `<` or `>` goes in one double-quoted string, for example `ddev exec "vendor/bin/pest --filter=\'A|B\'"`.';
+            $lines[] = '- Several paths in a variable: zsh does not split a variable into words, so `ddev exec vendor/bin/pint $F` passes the path list as one argument; write the paths out, or put the command in one string in double quotes, `ddev exec "vendor/bin/pint $F"`, which the container\'s bash splits.';
             $lines[] = '- The Laravel Boost MCP server already runs inside DDEV (see `.mcp.json`); use its tools as usual.';
         } else {
             $lines[] = '- Composer, npm and vendor binaries run as usual from the package root.';
