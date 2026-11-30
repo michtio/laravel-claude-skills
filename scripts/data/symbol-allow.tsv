@@ -6,4 +6,3 @@ artisan tinker	laravel/tinker package, required by the default laravel/laravel s
 artisan test	nunomaduro/collision package (Laravel test runner), required by the default skeleton
 artisan boost:install	laravel/boost package, which this package extends
 artisan boost:update	laravel/boost package, which this package extends
-CurrentApplication::set()	laravel/octane package, named by the package-authoring pitfall on listener-fed state under Octane
