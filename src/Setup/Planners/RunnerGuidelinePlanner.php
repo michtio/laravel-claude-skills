@@ -115,7 +115,7 @@ final class RunnerGuidelinePlanner implements Planner
             $lines[] = '- Shell metacharacters: `ddev exec` hands its arguments to the container\'s `bash -c` with the quotes gone, so a command with a pipe, `;`, `&`, `<` or `>` goes in one double-quoted string, for example `ddev exec "vendor/bin/pest --filter=\'A|B\'"`.';
             $lines[] = '- Several paths in a variable: zsh does not split a variable into words, so `ddev exec vendor/bin/pint $F` passes the path list as one argument; write the paths out, or put the command in one string in double quotes, `ddev exec "vendor/bin/pint $F"`, which the container\'s bash splits.';
             $lines[] = '- Host loops: a zsh loop does not split a variable either, so `for e in "mariadb db 3306"; do set -- $e` gives the script one argument; call the script once per value with literal arguments, or split the value explicitly with `set -- ${=e}`.';
-            $lines[] = '- Orphaned runs: stopping a background `ddev exec` (a host task or job) stops only the host-side client, so pest or a racer can keep running in the container on the shared test database; check `ddev exec "ps -eo pid,args"` for orphaned runs and kill them before the next run. That list can miss a run the stopped client left behind, so also check `docker top '.$this->webContainer($project).' -eo args` from the host for `vendor/bin/pest` and racer scripts, and kill a leftover as root, `docker exec -u root '.$this->webContainer($project).' pkill -9 -f vendor/bin/pest`.';
+            $lines[] = '- Orphaned runs: stopping a background `ddev exec` (a host task or job) stops only the host-side client, so pest or a racer can keep running in the container on the shared test database; check `ddev exec "ps -eo pid,args"` for orphaned runs and kill them before the next run. That list can miss a run the stopped client left behind, so also check `docker top '.$this->webContainer($project).' -eo args` from the host for `vendor/bin/pest` and racer scripts, and kill each leftover as root, `docker exec -u root '.$this->webContainer($project).' pkill -9 -f <pattern>` with `vendor/bin/pest` or the racer script\'s path as the pattern.';
             $lines[] = '- The Laravel Boost MCP server already runs inside DDEV (see `.mcp.json`); use its tools as usual.';
         } else {
             $lines[] = '- Composer, npm and vendor binaries run as usual from the package root.';
@@ -146,8 +146,11 @@ final class RunnerGuidelinePlanner implements Planner
     }
 
     /**
-     * The DDEV web container's name, `ddev-<project>-web`: the project name from the
-     * DDEV config, else the directory name, as DDEV names a project by default.
+     * The DDEV web container's name, `ddev-<project>-web` (DDEV's GetContainerName):
+     * the `name` from the DDEV config, else the directory name with each underscore
+     * turned into a hyphen, as DDEV names a project by default
+     * (pkg/ddevapp/config.go `NormalizeProjectName(filepath.Base(app.AppRoot))`;
+     * pkg/ddevapp/ddevapp.go `NormalizeProjectName()` replaces `_` with `-`).
      *
      * @author michtio
      */
@@ -155,7 +158,11 @@ final class RunnerGuidelinePlanner implements Planner
     {
         $name = $project->ddevConfig()['name'] ?? null;
 
-        return 'ddev-'.(is_string($name) && $name !== '' ? $name : basename($project->root)).'-web';
+        if (! is_string($name) || $name === '') {
+            $name = str_replace('_', '-', basename($project->root));
+        }
+
+        return 'ddev-'.$name.'-web';
     }
 
     /**
