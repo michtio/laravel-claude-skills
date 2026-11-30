@@ -28,7 +28,7 @@ A heading may carry a title after a colon or a dash (`## R5: Reject unknown stat
 
 Then two more sections:
 
-- `## Pointers`: file paths the builder reads before it writes code (the project's conventions and known pitfalls).
+- `## Pointers`: file paths the builder reads before it writes code (the project's conventions and known pitfalls); for the gated flow, `laravel-gated-build`'s `references/as-builder.md`, never the skill itself, which is written for the main session.
 - `## Rules`: always these five.
   - Never edit a gate file.
   - Stop at a passing gate.

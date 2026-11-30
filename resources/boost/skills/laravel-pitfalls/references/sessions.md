@@ -60,6 +60,11 @@ A per-route middleware that enforces state and records it when missing ("signed 
 - Its actions store no challenge: the bundled routes keep the options in the session and pull them, but when your app calls the actions itself, single use of the options is your app's job.
 - Its passkey management routes use `password.confirm` by default (`passkeys.management_middleware`), with the global timeout of pitfall 2, and its events (`PasskeyVerified`, `PasskeyRegistered`) carry the user model with `SerializesModels`, so a queued listener carries only the class and key and reloads the user in the worker (see [queued payloads](queued-payloads.md)).
 
+## Pitfall 8: email verification on the base User model
+
+- Laravel's base `Illuminate\Foundation\Auth\User` uses the `MustVerifyEmail` trait without implementing the contract, so every user model that extends it has `hasVerifiedEmail()` and `markEmailAsVerified()`: decide whether a model verifies email with `instanceof Illuminate\Contracts\Auth\MustVerifyEmail` (only a model that implements the contract opted in), as Laravel's own verification listener does, never the trait or a check that the methods exist, which treats every user model as verifying.
+- `markEmailAsVerified()` only saves `email_verified_at` and dispatches no `Illuminate\Auth\Events\Verified` event; `EmailVerificationRequest::fulfill()` dispatches it after the call, so code that verifies another way (a magic link, an admin action) dispatches it itself: the caller's job, `event(new Verified($user))`.
+
 ## How to test it
 
 - Remember me: a feature test that sets the recaller cookie with `withCredentials()` (JSON helpers send no cookies otherwise; see [testing](testing.md)) and asserts the listener's effect, once for a fresh sign-in and once for the cookie.

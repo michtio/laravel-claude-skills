@@ -8,6 +8,8 @@ when_to_use: Main session only (laravel-builder never runs it). Use only when .a
 
 The main session runs this for one slice: the package's gate flow (gate writer, lock checks, checker gate, 3-round cap) with the build handed to the profile's outside builders, in order, and `laravel-builder` last. Protocol: `docs/outside-builders.md`; brief and hand-back formats: `docs/brief-format.md`. Both, and the scripts, ship in the package: `vendor/michtio/laravel-claude-skills/` in a Composer install (`<pkg>` below), else the package checkout.
 
+Main session only; running as the builder: `references/as-builder.md`; checkouts and sibling builds: `references/orchestrator.md`.
+
 The build never stops silently: every skip, failure, fallback and skipped gate goes in the report.
 
 ## 1. Preconditions
@@ -63,13 +65,13 @@ In every round, in this order:
 
 ## 6. Checker gate
 
-Start `laravel-review-checker` on the outside builder's result, as for the package's own builder (`laravel-claude-skills:laravel-review-checker` when the package is a plugin). Size the commits with `git diff --numstat <base>..HEAD`. Sensitive paths: [references/checker.md](references/checker.md).
+Start `laravel-review-checker` on the outside builder's result, as for the package's own builder (`laravel-claude-skills:laravel-review-checker` when the package is a plugin). Size the commits with `git diff --numstat <base>..HEAD`.
 
 - 50 lines or more: security and conventions, in one checker.
 - Under 50 lines, anything sensitive: the security lens.
 - Under 50 lines, nothing sensitive: the conventions lens. Outside work always gets a checker.
 
-Brief, agent cap and severities: [references/checker.md](references/checker.md). A hand-back with `Checker: not run (caller forbids agents)`: you start `laravel-review-checker` on it.
+Sensitive paths, brief, agent cap and severities: [references/checker.md](references/checker.md). A hand-back with `Checker: not run (caller forbids agents)`: you start `laravel-review-checker` on it.
 
 ## 7. Fix rounds
 
@@ -78,8 +80,6 @@ A round sends the problems back to the same builder: append `## Findings (round 
 ## 8. Fallback: laravel-builder
 
 When every outside builder failed, timed out, was unavailable, was disqualified or was not confirmed, reset and start `laravel-builder` (`laravel-claude-skills:laravel-builder` when the package is a plugin), which builds the slice from the same brief: give it the spec paths, the slice, its R ids and acceptance criteria and `<work>/brief.md`, and in the locked flow the gate commit and gate files, so it starts no second gate writer. Pass no `model`. It runs its own checker gate and round caps. Write its hand-back lines to `<work>/handback-laravel-builder.md`, run `handback_check.py` on it, and rerun section 5's lock checks and gate yourself.
-
-Running as the builder yourself: [references/as-builder.md](references/as-builder.md).
 
 ## 9. Report
 
