@@ -23,8 +23,11 @@ use Michtio\LaravelClaudeSkills\Setup\Project;
  * it names Boost's `tinker` MCP tool first and gives the raw tinker form
  * (Project::rawArtisan()), which `ddev exec` does not expand a `$` in, and
  * says that a command with shell metacharacters goes in one double-quoted string
- * (tests/Profile/RunnerQuotingTest.php) and how to pass several paths held in a
- * variable (tests/Profile/RunnerPathListTest.php).
+ * (tests/Profile/RunnerQuotingTest.php), how to pass several paths held in a
+ * variable (tests/Profile/RunnerPathListTest.php) and how a zsh host loop splits
+ * a value. Every guideline it writes says to clear a stale Larastan result cache
+ * once before calling the analyzer broken
+ * (tests/Profile/RunnerHostLoopAndLarastanCacheTest.php).
  *
  * @author michtio
  */
@@ -103,12 +106,14 @@ final class RunnerGuidelinePlanner implements Planner
             $lines[] = '- PHP scripts: instead of `php <script>`, run `ddev exec php <script>`.';
             $lines[] = '- Shell metacharacters: `ddev exec` hands its arguments to the container\'s `bash -c` with the quotes gone, so a command with a pipe, `;`, `&`, `<` or `>` goes in one double-quoted string, for example `ddev exec "vendor/bin/pest --filter=\'A|B\'"`.';
             $lines[] = '- Several paths in a variable: zsh does not split a variable into words, so `ddev exec vendor/bin/pint $F` passes the path list as one argument; write the paths out, or put the command in one string in double quotes, `ddev exec "vendor/bin/pint $F"`, which the container\'s bash splits.';
+            $lines[] = '- Host loops: a zsh loop does not split a variable either, so `for e in "mariadb db 3306"; do set -- $e` gives the script one argument; call the script once per value with literal arguments, or split the value explicitly with `set -- ${=e}`.';
             $lines[] = '- The Laravel Boost MCP server already runs inside DDEV (see `.mcp.json`); use its tools as usual.';
         } else {
             $lines[] = '- Composer, npm and vendor binaries run as usual from the package root.';
             $lines[] = '- The Laravel Boost MCP server runs through `php vendor/bin/testbench boost:mcp` with `'.Project::PACKAGE_ENV.'` in its `env` (see `.mcp.json`); use its tools as usual.';
         }
 
+        $lines[] = '- Larastan: when an analysis stops with `Undefined constant "Larastan\\Larastan\\LARAVEL_VERSION"`, the result cache is likely stale (often after a Larastan update): run `'.$project->vendorBin().'phpstan clear-result-cache` once, then analyse again, before calling PHPStan broken.';
         $lines[] = '';
         $lines[] = 'This file is written by `claude-skills:setup` and refreshed when the runner changes. Put project notes in another file under `.ai/guidelines/`.';
 
