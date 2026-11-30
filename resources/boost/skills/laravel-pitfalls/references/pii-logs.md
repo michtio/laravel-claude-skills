@@ -30,6 +30,10 @@ Context::addHidden('customer_id', $order->customer_id); // reaches queued jobs, 
 
 Exceptions carry context too: an exception's `context()` array is merged into the log entry when it is reported, so the same rule applies to what you put there.
 
+Traces carry arguments too:
+
+- `#[\SensitiveParameter]` redacts only the frames of code you own: a vendor call that receives a secret as a plain string (a QR writer given an `otpauth://` URI with the secret inside) prints it in its own frames of the trace when it throws. Mark your own wrappers, and treat each vendor call that receives a secret as a leak path: catch around it and rethrow a new exception without the previous one, or accept the risk and document it.
+
 ## Pitfall 2: personal data in an audit trail
 
 An audit or event log is kept longer than anything else, sometimes years, and is often append-only or hash-chained, so it cannot be cleaned up later. A name, email address, IP or user agent written there stays for the full retention period.

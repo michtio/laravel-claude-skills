@@ -80,6 +80,8 @@ Return `plan.md`, headed with its intended path next to its PRD, with frontmatte
 - Ask what authorization each new door needs (guest, any user, a policy ability, an admin) instead of assuming it.
 - An architecture decision that names a development service (Redis, a search engine, a mail catcher) comes with a slice that installs it (the DDEV add-on, the CI service), before the first slice that needs it.
 - Flag migration safety (locks on large tables, irreversible down steps), data that must be backfilled, and config or env keys a slice adds.
+- A verification grep that must find nothing is scoped to the code (`src resources`) or excludes the slice's gate files: a locked test's failure message may name the forbidden token, so a grep over `tests` fails on a correct build.
+- When a slice adds a precondition to a call an earlier slice shipped, grep the locked tests for its callers and list the amendment (and the helper it adds) in the slice block before the gate, so the gate writer does not find them by running the full suite.
 - A consolidation block states whether user-visible message text may change (otherwise it counts as behavior).
 - A `ddev exec` gate command with shell metacharacters (a pipe, `;`, `&`) is written as one double-quoted string: `ddev exec "vendor/bin/pest --filter='A|B'"`.
 - A package's route gate runs `route:list --json` (`ddev exec vendor/bin/testbench route:list --json`): in a Testbench package with no App namespace the text form fails with `Unable to detect application namespace.`

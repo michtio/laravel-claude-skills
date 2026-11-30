@@ -12,6 +12,7 @@ use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\DdevDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\BoostCommandsSource;
 use Michtio\LaravelClaudeSkills\Setup\FileChange;
+use Michtio\LaravelClaudeSkills\Setup\InstalledPack;
 use Michtio\LaravelClaudeSkills\Setup\InstalledSkills;
 use Michtio\LaravelClaudeSkills\Setup\WorkbenchImports;
 use Michtio\LaravelClaudeSkills\Setup\FileWriter;
@@ -22,6 +23,7 @@ use Michtio\LaravelClaudeSkills\Setup\Planners\ComposerScriptPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\CoreOverridePlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\CreatedOnceFilePlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\DdevDatabasePlanner;
+use Michtio\LaravelClaudeSkills\Setup\Planners\BoostUpdatePlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\HooksPathPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\LarastanPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\McpPlanner;
@@ -72,7 +74,9 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  *
  * It also compares the pack skills Boost installed under `.claude/skills/` with the
  * package's copy (InstalledSkills) and names each missing or stale file with
- * `boost:update` in the runner's form; it never writes there. With --check in a
+ * `boost:update` in the runner's form, planned as a consented action
+ * (BoostUpdatePlanner); it never writes there itself. Every run prints the installed
+ * pack version and the commands that move it forward (InstalledPack). With --check in a
  * package it asks BoostCommandsSource for the `boost` commands and says so when there
  * are none.
  *
@@ -232,7 +236,7 @@ final class SetupCommand extends Command
             $plan = SetupPlan::build(
                 $project,
                 [...$this->planners($profile), $phpstan],
-                [new HooksPathPlanner(), new MonitoringPlanner((string) $options['monitoring']), new LarastanPlanner($phpstan)],
+                [new HooksPathPlanner(), new MonitoringPlanner((string) $options['monitoring']), new LarastanPlanner($phpstan), new BoostUpdatePlanner()],
                 $profile->steps(),
             );
             $phpstanNotice = $phpstan->notice($project);
@@ -262,6 +266,12 @@ final class SetupCommand extends Command
 
         foreach (Advisories::lines($project, $options['ci'] === true) as $advisory) {
             $this->warn(OutputFormatter::escape($advisory));
+        }
+
+        $packLine = InstalledPack::line($project);
+
+        if ($packLine !== null) {
+            $this->line(OutputFormatter::escape($packLine));
         }
 
         $staleSkills = InstalledSkills::stale($root);

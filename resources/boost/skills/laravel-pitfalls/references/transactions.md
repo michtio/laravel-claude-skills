@@ -128,6 +128,10 @@ Two PostgreSQL traps that MySQL and MariaDB do not show, both found in a per-cal
 - `DB::transaction()` inside a caller's open transaction makes a savepoint; on PostgreSQL each savepoint that writes keeps a subtransaction lock until the top-level commit, so 10,000 calls in one caller transaction fail with `out of shared memory` (the `max_locks_per_transaction` pool runs out). In a hot path a caller may wrap, run the closure directly when `DB::transactionLevel()` is above 0, and open a transaction only when none is open.
 - On a table created and filled in one transaction (no statistics yet), PostgreSQL plans `kind IN (...) AND (member_id = ? OR subject = ?)` on an index prefix and scans every row per call; write hot predicates as a `UNION ALL` of per-kind equality branches, which use the full indexes without statistics, and time the PostgreSQL suite so a plan like this shows as a slow run.
 
+## Pitfall 6: side effects after a commit that removed the old state
+
+- Events, sync listeners and a session end that run after a commit that already removed the old state strand the caller when one throws: a sync listener that throws loses the freshly generated one-time codes the caller never received, and a failed session end leaves a security setting turned off with no audit record. Keep each such side effect inside the all-or-nothing unit (the transaction), or contain it so the call completes with a record of what failed; the gate is one throwing listener per side effect, asserting all-or-nothing or completed with a record (see [single use and counters](single-use-and-counters.md), Pitfall 8, for a claim burned by a side effect that failed).
+
 ## How to test it
 
 Fake the side effect, make the transaction fail after the point where the call is made, and assert nothing went out:

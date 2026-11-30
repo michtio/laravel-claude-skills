@@ -17,7 +17,7 @@ use SplFileInfo;
  * current when it equals the pack file or the pack file as that formatter writes it
  * (when Boost is installed), with CRLF read as LF on the installed side. A file
  * symlink is read through to its content; a dangling one is stale. A pack skill with
- * no directory there is not checked (Boost has not installed it). Read-only: the fix is Boost's own `boost:update`, and the
+ * no directory there is not checked (Boost has not installed it). Read-only: the fix is Boost's own `boost:update` (BoostUpdatePlanner plans it), and the
  * setup never writes into files Boost generates (R4). Proven by
  * tests/Profile/InstalledSkillsCheckTest.php.
  *
@@ -98,7 +98,7 @@ final class InstalledSkills
         return [
             'Installed skills differ from this package\'s copy (missing or stale; the setup never writes them):',
             ...array_map(static fn (string $path): string => '  '.$path, $stale),
-            'Run `'.$project->artisan().' boost:update` to refresh them.',
+            'Boost\'s own `'.$project->artisan().' boost:update` refreshes them, planned below as an action.',
         ];
     }
 

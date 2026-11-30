@@ -115,6 +115,10 @@ A throttle that keeps its count and its window start as two cache keys has a gap
 
 - A store that burns a link by replacing its token hash (with a claim value) keeps no row under that hash, so a second consume of the same link finds no row and the store reports it `unknown`, never `already_used`: the consumer passes the store's reason on as given to its internal result and its log, while the reply the user sees stays the same for every reason (see Pitfall 5's decoy rule: a reply that varies by reason tells callers which links exist), and a gate expects the reason the store's burn produces, never the one a store that flags used rows would give.
 
+## Pitfall 13: a throttle counted after the check
+
+- A throttle that guards a check (a one-time code, a password, a recovery code) reserves its slot atomically before the check (an atomic add plus increment, or a guarded UPDATE, refusing over the limit before anything is checked) and gives it back on a pass; never count a failure only after the check: a parallel burst has every attempt checked before any failure is counted, so guesses per window equal the concurrency, not the limit. Prove it with the throttle racer in [testing](testing.md).
+
 ## How to test it
 
 - Atomicity without a shared service in CI: interleave at every store step. Wrap the store in a recording double that, before each store operation of the first request in turn (every store step), runs a complete second request. Every cut must give exactly one success. The double's `add` must be atomic, as on a real driver, or the test proves the double wrong instead of the code. A blocking `block()` lock waits in-process (the second request would block the test forever), so this recipe pins non-blocking locks and atomic adds only.
