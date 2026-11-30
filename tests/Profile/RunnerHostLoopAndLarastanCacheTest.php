@@ -42,7 +42,7 @@ it('tells a DDEV project that a zsh host loop splits a variable only with ${=var
         ->and(preg_match('/\b(once per|one call per|each)\b/i', $lines[0]))->toBe(1);
 })->with(['app', 'package'])->group('R63', 'AC119');
 
-it('tells the project to clear a stale Larastan result cache once before calling PHPStan broken', function (string $fixture, bool $ddev, string $command) {
+it('tells the project to clear a stale Larastan result cache once before calling the analyzer broken', function (string $fixture, bool $ddev, string $command) {
     $dir = $this->project($fixture, ddev: $ddev);
 
     $this->setupRun($dir, ['--yes' => true]);
