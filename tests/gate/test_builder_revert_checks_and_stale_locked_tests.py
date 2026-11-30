@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from skill_content import agent, line_in, section  # noqa: E402
+from builder_procedures import builder_rules, builder_rules_section  # noqa: E402  (S12n amendment)
 
 
 def builder(test: unittest.TestCase) -> str:
@@ -30,8 +31,8 @@ class RevertCheckedAgainstTheCopies(unittest.TestCase):
     """R41, AC65 (row 395): each reverted file differs from its saved copy, checked with cmp, never git status."""
 
     def test_the_revert_is_checked_file_by_file_against_the_saved_copies(self):
-        body = section(builder(self), "Revert-to-prove")
-        self.assertTrue(body, "agents/laravel-builder.md has no `## Revert-to-prove` section")
+        body = builder_rules_section(self, "Revert-to-prove")  # S12n amendment: agent file plus reference
+        self.assertTrue(body.strip(), "agents/laravel-builder.md has no `## Revert-to-prove` section")
         line = line_in(self, body, r"\bbash\b", r"\barray", r"!\s*cmp -s", r"\bcop(y|ies)\b",
                        label="before the red is read, each reverted file differs from its saved copy "
                              "(! cmp -s <copy> <path>), never a git status check")
