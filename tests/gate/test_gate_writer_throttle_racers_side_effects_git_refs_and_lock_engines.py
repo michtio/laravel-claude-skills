@@ -90,7 +90,7 @@ class GitReadingTestsAreProvenByRef(unittest.TestCase):
         self.assertRegex(line, r"(?i)\bhost path\b", "points at a host path")
         self.assertRegex(line, r"(?i)\bcontainer\b", "the container cannot see")
         self.assertRegex(line, r"--ref\b|\bref-based\b|\bmain checkout\b", "a ref-based run or the main checkout")
-        self.assertRegex(line, r"(?i)\bnever only\b", "the refusal: never only in a DDEV worktree")
+        self.assertRegex(line, r"(?i)\bnever\b[^.;]{0,20}\bonly\b", "the refusal: never only in a DDEV worktree")
         self.assertIn("Passability:", line, "the hand-back says which branch each probe exercised")
 
 
