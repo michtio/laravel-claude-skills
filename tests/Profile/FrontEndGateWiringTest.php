@@ -26,8 +26,6 @@ use Michtio\LaravelClaudeSkills\Tests\Support\OwnProjectFiles;
 const FRONT_END_KINDS = [
     'Vitest in devDependencies, host' => ['vitest-dev', false],
     'Vitest in dependencies, DDEV' => ['vitest-prod', true],
-    'only resources/js, host' => ['resources-js', false],
-    'only resources/js, DDEV' => ['resources-js', true],
 ];
 
 it('adds npm run test to the one gate command of a project with a front end, in the same form on every runner', function (string $kind, bool $ddev) {
@@ -71,7 +69,17 @@ it('adds npm run test to a scripts.test that already has other npm steps, keepin
         ->and(OwnProjectFiles::inOrder($own, $steps))->toBeTrue()
         ->and($steps)->toContain('bash .githooks/gitleaks-check')
         ->and(count($steps))->toBe(count($own) + 2);
-})->with(['Vitest in package.json' => ['vitest-dev'], 'only resources/js' => ['resources-js']])->group('R92', 'AC197');
+})->with(['Vitest in package.json' => ['vitest-dev']])->group('R92', 'AC197');
+
+it('adds no npm run test step to a project with resources/js and no package.json, on every runner', function (bool $ddev) {
+    $dir = $this->project('app', ddev: $ddev);
+    FrontEndProject::install($dir, 'resources-js');
+
+    [$code] = $this->setupRun($dir, ['--yes' => true]);
+
+    expect($code)->toBe(0)
+        ->and(FrontEndProject::steps($dir))->not->toContain(FrontEndProject::STEP);
+})->with(['host' => [false], 'DDEV' => [true]])->group('R92', 'AC197');
 
 it('does not add npm run test a second time to a scripts.test that already runs it', function () {
     $dir = $this->project('app');
