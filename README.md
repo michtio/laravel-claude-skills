@@ -10,6 +10,15 @@ The project setup (`claude-skills:setup`) reads an optional profile, `.ai/skills
 
 ## Install
 
+The agents (planner, gate writer, builder, reviewers and debugger) ship only as a Claude Code plugin, never through Composer or Boost, so add the plugin first. In Claude Code, run:
+
+```text
+/plugin marketplace add michtio/laravel-claude-skills
+/plugin install laravel-claude-skills@laravel-claude-skills
+```
+
+The marketplace serves the plugin from this repository's default branch. The Composer package and Boost then deliver the skills, the checks and the setup command, in the steps below.
+
 The order matters, and it differs a little per project kind. Each kind runs the setup, then `boost:install`, then the setup again. Boost's `boost:install` leaves `.mcp.json` reset to its own host command (`php artisan boost:mcp`), so the second setup run puts the runner's command back; `--check` then confirms nothing is left to change. The setup also creates an empty `CLAUDE.md` when the project has none: Boost writes its guidelines to `AGENTS.md` when `CLAUDE.md` is missing, and Claude Code would then never read them. The setup never edits a `CLAUDE.md` that exists.
 
 ### Requiring the unreleased pack
@@ -44,7 +53,7 @@ ddev composer require --dev "michtio/laravel-claude-skills:dev-develop"
 {"agents": ["claude_code"], "packages": ["michtio/laravel-claude-skills"], "cloud": false}
 ```
 
-The steps below run `boost:install --guidelines --skills --mcp --no-interaction`, which needs that seed. To answer Boost's prompts yourself instead, drop the flags from that line. The install blocks pass `--yes` to both setup runs, so they run unattended; drop it to review the plan and confirm at the prompt. Without a TTY a run without `--yes` writes nothing and exits 2. After the first setup on DDEV, `ddev restart` builds the gitleaks web image and runs the hook that creates the test database; the setup prints that line when it writes either file.
+The steps below run `boost:install --guidelines --skills --mcp --no-interaction`, which needs that seed. To answer Boost's prompts yourself instead, drop the flags from that line. The install blocks pass `--yes` to both setup runs, so they run unattended; drop it to review the plan and confirm at the prompt. The setup merges into what the project has and never replaces it: an existing commit hook and `.gitleaks.toml` stay as they are, `scripts.test` keeps its steps and gets only the missing gate steps, and the PHPUnit file keeps the test database it pins (a pin that names the development database is the one it changes, with `--yes` too). `--yes` never replaces a file you changed: it shows the diff, leaves the file and says so; name the file with `--replace=<path>` (repeatable) to replace it, or run without `--yes` and confirm. Without a TTY a run without `--yes` writes nothing and exits 2. After the first setup on DDEV, `ddev restart` builds the gitleaks web image and runs the hook that creates the test database; the setup prints that line when it writes either file.
 
 ### An app
 
@@ -105,7 +114,7 @@ Boost decides whether its guidelines enforce tests with `config('boost.enforce_t
 
 ### After the install
 
-The agents ship as a Claude Code plugin, separately from the skills. In Claude Code, run:
+The agents ship only as a Claude Code plugin, separately from the skills. If you skipped the first step of [Install](#install), run in Claude Code:
 
 ```text
 /plugin marketplace add michtio/laravel-claude-skills
