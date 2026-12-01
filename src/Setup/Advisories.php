@@ -39,6 +39,11 @@ use Symfony\Component\Yaml\Yaml;
  *   by tests/Profile/PathRepositoryAdvisoryTest.php and
  *   tests/Profile/PathRepositoryShapesTest.php.
  *
+ * - A front end with nothing to run: a project with a `resources/js` directory
+ *   whose `package.json` is missing or has no `test` script and lists no Vitest
+ *   (so the setup adds none): the `npm run test` step of the gate command fails
+ *   until one exists. Proven by tests/Profile/FrontEndSetupTest.php.
+ *
  * Proven by tests/Profile/S9d1OutputTest.php: "warns when Boost wrote into the
  * @testbench skeleton", "prints the runner-form boost:update", "warns when
  * test_database ddev moves a package suite", "names every workflow it does not
@@ -104,6 +109,7 @@ final class Advisories
             self::runnerGuideline($project),
             self::movedSuite($project),
             self::workflowsWithoutDatabase($project),
+            self::frontEndWithoutTests($project),
             ...($ci ? self::pathRepositories($project) : []),
         ]));
     }
@@ -137,6 +143,25 @@ final class Advisories
         }
 
         return $lines;
+    }
+
+    /**
+     * The line for a front end whose `npm run test` step has nothing to run, or null:
+     * the project has a `resources/js` directory, and its `package.json` is missing or
+     * has no `test` script and no Vitest (with Vitest the setup adds the script).
+     *
+     * @author michtio
+     */
+    public static function frontEndWithoutTests(Project $project): ?string
+    {
+        if (! is_dir($project->root.'/resources/js') || $project->usesVitest() || $project->hasNpmTestScript()) {
+            return null;
+        }
+
+        return sprintf(
+            'resources/js is a front end, so the gate command runs `npm run test`, but %s: the step fails until a `test` script exists. Add Vitest and a `test` script (`vitest run`) to package.json; see the front-end testing reference of laravel-gated-build.',
+            is_file($project->root.'/package.json') ? 'package.json has no `test` script and lists no Vitest' : 'the project has no package.json',
+        );
     }
 
     /**

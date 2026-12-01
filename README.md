@@ -125,6 +125,8 @@ The setup prints these two commands on every run until the project's `.claude/se
 
 When the DDEV PHP version changes (`php_version` in `.ddev/config.yaml`), run `boost:update` (`ddev artisan boost:update`, or `ddev exec env APP_DEBUG=true php vendor/bin/testbench boost:update` in a package): Boost's guidelines in `CLAUDE.md` keep naming the old PHP version until Boost composes them again. For an app with `"ci": true` and `"php_matrix": "auto"`, also rerun the setup: its CI workflow takes the PHP version from DDEV and refreshes it. A package matrix and a `php_matrix` list do not follow DDEV.
 
+A project with a front end (Vitest in `package.json`, or a `resources/js` directory) gets `npm run test` in the same gate command, and, with `"ci": true`, Node set up and `npm ci` in the workflow before it; a `package.json` with Vitest and no `test` script gets `"test": "vitest run"`. See [Front end](docs/profile.md#front-end) in the profile docs and the front-end testing reference of the `laravel-gated-build` skill.
+
 Every setup run also prints suggested `.claude/settings.json` permissions for the project; the setup never writes that file.
 
 A gated pull request (one that carries a `test(gate):` gate commit) merges with a merge commit, never a squash: a squash rewrites the slice into one new commit and removes the gate commit that the lock check compares against, so the gate can no longer be proven untouched.

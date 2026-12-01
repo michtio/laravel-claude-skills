@@ -55,6 +55,12 @@ use Symfony\Component\Yaml\Yaml;
  *   auth.json and merges per host, the later source on top (composer 2.11.3,
  *   Factory::createComposer, Config::merge; tests/Profile/ComposerAuthPrecedenceTest.php
  *   pins the shape, tests/S12b/CONTRACT.md section 5);
+ * - front end: for a project with Vitest in package.json or a `resources/js` directory
+ *   (Project::hasFrontEnd(), R92), `actions/setup-node` (the version of `.nvmrc`, else
+ *   of `engines.node` in package.json, else `lts/*`) and `npm ci` run before the gate
+ *   step, whose `composer test` holds `npm run test` (ComposerScriptPlanner); with no
+ *   front end the workflow has neither (tests/Profile/FrontEndGateWiringTest.php,
+ *   tests/Profile/FrontEndSetupTest.php);
  * - gitleaks: installed from its release, the x64 or arm64 archive by `uname -m`,
  *   checksum verified, because the secret scan step of `composer test` fails in CI
  *   without it; any other architecture fails the step before a download
@@ -63,7 +69,8 @@ use Symfony\Component\Yaml\Yaml;
  * Actions, each on its latest major and Node 24, pinned to the major tag (checked
  * 2026-11-27 against each repository's latest release and its action.yml):
  * actions/checkout v7 (v7.0.1), shivammathur/setup-php v2 (2.40.0),
- * actions/cache v6 (v6.1.0). gitleaks 8.30.1 is its latest release on the same date.
+ * actions/cache v6 (v6.1.0); for a project with a front end, checked 2026-12-01,
+ * actions/setup-node v7 (v7.1.0, `using: 'node24'`). gitleaks 8.30.1 is its latest release on the same date.
  *
  * @author michtio
  */
@@ -89,6 +96,11 @@ final class WorkflowPlanner implements Planner
      * reads `COMPOSER_AUTH` when the profile sets `laravel.ci_composer_auth`.
      */
     private const INSTALL_RUN = '        run: composer install --no-interaction --no-progress --prefer-dist';
+
+    /**
+     * The action that sets Node up for a project with a front end, pinned to the major tag.
+     */
+    private const SETUP_NODE = 'actions/setup-node@v7';
 
     /**
      * The PHP version when composer.json names none.
@@ -352,6 +364,10 @@ final class WorkflowPlanner implements Planner
             '      - name: Install dependencies',
             self::INSTALL_RUN,
             '',
+        );
+        array_push($lines, ...$this->frontEndSteps($project));
+        array_push(
+            $lines,
             '      - name: Install gitleaks (the secret scan of composer test)',
             '        env:',
             '          GITLEAKS_VERSION: '.self::GITLEAKS_VERSION,
@@ -404,6 +420,41 @@ final class WorkflowPlanner implements Planner
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * The steps that set Node up and install its dependencies, for a project with a front
+     * end (Project::hasFrontEnd()), each followed by a blank line; none otherwise. The
+     * tests run in the gate step, `composer test`, which holds `npm run test` (R92). The
+     * Node version is the project's: `.nvmrc`, else `engines.node` of package.json, else
+     * the latest LTS. `npm ci` needs the project's package-lock.json.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    private function frontEndSteps(Project $project): array
+    {
+        if (! $project->hasFrontEnd()) {
+            return [];
+        }
+
+        $engines = $project->packageJson()['engines'] ?? null;
+
+        $version = match (true) {
+            is_file($project->root.'/.nvmrc') => '          node-version-file: .nvmrc',
+            is_array($engines) && is_string($engines['node'] ?? null) && $engines['node'] !== '' => '          node-version-file: package.json',
+            default => "          node-version: 'lts/*'",
+        };
+
+        return [
+            '      - uses: '.self::SETUP_NODE,
+            '        with:',
+            $version,
+            '',
+            '      - name: Install front-end dependencies',
+            '        run: npm ci',
+            '',
+        ];
+    }
 
     /**
      * The expression that reads the optional workflow variable for an env key

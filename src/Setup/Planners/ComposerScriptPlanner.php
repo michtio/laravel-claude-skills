@@ -19,8 +19,9 @@ use stdClass;
  * required, `pint --test` (laravel/pint),
  * `phpstan analyse --no-progress` (phpstan/phpstan or larastan/larastan), `pest`
  * (pestphp/pest; otherwise `@php artisan test` for an app or
- * `@php vendor/bin/testbench package:test` for a package), and always last
- * `bash .githooks/gitleaks-check`.
+ * `@php vendor/bin/testbench package:test` for a package), `npm run test` for a project
+ * with a front end (Project::hasFrontEnd(), R92; plain on every runner, since the gate
+ * command already runs inside it), and always last `bash .githooks/gitleaks-check`.
  *
  * Merged, never replaced (R9, R86): an existing `scripts.test` (a list, or one
  * command) keeps every step in its order, and each missing setup step is added after
@@ -41,6 +42,11 @@ final class ComposerScriptPlanner implements Planner
      * Path of the Composer manifest.
      */
     public const PATH = 'composer.json';
+
+    /**
+     * The front-end gate step, plain `npm run test` on every runner.
+     */
+    public const NPM_TEST = 'npm run test';
 
     // Public Methods
     // =========================================================================
@@ -92,7 +98,9 @@ final class ComposerScriptPlanner implements Planner
      * and each missing setup step inserted right after the last setup step found
      * before it (first when none is), so `config:clear` stays first and the secret
      * scan follows the test runner. A step counts as present by its tool (tool()):
-     * `vendor/bin/pest --parallel` is the `pest` step.
+     * `vendor/bin/pest --parallel` is the `pest` step; an npm step counts by its
+     * script, so `npm test -- --coverage` is the `npm run test` step and `npm run lint`
+     * is not (identity()).
      *
      * @param list<string> $own
      * @param list<string> $steps
@@ -105,7 +113,7 @@ final class ComposerScriptPlanner implements Planner
         $after = -1;
 
         foreach ($steps as $step) {
-            $at = array_search(self::tool($step), array_map(self::tool(...), $merged), true);
+            $at = array_search(self::identity($step), array_map(self::identity(...), $merged), true);
 
             if ($at === false) {
                 array_splice($merged, $after + 1, 0, [$step]);
@@ -148,6 +156,22 @@ final class ComposerScriptPlanner implements Planner
     }
 
     /**
+     * What makes two steps the same step: the tool (tool()), except for npm, where
+     * every script is its own step: `npm run test`, `npm test` and `npm run test --silent`
+     * all read `npm run test`, and `npm run lint` and `npm run test:unit` read their own.
+     *
+     * @author michtio
+     */
+    public static function identity(string $step): string
+    {
+        if (preg_match('/^npm\s+(?:run(?:-script)?\s+(?<script>\S+)|test)(?:\s|$)/', trim($step), $match) === 1) {
+            return 'npm run '.(($match['script'] ?? '') !== '' ? $match['script'] : 'test');
+        }
+
+        return self::tool($step);
+    }
+
+    /**
      * The gate steps for the project, in order.
      *
      * @return list<string>
@@ -170,6 +194,11 @@ final class ComposerScriptPlanner implements Planner
             $steps[] = 'pest';
         } else {
             $steps[] = $project->isPackage() ? '@php vendor/bin/testbench package:test' : '@php artisan test';
+        }
+
+        // The gate command already runs inside the runner, so the step carries no `ddev` prefix on any runner.
+        if ($project->hasFrontEnd()) {
+            $steps[] = self::NPM_TEST;
         }
 
         $steps[] = 'bash .githooks/gitleaks-check';

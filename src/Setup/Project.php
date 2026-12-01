@@ -527,6 +527,60 @@ final class Project
     }
 
     /**
+     * package.json decoded to arrays, or an empty array when absent or invalid.
+     *
+     * @return array<mixed>
+     * @author michtio
+     */
+    public function packageJson(): array
+    {
+        $file = $this->root.'/package.json';
+        $data = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
+
+        return is_array($data) && ! array_is_list($data) ? $data : [];
+    }
+
+    /**
+     * Whether package.json lists Vitest in dependencies or devDependencies.
+     *
+     * @author michtio
+     */
+    public function usesVitest(): bool
+    {
+        $package = $this->packageJson();
+
+        foreach (['dependencies', 'devDependencies'] as $section) {
+            if (is_array($package[$section] ?? null) && array_key_exists('vitest', $package[$section])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the project has a front end: Vitest in package.json, or a `resources/js` directory (R92).
+     *
+     * @author michtio
+     */
+    public function hasFrontEnd(): bool
+    {
+        return $this->usesVitest() || is_dir($this->root.'/resources/js');
+    }
+
+    /**
+     * Whether package.json has a `test` script, which `npm run test` needs.
+     *
+     * @author michtio
+     */
+    public function hasNpmTestScript(): bool
+    {
+        $scripts = $this->packageJson()['scripts'] ?? null;
+
+        return is_array($scripts) && array_key_exists('test', $scripts);
+    }
+
+    /**
      * Whether composer.json lists a package in require or require-dev.
      *
      * @author michtio
