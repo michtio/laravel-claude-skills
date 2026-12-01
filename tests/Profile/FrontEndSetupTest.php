@@ -132,6 +132,20 @@ it('leaves a package.json alone when it has a test script, has no Vitest, or doe
     'nothing' => ['none', null],
 ])->group('R92', 'AC197');
 
+it('adds no step and no Node setup when package.json has nothing for npm run test to run', function () {
+    $dir = $this->project('app');
+    FrontEndProject::install($dir, 'bundler-only');
+    mkdir($dir.'/resources/js', 0777, true);
+    file_put_contents($dir.'/resources/js/app.js', "import './bootstrap';\n");
+    $this->writeProfile($dir, FrontEndProject::CI_PROFILE);
+
+    [$code] = $this->setupRun($dir, ['--yes' => true]);
+
+    expect($code)->toBe(0)
+        ->and(FrontEndProject::steps($dir))->toBe(FrontEndProject::SETUP_STEPS)
+        ->and(FrontEndProject::nodeStep(FrontEndProject::workflowSteps($dir, ProfileTestCase::WORKFLOW)))->toBeNull();
+})->group('R92', 'AC197');
+
 it('reports a front end whose npm run test has nothing to run', function (string $kind, ?string $package, bool $reported) {
     $dir = $this->project('app');
     FrontEndProject::install($dir, $kind);
@@ -154,14 +168,21 @@ it('reports a front end whose npm run test has nothing to run', function (string
     'no front end' => ['none', null, false],
 ])->group('R92', 'AC197');
 
-it('names the resources/js and package.json problem in the plan output', function () {
+it('names the resources/js and package.json problem in the plan output, with what the setup did about the step', function (?string $package, string $says) {
     $dir = $this->project('app');
     FrontEndProject::install($dir, 'resources-js');
 
+    if ($package !== null) {
+        file_put_contents($dir.'/package.json', $package);
+    }
+
     [, $output] = $this->setupRun($dir, ['--check' => true]);
 
-    expect($output)->toContain('resources/js')->toContain('no package.json');
-})->group('R92', 'AC197');
+    expect($output)->toContain('resources/js')->toContain($says);
+})->with([
+    'no package.json: the step is in the gate and fails' => [null, 'fails until one with a `test` script exists'],
+    'a package.json with nothing to run: no step' => ['{"scripts": {"build": "vite build"}}', 'adds no `npm run test` step'],
+])->group('R92', 'AC197');
 
 it('reads the Node version of the workflow from .nvmrc, then engines of package.json, else the latest LTS', function (?string $nvmrc, ?string $engines, string $expected) {
     $dir = $this->project('app');

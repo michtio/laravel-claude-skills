@@ -40,9 +40,9 @@ use Symfony\Component\Yaml\Yaml;
  *   tests/Profile/PathRepositoryShapesTest.php.
  *
  * - A front end with nothing to run: a project with a `resources/js` directory
- *   whose `package.json` is missing or has no `test` script and lists no Vitest
- *   (so the setup adds none): the `npm run test` step of the gate command fails
- *   until one exists. Proven by tests/Profile/FrontEndSetupTest.php.
+ *   whose `package.json` is missing (the gate keeps the `npm run test` step, which
+ *   fails until the file exists) or has no `test` script and lists no Vitest (the
+ *   gate gets no step). Proven by tests/Profile/FrontEndSetupTest.php.
  *
  * Proven by tests/Profile/S9d1OutputTest.php: "warns when Boost wrote into the
  * @testbench skeleton", "prints the runner-form boost:update", "warns when
@@ -146,9 +146,10 @@ final class Advisories
     }
 
     /**
-     * The line for a front end whose `npm run test` step has nothing to run, or null:
-     * the project has a `resources/js` directory, and its `package.json` is missing or
-     * has no `test` script and no Vitest (with Vitest the setup adds the script).
+     * The line for a front end that has no `test` script for `npm run test`, or null: the
+     * project has a `resources/js` directory, lists no Vitest (with Vitest the setup adds
+     * the script) and its `package.json` is missing (the gate keeps the step, which fails
+     * until the file exists) or has no `test` script (the gate gets no step).
      *
      * @author michtio
      */
@@ -158,10 +159,11 @@ final class Advisories
             return null;
         }
 
-        return sprintf(
-            'resources/js is a front end, so the gate command runs `npm run test`, but %s: the step fails until a `test` script exists. Add Vitest and a `test` script (`vitest run`) to package.json; see the front-end testing reference of laravel-gated-build.',
-            is_file($project->root.'/package.json') ? 'package.json has no `test` script and lists no Vitest' : 'the project has no package.json',
-        );
+        $outcome = is_file($project->root.'/package.json')
+            ? 'package.json has no `test` script and lists no Vitest, so the setup adds no `npm run test` step to the gate command'
+            : 'the project has no package.json, so the `npm run test` step of the gate command fails until one with a `test` script exists';
+
+        return 'resources/js is a front end, but '.$outcome.'. Add Vitest and a `test` script (`vitest run`) to package.json; see the front-end testing reference of laravel-gated-build.';
     }
 
     /**

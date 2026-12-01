@@ -20,8 +20,9 @@ use stdClass;
  * `phpstan analyse --no-progress` (phpstan/phpstan or larastan/larastan), `pest`
  * (pestphp/pest; otherwise `@php artisan test` for an app or
  * `@php vendor/bin/testbench package:test` for a package), `npm run test` for a project
- * with a front end (Project::hasFrontEnd(), R92; plain on every runner, since the gate
- * command already runs inside it), and always last `bash .githooks/gitleaks-check`.
+ * with a front end that has tests to run (Project::runsFrontEndTests(), R92; plain on
+ * every runner, since the gate command already runs inside it), and always last
+ * `bash .githooks/gitleaks-check`.
  *
  * Merged, never replaced (R9, R86): an existing `scripts.test` (a list, or one
  * command) keeps every step in its order, and each missing setup step is added after
@@ -197,7 +198,7 @@ final class ComposerScriptPlanner implements Planner
         }
 
         // The gate command already runs inside the runner, so the step carries no `ddev` prefix on any runner.
-        if ($project->hasFrontEnd()) {
+        if ($project->runsFrontEndTests()) {
             $steps[] = self::NPM_TEST;
         }
 

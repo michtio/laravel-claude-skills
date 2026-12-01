@@ -55,12 +55,12 @@ use Symfony\Component\Yaml\Yaml;
  *   auth.json and merges per host, the later source on top (composer 2.11.3,
  *   Factory::createComposer, Config::merge; tests/Profile/ComposerAuthPrecedenceTest.php
  *   pins the shape, tests/S12b/CONTRACT.md section 5);
- * - front end: for a project with Vitest in package.json or a `resources/js` directory
- *   (Project::hasFrontEnd(), R92), `actions/setup-node` (the version of `.nvmrc`, else
- *   of `engines.node` in package.json, else `lts/*`) and `npm ci` run before the gate
- *   step, whose `composer test` holds `npm run test` (ComposerScriptPlanner); with no
- *   front end the workflow has neither (tests/Profile/FrontEndGateWiringTest.php,
- *   tests/Profile/FrontEndSetupTest.php);
+ * - front end: for a project whose gate runs `npm run test` (Vitest in package.json, or a
+ *   `resources/js` directory; Project::runsFrontEndTests(), R92), `actions/setup-node`
+ *   (the version of `.nvmrc`, else of `engines.node` in package.json, else `lts/*`) and
+ *   `npm ci` run before the gate step, whose `composer test` holds `npm run test`
+ *   (ComposerScriptPlanner); with no such step the workflow has neither
+ *   (tests/Profile/FrontEndGateWiringTest.php, tests/Profile/FrontEndSetupTest.php);
  * - gitleaks: installed from its release, the x64 or arm64 archive by `uname -m`,
  *   checksum verified, because the secret scan step of `composer test` fails in CI
  *   without it; any other architecture fails the step before a download
@@ -422,8 +422,8 @@ final class WorkflowPlanner implements Planner
     // =========================================================================
 
     /**
-     * The steps that set Node up and install its dependencies, for a project with a front
-     * end (Project::hasFrontEnd()), each followed by a blank line; none otherwise. The
+     * The steps that set Node up and install its dependencies, for a project whose gate
+     * runs `npm run test` (Project::runsFrontEndTests()), each followed by a blank line; none otherwise. The
      * tests run in the gate step, `composer test`, which holds `npm run test` (R92). The
      * Node version is the project's: `.nvmrc`, else `engines.node` of package.json, else
      * the latest LTS. `npm ci` needs the project's package-lock.json.
@@ -433,7 +433,7 @@ final class WorkflowPlanner implements Planner
      */
     private function frontEndSteps(Project $project): array
     {
-        if (! $project->hasFrontEnd()) {
+        if (! $project->runsFrontEndTests()) {
             return [];
         }
 

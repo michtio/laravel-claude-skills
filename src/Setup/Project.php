@@ -569,6 +569,22 @@ final class Project
     }
 
     /**
+     * Whether the gate command runs `npm run test`: the project has a front end and the
+     * step has something to run. It has when package.json lists Vitest (the setup adds
+     * the `test` script) or has a `test` script of its own; with no package.json at all
+     * the step is kept (R92 names the front end, and the setup reports the missing file);
+     * with a package.json that lists no Vitest and has no `test` script (a stock
+     * Laravel skeleton) it is not, since the step would fail every run.
+     *
+     * @author michtio
+     */
+    public function runsFrontEndTests(): bool
+    {
+        return $this->hasFrontEnd()
+            && (! is_file($this->root.'/package.json') || $this->usesVitest() || $this->hasNpmTestScript());
+    }
+
+    /**
      * Whether package.json has a `test` script, which `npm run test` needs.
      *
      * @author michtio
