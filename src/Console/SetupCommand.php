@@ -331,7 +331,7 @@ final class SetupCommand extends Command
         $databaseNotice = (new DdevDatabasePlanner())->notice($project);
 
         if ($databaseNotice !== null) {
-            $this->warn($databaseNotice);
+            $this->warn(OutputFormatter::escape($databaseNotice));
         }
 
         $printout->agentsInstall($root);
@@ -420,7 +420,9 @@ final class SetupCommand extends Command
         );
 
         foreach (array_diff($replace, $held) as $path) {
-            $this->warn(OutputFormatter::escape('--replace='.$path.': the setup does not replace that file in this run, so the option changes nothing for it.'));
+            $this->warn(OutputFormatter::escape(in_array($path, [GitFiles::COMMIT_MSG, GitFiles::GITLEAKS_CONFIG], true)
+                ? '--replace='.$path.': the setup never rewrites that file, so the option changes nothing for it. Delete the file and run the setup again to get the setup\'s version.'
+                : '--replace='.$path.': the setup does not replace that file in this run, so the option changes nothing for it.'));
         }
 
         return $plan->withoutReplacing($replace, PlannedFile::read($root, SetupState::PATH));

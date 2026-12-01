@@ -56,11 +56,13 @@ use Michtio\LaravelClaudeSkills\Setup\SetupException;
  *
  * Hand edits: the fingerprint covers the owned elements present in the file. An
  * unrecorded file is edited by hand when an owned element is already forced (or,
- * for a `<server>` twin, set) to another value; a DB_DATABASE that names the
+ * for a `<server>` twin, set) to another value, or unforced with a value that is not a
+ * stock one of Laravel's skeleton (STOCK_VALUES); a DB_DATABASE that names the
  * development database never counts as a hand edit. For a hand-edited file the plan
  * also carries the merge `--yes` writes without `--replace` (PlannedFile::$ownKept):
  * the missing pins added, every value the project forced itself (and every value of a
- * pin the profile marks `env`) kept, the development database pin still changed.
+ * pin the profile marks `env`, and an unforced value that is not a stock value of
+ * Laravel's skeleton) kept, the development database pin still changed.
  *
  * @author michtio
  */
@@ -89,6 +91,22 @@ final class PhpunitPlanner implements Planner
      * unforced stock line).
      */
     public const BCRYPT_ROUNDS = '4';
+
+    /**
+     * The values Laravel's own skeleton and config defaults give a pin, unforced: a
+     * test run on them is not the project's choice, so the isolation pins replace
+     * them. Any other unforced value is the project's own and is kept (R86).
+     */
+    public const STOCK_VALUES = [
+        'APP_ENV' => ['testing'],
+        'BCRYPT_ROUNDS' => ['4'],
+        'CACHE_STORE' => ['array', 'file'],
+        'DB_CONNECTION' => ['sqlite'],
+        'DB_DATABASE' => [':memory:'],
+        'MAIL_MAILER' => ['array', 'log'],
+        'QUEUE_CONNECTION' => ['sync'],
+        'SESSION_DRIVER' => ['array', 'file'],
+    ];
 
     /**
      * Pins also written as `<server>` elements. Laravel reads $_SERVER before $_ENV,
@@ -153,10 +171,14 @@ final class PhpunitPlanner implements Planner
 
         // A twin the setup no longer writes (its pin is `env`) counts too: one holding
         // the standard value is removed quietly, any other value was set by hand.
-        foreach ($owned as $key => [$value, $force]) {
-            $forced = $candidates[$key][0] === 'server' || ($force !== null && strtolower($force) === 'true');
+        foreach ($owned as $key => [$value]) {
+            if (str_starts_with($key, 'server:')) {
+                $own = $value !== $candidates[$key][2] && ! self::namesDevelopmentDatabase($project, $key, $value);
+            } else {
+                $own = $this->isOwnValue($project, $present, substr($key, 4), $pins[substr($key, 4)]);
+            }
 
-            if ($forced && $value !== $candidates[$key][2] && ! self::namesDevelopmentDatabase($project, $key, $value)) {
+            if ($own) {
                 $forcedElsewhere = true;
             }
         }
@@ -290,6 +312,40 @@ final class PhpunitPlanner implements Planner
     }
 
     /**
+     * Whether the file holds a value of the project's own for an `<env>` pin that the
+     * setup would otherwise replace: a forced value that differs from the pin, or an
+     * unforced one that is not a stock value of Laravel's skeleton (STOCK_VALUES), the
+     * development database excepted. A stock unforced DB_CONNECTION stays the
+     * project's when its DB_DATABASE is (a sqlite file on a server-database project).
+     *
+     * @param array<string, array{0: string, 1: string|null}> $present
+     * @author michtio
+     */
+    private function isOwnValue(Project $project, array $present, string $name, string $wanted): bool
+    {
+        [$own, $force] = $present['env:'.$name] ?? [null, null];
+
+        if ($own === null || $own === $wanted || self::namesDevelopmentDatabase($project, 'env:'.$name, $own)) {
+            return false;
+        }
+
+        if ($force !== null && strtolower($force) === 'true') {
+            return true;
+        }
+
+        if (! in_array($own, self::STOCK_VALUES[$name] ?? [], true)) {
+            return true;
+        }
+
+        $database = $present['env:DB_DATABASE'][0] ?? null;
+
+        return $name === 'DB_CONNECTION'
+            && $database !== null
+            && ! in_array($database, self::STOCK_VALUES['DB_DATABASE'], true)
+            && $database !== $project->developmentDatabase();
+    }
+
+    /**
      * Whether an element is a DB_DATABASE pin (or twin) that names the development database.
      *
      * @author michtio
@@ -315,16 +371,27 @@ final class PhpunitPlanner implements Planner
     private function ownKept(Project $project, string $current, array $present, array $pins, array $candidates, array $dropped): string
     {
         $unforced = $this->unforced();
+        $keptUnforced = [];
 
         foreach ($pins as $name => $value) {
             [$own, $force] = $present['env:'.$name] ?? [null, null];
             $forced = $force !== null && strtolower($force) === 'true';
 
-            if ($own !== null && $own !== $value && ($forced || in_array($name, $unforced, true)) && ! self::namesDevelopmentDatabase($project, 'env:'.$name, $own)) {
+            if ($own === null || $own === $value || self::namesDevelopmentDatabase($project, 'env:'.$name, $own)) {
+                continue;
+            }
+
+            if ($forced || in_array($name, $unforced, true) || $this->isOwnValue($project, $present, $name, $value)) {
                 $pins[$name] = $own;
+            }
+
+            // A value of the project's own that it left unforced stays unforced, with no twin.
+            if (! $forced && ! in_array($name, $unforced, true) && $pins[$name] === $own) {
+                $keptUnforced[] = $name;
             }
         }
 
+        $unforced = [...$unforced, ...$keptUnforced];
         $elements = $this->elements($pins, $unforced);
 
         foreach ($elements as $key => $element) {

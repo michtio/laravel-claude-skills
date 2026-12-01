@@ -91,7 +91,8 @@ final class ComposerScriptPlanner implements Planner
      * The project's steps merged with the setup's: every project step in its order,
      * and each missing setup step inserted right after the last setup step found
      * before it (first when none is), so `config:clear` stays first and the secret
-     * scan follows the test runner.
+     * scan follows the test runner. A step counts as present by its tool (tool()):
+     * `vendor/bin/pest --parallel` is the `pest` step.
      *
      * @param list<string> $own
      * @param list<string> $steps
@@ -104,7 +105,7 @@ final class ComposerScriptPlanner implements Planner
         $after = -1;
 
         foreach ($steps as $step) {
-            $at = array_search($step, $merged, true);
+            $at = array_search(self::tool($step), array_map(self::tool(...), $merged), true);
 
             if ($at === false) {
                 array_splice($merged, $after + 1, 0, [$step]);
@@ -115,6 +116,35 @@ final class ComposerScriptPlanner implements Planner
         }
 
         return $merged;
+    }
+
+    /**
+     * The tool a step runs, its flags ignored: the command after `@php`, `php` and
+     * `composer`, with a `vendor/bin/` prefix dropped, plus the subcommand of a tool
+     * that has one (`artisan test`, `testbench package:test`, `phpstan analyse`, and the
+     * script `bash` or `sh` runs). `pest --parallel`, `vendor/bin/pest` and `@php vendor/bin/pest`
+     * all read `pest`.
+     *
+     * @author michtio
+     */
+    public static function tool(string $step): string
+    {
+        $words = preg_split('/\s+/', trim($step), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        while ($words !== [] && in_array($words[0], ['@php', 'php', '@composer', 'composer'], true)) {
+            array_shift($words);
+        }
+
+        if ($words === []) {
+            return trim($step);
+        }
+
+        $command = (string) preg_replace('#^(?:\./)?(?:vendor/bin/|bin/)#', '', array_shift($words));
+        $arguments = array_values(array_filter($words, static fn (string $word): bool => ! str_starts_with($word, '-')));
+
+        return in_array($command, ['artisan', 'testbench', 'phpstan', 'bash', 'sh'], true) && $arguments !== []
+            ? $command.' '.$arguments[0]
+            : $command;
     }
 
     /**

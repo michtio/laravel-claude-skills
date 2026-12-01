@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Michtio\LaravelClaudeSkills\Setup;
 
+use Symfony\Component\Process\ExecutableFinder;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 
 /**
@@ -11,14 +13,17 @@ use Symfony\Component\Process\Process;
  * (`.githooks/commit-msg` and `.gitleaks.toml`, R86). Each report is a line, and
  * `--check` fails on every report but a hook that could not be judged.
  *
- * - The commit hook: a hook that differs from the setup's own is run once, the way
- *   git runs it (the message file as its one argument, from the project root, through
- *   its shebang when it is executable, else through `sh`), on the message
- *   `fixed stuff`. Exit 0 means it accepts a message that is not a Conventional
- *   Commit. A hook that cannot be started or runs past the time limit is reported as
- *   not judged, which never fails `--check`. The setup's own hook, the current one
- *   or one an earlier version wrote (its second line is the setup's header), is not
- *   judged: it rejects AI attribution, not the message format.
+ * - The commit hook: a hook that is not byte-equal to a version of the setup's own
+ *   (KNOWN_SETUP_HOOKS) is run on two messages, the way git runs it (the message file
+ *   as its one argument, from the project root, through its shebang when it is
+ *   executable, else through `sh`) and with a scrubbed environment (PATH, HOME and
+ *   LANG only). `fixed stuff`: exit 0 means it accepts a message that is not a
+ *   Conventional Commit, which fails `--check`. `chore: probe` with a Co-Authored-By
+ *   trailer naming an AI tool: exit 0 is a warning that never fails `--check`. A hook
+ *   that cannot be started or runs past the time limit is reported as not judged,
+ *   which never fails `--check`; on a timeout the hook's whole process group is
+ *   killed, so no grandchild lingers. A file that only starts with the setup's header
+ *   is the project's hook and is judged like any other.
  * - The gitleaks config: a file that does not extend gitleaks' default rules
  *   (`[extend]` with `useDefault = true`, the dotted `extend.useDefault = true` or the
  *   inline `extend = { useDefault = true }`) scans only its own rules. Read as text,
@@ -45,6 +50,21 @@ final class KeptFileChecks
      */
     private const HOOK_TIMEOUT = 10;
 
+    /**
+     * The message that carries an AI-attribution trailer under a conventional subject.
+     */
+    public const ATTRIBUTION_PROBE_MESSAGE = "chore: probe\n\nCo-Authored-By: Claude <noreply@anthropic.com>";
+
+    /**
+     * SHA-256 of every version of the setup's own commit hook, line endings normalised
+     * to LF: the current one (GitFiles::commitMsg()) and each earlier one in git
+     * history. Append the hash of the old text when the hook changes; the file
+     * tests/Profile/KeptFileChecksTest.php fails until the current text is listed.
+     */
+    public const KNOWN_SETUP_HOOKS = [
+        '68ea9722ec923551ac49726d58d66e81978f1423bdb23932bd975f6968741a22',
+    ];
+
     // Public Methods
     // =========================================================================
 
@@ -52,21 +72,26 @@ final class KeptFileChecks
      * The reports on the project's kept files, the hook first: each a line and whether
      * it fails `--check`.
      *
+     * @param int $timeout Seconds the hook may run on one probe message.
      * @return list<array{line: string, fails: bool}>
      * @author michtio
      */
-    public static function reports(string $root): array
+    public static function reports(string $root, int $timeout = self::HOOK_TIMEOUT): array
     {
         $reports = [];
         $hook = PlannedFile::read($root, GitFiles::COMMIT_MSG);
 
         if ($hook !== null && ! self::isSetupHook($hook)) {
-            $accepts = self::accepts($root, GitFiles::COMMIT_MSG, self::PROBE_MESSAGE);
+            $accepts = self::accepts($root, GitFiles::COMMIT_MSG, self::PROBE_MESSAGE, $timeout);
 
             if ($accepts === true) {
                 $reports[] = ['line' => GitFiles::COMMIT_MSG.' accepts a commit message that is not a Conventional Commit ("'.self::PROBE_MESSAGE.'"). The setup keeps your hook as it is: make it reject such a message.', 'fails' => true];
             } elseif ($accepts === null) {
                 $reports[] = ['line' => GitFiles::COMMIT_MSG.' could not be run on a test message, so the setup cannot tell whether it rejects a message that is not a Conventional Commit. The setup keeps your hook as it is.', 'fails' => false];
+            }
+
+            if ($accepts !== null && self::accepts($root, GitFiles::COMMIT_MSG, self::ATTRIBUTION_PROBE_MESSAGE, $timeout) === true) {
+                $reports[] = ['line' => GitFiles::COMMIT_MSG.' accepts a commit message that carries an AI-attribution trailer ("Co-Authored-By: Claude <noreply@anthropic.com>"). The setup keeps your hook as it is: reject such a trailer if your project does not want one.', 'fails' => false];
             }
         }
 
@@ -117,26 +142,28 @@ final class KeptFileChecks
     // =========================================================================
 
     /**
-     * Whether a commit hook is the setup's own: the current hook, or one an earlier
-     * version of the setup wrote (a shebang line, then the setup's header).
+     * Whether a commit hook is byte-equal (line endings aside) to a version of the
+     * setup's own hook. A file that only shares the header is the project's.
      *
      * @author michtio
      */
     private static function isSetupHook(string $hook): bool
     {
-        $hook = SetupPlan::normalise($hook);
-
-        return $hook === SetupPlan::normalise(GitFiles::commitMsg())
-            || preg_match('/\A#![^\n]*\n# Written by claude-skills:setup\./', $hook) === 1;
+        return in_array(hash('sha256', SetupPlan::normalise($hook)), self::KNOWN_SETUP_HOOKS, true);
     }
 
     /**
-     * Whether the hook exits 0 on a message file with the given first line; null when
+     * Whether the hook exits 0 on a message file holding the given message; null when
      * it could not be started or ran past the time limit.
+     *
+     * The hook runs with PATH, HOME and LANG only (a project's secrets in the
+     * environment never reach it), as the leader of its own process group where perl
+     * is installed (POSIX::setsid), so a timeout, or a hook that leaves a background
+     * child, kills the whole group and no grandchild lingers.
      *
      * @author michtio
      */
-    private static function accepts(string $root, string $hook, string $message): ?bool
+    private static function accepts(string $root, string $hook, string $message, int $timeout): ?bool
     {
         $file = tempnam(sys_get_temp_dir(), 'lcs-commit-msg-');
 
@@ -148,9 +175,28 @@ final class KeptFileChecks
             file_put_contents($file, $message."\n");
             $path = $root.'/'.$hook;
             $command = is_executable($path) ? [$path, $file] : ['sh', $path, $file];
-            $process = new Process($command, $root);
-            $process->setTimeout(self::HOOK_TIMEOUT);
-            $process->run();
+            $perl = (new ExecutableFinder())->find('perl');
+
+            if ($perl !== null) {
+                $command = [$perl, '-MPOSIX', '-e', 'POSIX::setsid(); exec { $ARGV[0] } @ARGV or exit 127;', ...$command];
+            }
+
+            $process = new Process($command, $root, self::scrubbedEnvironment());
+            $process->setTimeout($timeout);
+            $process->start();
+            $pid = $process->getPid();
+
+            try {
+                $process->wait();
+            } catch (ProcessTimedOutException) {
+                // The leader's pid is the group id while any member lives; a negative pid addresses the group.
+                if ($perl !== null && $pid !== null) {
+                    (new Process(['sh', '-c', 'kill -s KILL -- -'.$pid.' 2>/dev/null']))->run();
+                }
+
+                return null;
+            }
+
             $code = $process->getExitCode();
 
             // 126 and 127: the shell could not run the hook or its interpreter.
@@ -160,6 +206,29 @@ final class KeptFileChecks
         } finally {
             @unlink($file);
         }
+    }
+
+    /**
+     * The environment the hook runs with: PATH, HOME and LANG from this process, every
+     * other variable removed (a false value unsets it in Symfony's Process).
+     *
+     * @return array<string, string|false>
+     * @author michtio
+     */
+    private static function scrubbedEnvironment(): array
+    {
+        $env = [];
+
+        foreach (array_keys(array_merge(getenv(), $_ENV)) as $name) {
+            $env[(string) $name] = false;
+        }
+
+        foreach (['PATH' => '/usr/local/bin:/usr/bin:/bin', 'HOME' => sys_get_temp_dir(), 'LANG' => 'C'] as $name => $default) {
+            $value = getenv($name);
+            $env[$name] = is_string($value) && $value !== '' ? $value : $default;
+        }
+
+        return $env;
     }
 
     /**

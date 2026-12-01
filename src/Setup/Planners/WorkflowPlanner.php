@@ -265,8 +265,6 @@ final class WorkflowPlanner implements Planner
 
         if ($database !== null) {
             [$image, $port, $user, $password, $name] = $database;
-            // A single-quoted YAML scalar: a quote in a kept test database name is doubled.
-            $name = str_replace("'", "''", $name);
             $kind = explode(':', $image)[0];
             $lines[] = '      database:';
             $lines[] = '        image: '.$image;
@@ -275,16 +273,20 @@ final class WorkflowPlanner implements Planner
             if ($kind === 'postgres') {
                 $lines[] = '          POSTGRES_USER: '.$user;
                 $lines[] = '          POSTGRES_PASSWORD: '.$password;
-                $lines[] = "          POSTGRES_DB: '".$name."'";
+                $nameKey = 'POSTGRES_DB';
                 $health = 'pg_isready -U '.$user;
             } elseif ($kind === 'mariadb') {
                 $lines[] = '          MARIADB_ROOT_PASSWORD: '.$password;
-                $lines[] = "          MARIADB_DATABASE: '".$name."'";
+                $nameKey = 'MARIADB_DATABASE';
                 $health = 'healthcheck.sh --connect --innodb_initialized';
             } else {
                 $lines[] = '          MYSQL_ROOT_PASSWORD: '.$password;
-                $lines[] = "          MYSQL_DATABASE: '".$name."'";
+                $nameKey = 'MYSQL_DATABASE';
                 $health = 'mysqladmin ping -h 127.0.0.1 -p'.$password;
+            }
+
+            if ($name !== null) {
+                $lines[] = '          '.$nameKey.": '".$name."'";
             }
 
             $lines[] = '        ports:';
@@ -505,9 +507,11 @@ final class WorkflowPlanner implements Planner
 
     /**
      * The database service for an app on a server database: [image, port, user,
-     * password, test database name], or null when the suite needs none.
+     * password, test database name], or null when the suite needs none. The name is
+     * null for a kept test database that is not a plain identifier (nothing the
+     * project wrote is put into the workflow; the notice tells the person to create it).
      *
-     * @return array{0: string, 1: int, 2: string, 3: string, 4: string}|null
+     * @return array{0: string, 1: int, 2: string, 3: string, 4: string|null}|null
      * @author michtio
      */
     private function database(Project $project): ?array
@@ -536,7 +540,7 @@ final class WorkflowPlanner implements Planner
 
         [$image, $defaultVersion, $port, $user, $password] = self::DATABASES[$type];
 
-        return [$image.':'.($version ?? $defaultVersion), $port, $user, $password, $project->testDatabase()];
+        return [$image.':'.($version ?? $defaultVersion), $port, $user, $password, $project->testDatabaseIsPlain() ? $project->testDatabase() : null];
     }
 
     /**

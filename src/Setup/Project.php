@@ -48,6 +48,11 @@ final class Project
     public const MAX_IDENTIFIER = 63;
 
     /**
+     * A database name that is safe unquoted in MySQL, PostgreSQL, the shell and YAML.
+     */
+    public const IDENTIFIER = '/^[a-z][a-z0-9_]{0,62}$/';
+
+    /**
      * The PostgreSQL version for a DDEV block that names postgres without a version.
      */
     public const POSTGRES_VERSION = '17';
@@ -436,6 +441,19 @@ final class Project
         }
 
         return $connection === null || $connection === $this->dbConnection() ? $database : null;
+    }
+
+    /**
+     * Whether the test database is a plain identifier (/^[a-z][a-z0-9_]{0,62}$/): the
+     * one check every file that writes the name into a shell, SQL or YAML makes. A kept
+     * pin that is not plain stays in the PHPUnit file, but the DDEV hook and the CI
+     * database service never carry it (DdevDatabasePlanner::notice() says so).
+     *
+     * @author michtio
+     */
+    public function testDatabaseIsPlain(): bool
+    {
+        return preg_match(self::IDENTIFIER, $this->testDatabase()) === 1;
     }
 
     /**

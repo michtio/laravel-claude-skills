@@ -64,7 +64,7 @@ final class DdevDatabasePlanner implements Planner
     /**
      * A database name that is safe unquoted in MySQL, PostgreSQL and the shell.
      */
-    public const IDENTIFIER = '/^[a-z][a-z0-9_]{0,62}$/';
+    public const IDENTIFIER = Project::IDENTIFIER;
 
     // Public Methods
     // =========================================================================
@@ -181,7 +181,7 @@ final class DdevDatabasePlanner implements Planner
      *
      * Shown for an application on a server database the setup cannot create: a
      * host app (no DDEV), a DDEV app on a connection the hook does not support, or a
-     * DDEV app whose kept test database is not a plain identifier.
+     * DDEV app, or any app, whose kept test database is not a plain identifier.
      *
      * @author michtio
      */
@@ -194,15 +194,16 @@ final class DdevDatabasePlanner implements Planner
         $connection = $project->dbConnection();
         $database = $project->testDatabase();
 
-        if ($project->usesDdev() && in_array($connection, self::CONNECTIONS, true)) {
-            if (preg_match(self::IDENTIFIER, $database) === 1) {
-                return null;
-            }
-
+        if (! $project->testDatabaseIsPlain()) {
             return sprintf(
-                'The test database %1$s is not a plain identifier (lowercase letters, digits and underscores), so the DDEV hook does not create it: create it once in the db service yourself before the suite runs.',
+                'The test database %1$s is not a plain identifier (lowercase letters, digits and underscores), so the DDEV hook and the CI database service do not create it: create it once on your %2$s server yourself before the suite runs.',
                 $database,
+                $connection,
             );
+        }
+
+        if ($project->usesDdev() && in_array($connection, self::CONNECTIONS, true)) {
+            return null;
         }
 
         return sprintf(
