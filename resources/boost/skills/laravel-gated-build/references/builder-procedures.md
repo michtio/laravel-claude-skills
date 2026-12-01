@@ -27,6 +27,13 @@ Read with the agent file's Revert-to-prove steps, before the first revert or mut
 - When Blade components are involved, run `view:clear` before each red and green run: compiled views outlive the revert.
 - Mutation proofs run on named test files, leaving out files known red for another reason, and print the failing test names.
 
+## Vitest gate files
+
+Read with the agent file's lock check and Revert-to-prove steps when the gate holds a front-end slice's Vitest tests.
+
+- The lock check covers Vitest gate files (`.spec.ts`, `.test.ts`, `.spec.js`, `.test.js`) the same as Pest ones: they come from `git show --name-status --no-renames --format= <gate commit>` like any gate file, each written as a literal pathspec `:(literal)<path>` in both forms (`git diff --quiet <gate commit> HEAD -- <gate files>` and `git diff --quiet <gate commit> -- <gate files>`), one command per file.
+- The revert-to-prove covers a front-end slice the same as a Pest one: the `resources/js` fix files are copied, reverted in the working tree and restored with `cmp`, never a Vitest gate file, and the pinning Vitest test is run through the project's runner, red without the fix and green with it.
+
 ## Consolidation mode details
 
 Read with the agent file's Consolidation mode section, for a consolidation brief.
