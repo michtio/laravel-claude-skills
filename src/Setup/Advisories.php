@@ -40,9 +40,8 @@ use Symfony\Component\Yaml\Yaml;
  *   tests/Profile/PathRepositoryShapesTest.php.
  *
  * - A front end with nothing to run: a project with a `resources/js` directory
- *   whose `package.json` is missing (the gate keeps the `npm run test` step, which
- *   fails until the file exists) or has no `test` script and lists no Vitest (the
- *   gate gets no step). Proven by tests/Profile/FrontEndSetupTest.php.
+ *   whose `package.json` is missing or has no `test` script and lists no Vitest (the
+ *   gate gets no `npm run test` step and the workflow no Node steps). Proven by tests/Profile/FrontEndSetupTest.php.
  *
  * Proven by tests/Profile/S9d1OutputTest.php: "warns when Boost wrote into the
  * @testbench skeleton", "prints the runner-form boost:update", "warns when
@@ -148,8 +147,8 @@ final class Advisories
     /**
      * The line for a front end that has no `test` script for `npm run test`, or null: the
      * project has a `resources/js` directory, lists no Vitest (with Vitest the setup adds
-     * the script) and its `package.json` is missing (the gate keeps the step, which fails
-     * until the file exists) or has no `test` script (the gate gets no step).
+     * the script) and its `package.json` is missing or has no `test` script (the gate gets
+     * no step and the workflow no Node steps).
      *
      * @author michtio
      */
@@ -161,7 +160,7 @@ final class Advisories
 
         $outcome = is_file($project->root.'/package.json')
             ? 'package.json has no `test` script and lists no Vitest, so the setup adds no `npm run test` step to the gate command'
-            : 'the project has no package.json, so the `npm run test` step of the gate command fails until one with a `test` script exists';
+            : 'the project has no package.json, so the setup adds no `npm run test` step to the gate command and no Node steps to the workflow';
 
         return 'resources/js is a front end, but '.$outcome.'. Add Vitest and a `test` script (`vitest run`) to package.json; see the front-end testing reference of laravel-gated-build.';
     }

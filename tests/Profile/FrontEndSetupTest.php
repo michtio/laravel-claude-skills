@@ -146,6 +146,19 @@ it('adds no step and no Node setup when package.json has nothing for npm run tes
         ->and(FrontEndProject::nodeStep(FrontEndProject::workflowSteps($dir, ProfileTestCase::WORKFLOW)))->toBeNull();
 })->group('R92', 'AC197');
 
+it('adds no step and no Node setup to a front end with no package.json', function () {
+    $dir = $this->project('app');
+    FrontEndProject::install($dir, 'resources-js');
+    $this->writeProfile($dir, FrontEndProject::CI_PROFILE);
+
+    [$code] = $this->setupRun($dir, ['--yes' => true]);
+
+    expect($code)->toBe(0)
+        ->and(FrontEndProject::steps($dir))->toBe(FrontEndProject::SETUP_STEPS)
+        ->and(FrontEndProject::nodeStep(FrontEndProject::workflowSteps($dir, ProfileTestCase::WORKFLOW)))->toBeNull()
+        ->and(is_file($dir.'/package.json'))->toBeFalse();
+})->group('R92', 'AC197');
+
 it('reports a front end whose npm run test has nothing to run', function (string $kind, ?string $package, bool $reported) {
     $dir = $this->project('app');
     FrontEndProject::install($dir, $kind);
@@ -180,7 +193,7 @@ it('names the resources/js and package.json problem in the plan output, with wha
 
     expect($output)->toContain('resources/js')->toContain($says);
 })->with([
-    'no package.json: the step is in the gate and fails' => [null, 'fails until one with a `test` script exists'],
+    'no package.json: no step and no Node steps' => [null, 'no package.json, so the setup adds no `npm run test` step'],
     'a package.json with nothing to run: no step' => ['{"scripts": {"build": "vite build"}}', 'adds no `npm run test` step'],
 ])->group('R92', 'AC197');
 
