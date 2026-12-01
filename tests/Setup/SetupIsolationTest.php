@@ -484,12 +484,13 @@ it('keeps other content a person added to phpunit.xml when setup changes a pin',
     isoSetup($dir, ['--yes' => true]);
     $added = str_replace('</php>', '    <env name="MY_FLAG" value="1"/>'."\n    </php>", $this->read($dir, 'phpunit.xml'));
     file_put_contents($dir.'/phpunit.xml', $added);
-    isoComposer($dir, ['name' => 'example/renamed']);
+    // The pin change is driven by the profile: an existing test database name is the project's own (R86), so a rename no longer moves it.
+    isoPut($dir, '.ai/skills-profile.json', json_encode(['version' => 1, 'laravel' => ['test_pins' => ['CACHE_STORE' => 'file']]]));
 
     isoSetup($dir, ['--yes' => true]);
 
     $env = isoEnv($this->read($dir, 'phpunit.xml'));
-    isoPinned($env, 'DB_DATABASE', 'renamed_test');
+    isoPinned($env, 'CACHE_STORE', 'file');
     expect($env['MY_FLAG'][0])->toBe('1');
 });
 
@@ -610,13 +611,12 @@ it('keeps the rest of composer.json and its other scripts', function () {
     expect($after)->toBe($before);
 });
 
-it('treats a different existing scripts.test as a hand edit: diff, ask, keep on no', function () {
+it('shows the steps it would add to a different existing scripts.test as a diff, asks, keeps it on no', function () {
     $dir = $this->project('app');
     isoComposer($dir, ['scripts' => ['test' => ['@php artisan test --parallel']]]);
     $before = $this->read($dir, 'composer.json');
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
-        ->expectsOutputToContain('edited by hand: composer.json')
         ->expectsOutputToContain('--- a/composer.json')
         ->expectsOutputToContain('+++ b/composer.json')
         ->expectsConfirmation('Apply these changes?', 'no')
@@ -625,7 +625,7 @@ it('treats a different existing scripts.test as a hand edit: diff, ask, keep on 
     expect($this->read($dir, 'composer.json'))->toBe($before);
 });
 
-it('replaces a hand-edited scripts.test only after a yes', function () {
+it('adds its steps to an existing scripts.test only after a yes, keeping the project\'s own step', function () {
     $dir = $this->project('app');
     isoComposer($dir, ['scripts' => ['test' => 'phpunit']]);
 
@@ -633,7 +633,10 @@ it('replaces a hand-edited scripts.test only after a yes', function () {
         ->expectsConfirmation('Apply these changes?', 'yes')
         ->assertExitCode(0);
 
-    expect(json_decode($this->read($dir, 'composer.json'), true)['scripts']['test'])->toBe(['@php artisan config:clear --ansi', '@php artisan test', 'bash .githooks/gitleaks-check']);
+    $steps = json_decode($this->read($dir, 'composer.json'), true)['scripts']['test'];
+
+    expect($steps)->toContain('phpunit')
+        ->and(array_values(array_diff($steps, ['phpunit'])))->toBe(['@php artisan config:clear --ansi', '@php artisan test', 'bash .githooks/gitleaks-check']);
 });
 
 it('leaves an identical existing scripts.test alone (no hand edit, no change)', function () {
@@ -815,7 +818,18 @@ it('shows a diff for a hand-edited hook, asks, and keeps the edit on no', functi
         ->assertExitCode(0);
 
     expect($this->read($dir, $path))->toBe($edited);
-})->with(['.githooks/commit-msg', '.githooks/gitleaks-check', '.gitleaks.toml']);
+})->with(['.githooks/gitleaks-check']);
+
+it('keeps a hand-edited commit hook or gitleaks config as it is, even with --yes', function (string $path) {
+    $dir = $this->project('app');
+    isoSetup($dir, ['--yes' => true]);
+    $edited = $this->read($dir, $path)."\n# local note\n";
+    file_put_contents($dir.'/'.$path, $edited);
+
+    isoSetup($dir, ['--yes' => true]);
+
+    expect($this->read($dir, $path))->toBe($edited);
+})->with(['.githooks/commit-msg', '.gitleaks.toml']);
 
 it('restores an executable bit lost on a hook (reported, not silent)', function () {
     $dir = $this->project('app');

@@ -87,12 +87,28 @@ final class TestbenchYamlPlanner implements Planner
             $desired,
             $current === null ? null : JsonFile::fingerprint($owned),
             JsonFile::fingerprint($wanted),
-            unrecordedEdit: ! in_array($owned['laravel'], [null, '@testbench', './'], true),
+            unrecordedEdit: self::ownsOtherValue($owned),
         );
     }
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Whether an unrecorded file holds an owned value of the project's own: a `laravel`
+     * other than absent, `@testbench` or `./`, or an APP_DEBUG that is present and not
+     * true (`false`, `0`, any other text).
+     *
+     * @param array{laravel: mixed, APP_DEBUG: mixed} $owned
+     * @author michtio
+     */
+    private static function ownsOtherValue(array $owned): bool
+    {
+        $debug = is_string($owned['APP_DEBUG']) ? strtolower(trim($owned['APP_DEBUG'])) : $owned['APP_DEBUG'];
+
+        return ! in_array($owned['laravel'], [null, '@testbench', './'], true)
+            || ($owned['APP_DEBUG'] !== null && ! in_array($debug, [true, 1, 'true', '1'], true));
+    }
 
     /**
      * Parse testbench.yaml into a map (empty when absent).

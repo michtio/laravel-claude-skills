@@ -13,6 +13,13 @@ use Michtio\LaravelClaudeSkills\Setup\Project;
  * scripts, the gitleaks config, the .gitignore files of a package skeleton), written only for the
  * projects the condition accepts.
  *
+ * A file planned with $keepExisting (the commit hook and the gitleaks config, R86) is
+ * created when it is missing and never rewritten once it exists, whatever it holds,
+ * the setup's own earlier version included; only a lost executable bit is restored.
+ * Its record is the fingerprint of the setup's content, whatever the file holds, so
+ * a later edit never shows up as a change or a hand edit. KeptFileChecks judges what
+ * such a file holds.
+ *
  * @author michtio
  */
 final class StaticFilePlanner implements Planner
@@ -27,6 +34,7 @@ final class StaticFilePlanner implements Planner
      * @param string|(Closure(Project): string) $content The file's content, or a closure that gives it per project.
      * @param bool $executable Whether the file must carry the executable bits.
      * @param (Closure(Project): bool)|null $condition Which projects get the file; all when null.
+     * @param bool $keepExisting Whether an existing file is kept as it is (created only when missing).
      * @author michtio
      */
     public function __construct(
@@ -34,6 +42,7 @@ final class StaticFilePlanner implements Planner
         private readonly string|Closure $content,
         private readonly bool $executable = false,
         private readonly ?Closure $condition = null,
+        private readonly bool $keepExisting = false,
     ) {
     }
 
@@ -47,7 +56,20 @@ final class StaticFilePlanner implements Planner
         $wanted = $this->condition === null || ($this->condition)($project);
 
         $content = $this->content instanceof Closure ? ($this->content)($project) : $this->content;
+        $planned = PlannedFile::whole($project->root, $this->path, $wanted ? $content : null, $this->executable);
 
-        return PlannedFile::whole($project->root, $this->path, $wanted ? $content : null, $this->executable);
+        if (! $this->keepExisting || ! $wanted || $planned->current === null) {
+            return $planned;
+        }
+
+        return new PlannedFile(
+            $this->path,
+            $planned->current,
+            $planned->current,
+            $planned->desiredFingerprint,
+            $planned->desiredFingerprint,
+            executable: $this->executable,
+            currentExecutable: $planned->currentExecutable,
+        );
     }
 }

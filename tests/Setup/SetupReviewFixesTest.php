@@ -185,7 +185,7 @@ it('refuses to write a file that changed since the plan was built', function () 
         }
     };
 
-    $code = Artisan::call('claude-skills:setup', ['--path' => $dir, '--yes' => true], $output);
+    $code = Artisan::call('claude-skills:setup', ['--path' => $dir, '--yes' => true, '--replace' => [RUNNER_GUIDELINE]], $output);
 
     expect($code)->toBe(1)
         ->and($output->fetch())->toContain('changed since the plan')
@@ -201,7 +201,7 @@ it('keeps extra keys of the laravel-boost entry and only rewrites command and ar
         'command' => 'php', 'args' => ['artisan', 'boost:mcp'], 'env' => ['APP_ENV' => 'local'], 'timeout' => 30,
     ]]], JSON_PRETTY_PRINT));
 
-    runSetup($dir, ['--yes' => true]);
+    runSetup($dir, ['--yes' => true, '--replace' => ['.mcp.json']]);
 
     expect($this->boostServer($dir))->toBe([
         'command' => 'ddev', 'args' => ['exec', 'php', 'artisan', 'boost:mcp'], 'env' => ['APP_ENV' => 'local'], 'timeout' => 30,

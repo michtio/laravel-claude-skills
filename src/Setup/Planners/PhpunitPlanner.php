@@ -6,6 +6,7 @@ namespace Michtio\LaravelClaudeSkills\Setup\Planners;
 
 use Michtio\LaravelClaudeSkills\Profile\ProfileValidator;
 use Michtio\LaravelClaudeSkills\Setup\JsonFile;
+use Michtio\LaravelClaudeSkills\Setup\PhpunitFile;
 use Michtio\LaravelClaudeSkills\Setup\PlannedFile;
 use Michtio\LaravelClaudeSkills\Setup\Project;
 use Michtio\LaravelClaudeSkills\Setup\SetupException;
@@ -29,7 +30,7 @@ use Michtio\LaravelClaudeSkills\Setup\SetupException;
  * MAIL_MAILER=array, SESSION_DRIVER=array, DB_URL="" (an empty URL cannot point
  * at the dev database), BCRYPT_ROUNDS=4 (left alone when the file sets it
  * unforced, as Laravel's skeleton does), DB_CONNECTION and DB_DATABASE (in-memory sqlite for a
- * package or an sqlite connection, else <slug>_test on the project's connection),
+ * package or an sqlite connection, else Project::testDatabase() on the project's connection),
  * and every live-provider flag forced false. A forced-false live flag already in
  * the file stays owned when its key leaves .env, so a removed flag is neither
  * dropped silently nor reported as a hand edit.
@@ -47,9 +48,21 @@ use Michtio\LaravelClaudeSkills\Setup\SetupException;
  * (`ddev exec env NAME=value ...`) wins. A twin left from an earlier value is
  * removed. Every other pin stays forced.
  *
+ * The test database is the project's own when its file pins one
+ * (Project::ownTestDatabase()), with its connection: the setup keeps it (R86) and
+ * only fills in the twin. A pin that names the development database is the one
+ * exception: notice() reports it and the plan changes it to the setup's
+ * `<slug>_test`, under `--yes` too, since tests must never run on that database.
+ *
  * Hand edits: the fingerprint covers the owned elements present in the file. An
  * unrecorded file is edited by hand when an owned element is already forced (or,
- * for a `<server>` twin, set) to another value.
+ * for a `<server>` twin, set) to another value, or unforced with a value that is not a
+ * stock one of Laravel's skeleton (STOCK_VALUES); a DB_DATABASE that names the
+ * development database never counts as a hand edit. For a hand-edited file the plan
+ * also carries the merge `--yes` writes without `--replace` (PlannedFile::$ownKept):
+ * the missing pins added, every value the project forced itself (and every value of a
+ * pin the profile marks `env`, and an unforced value that is not a stock value of
+ * Laravel's skeleton) kept, the development database pin still changed.
  *
  * @author michtio
  */
@@ -78,6 +91,22 @@ final class PhpunitPlanner implements Planner
      * unforced stock line).
      */
     public const BCRYPT_ROUNDS = '4';
+
+    /**
+     * The values Laravel's own skeleton and config defaults give a pin, unforced: a
+     * test run on them is not the project's choice, so the isolation pins replace
+     * them. Any other unforced value is the project's own and is kept (R86).
+     */
+    public const STOCK_VALUES = [
+        'APP_ENV' => ['testing'],
+        'BCRYPT_ROUNDS' => ['4'],
+        'CACHE_STORE' => ['array', 'file'],
+        'DB_CONNECTION' => ['sqlite'],
+        'DB_DATABASE' => [':memory:'],
+        'MAIL_MAILER' => ['array', 'log'],
+        'QUEUE_CONNECTION' => ['sync'],
+        'SESSION_DRIVER' => ['array', 'file'],
+    ];
 
     /**
      * Pins also written as `<server>` elements. Laravel reads $_SERVER before $_ENV,
@@ -111,7 +140,7 @@ final class PhpunitPlanner implements Planner
     {
         $path = $this->path($project);
         $current = PlannedFile::read($project->root, $path);
-        $present = $current === null ? [] : $this->presentElements($path, $current);
+        $present = $current === null ? [] : PhpunitFile::elements($path, $current);
         $pins = $this->pins($project, $present);
         $unforced = $this->unforced();
         // Every element the pins can own, in the order of a file without overrides, so
@@ -142,10 +171,14 @@ final class PhpunitPlanner implements Planner
 
         // A twin the setup no longer writes (its pin is `env`) counts too: one holding
         // the standard value is removed quietly, any other value was set by hand.
-        foreach ($owned as $key => [$value, $force]) {
-            $forced = $candidates[$key][0] === 'server' || ($force !== null && strtolower($force) === 'true');
+        foreach ($owned as $key => [$value]) {
+            if (str_starts_with($key, 'server:')) {
+                $own = $value !== $candidates[$key][2] && ! self::namesDevelopmentDatabase($project, $key, $value);
+            } else {
+                $own = $this->isOwnValue($project, $present, substr($key, 4), $pins[substr($key, 4)]);
+            }
 
-            if ($forced && $value !== $candidates[$key][2]) {
+            if ($own) {
                 $forcedElsewhere = true;
             }
         }
@@ -157,7 +190,39 @@ final class PhpunitPlanner implements Planner
             $current === null ? null : JsonFile::fingerprint($owned),
             JsonFile::fingerprint($wanted),
             unrecordedEdit: $forcedElsewhere,
+            ownKept: $current === null ? null : $this->ownKept($project, $current, $present, $pins, $candidates, $dropped),
         );
+    }
+
+    /**
+     * The line that reports a test database pin naming the development database, or
+     * null when the PHPUnit file has none (or the suite runs on in-memory sqlite).
+     * Both the `<env>` element and its `<server>` twin count: Laravel reads the twin first.
+     *
+     * @author michtio
+     */
+    public function notice(Project $project): ?string
+    {
+        $development = $project->developmentDatabase();
+
+        if ($development === null || $project->usesMemoryDatabase()) {
+            return null;
+        }
+
+        $elements = PhpunitFile::read($project);
+
+        foreach (['env:DB_DATABASE', 'server:DB_DATABASE'] as $key) {
+            if (($elements[$key][0] ?? null) === $development) {
+                return sprintf(
+                    '%1$s pins DB_DATABASE to %2$s, the development database: a test run would use it, and a suite that refreshes the database would wipe it. The setup changes the pin to %3$s when it applies the plan, with --yes too.',
+                    $this->path($project),
+                    $development,
+                    $project->testDatabase(),
+                );
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -167,13 +232,7 @@ final class PhpunitPlanner implements Planner
      */
     public function path(Project $project): string
     {
-        foreach (['phpunit.xml', 'phpunit.xml.dist'] as $candidate) {
-            if (is_file($project->root.'/'.$candidate)) {
-                return $candidate;
-            }
-        }
-
-        return $project->isPackage() ? 'phpunit.xml.dist' : 'phpunit.xml';
+        return PhpunitFile::path($project);
     }
 
     /**
@@ -253,39 +312,102 @@ final class PhpunitPlanner implements Planner
     }
 
     /**
-     * The `<env>` and `<server>` elements inside `<php>`, "tag:NAME" => [value, force]; the first of a name wins.
+     * Whether the file holds a value of the project's own for an `<env>` pin that the
+     * setup would otherwise replace: a forced value that differs from the pin, or an
+     * unforced one that is not a stock value of Laravel's skeleton (STOCK_VALUES), the
+     * development database excepted. A stock unforced DB_CONNECTION stays the
+     * project's when its DB_DATABASE is (a sqlite file on a server-database project).
      *
-     * @return array<string, array{0: string, 1: string|null}>
-     * @throws SetupException When the content is not well-formed XML.
+     * @param array<string, array{0: string, 1: string|null}> $present
      * @author michtio
      */
-    private function presentElements(string $path, string $content): array
+    private function isOwnValue(Project $project, array $present, string $name, string $wanted): bool
     {
-        $previous = libxml_use_internal_errors(true);
-        $document = simplexml_load_string($content);
-        $errors = libxml_get_errors();
-        libxml_clear_errors();
-        libxml_use_internal_errors($previous);
+        [$own, $force] = $present['env:'.$name] ?? [null, null];
 
-        if ($document === false) {
-            $message = $errors === [] ? 'not well-formed' : trim($errors[0]->message);
-
-            throw new SetupException($path.' is not valid XML ('.$message.'). Fix it by hand and run the setup again; nothing was written.');
+        if ($own === null || $own === $wanted || self::namesDevelopmentDatabase($project, 'env:'.$name, $own)) {
+            return false;
         }
 
-        $present = [];
+        if ($force !== null && strtolower($force) === 'true') {
+            return true;
+        }
 
-        foreach (['env', 'server'] as $tag) {
-            foreach ($document->php->{$tag} ?? [] as $element) {
-                $key = $tag.':'.(string) $element['name'];
+        if (! in_array($own, self::STOCK_VALUES[$name] ?? [], true)) {
+            return true;
+        }
 
-                if ($key !== $tag.':' && ! isset($present[$key])) {
-                    $present[$key] = [(string) $element['value'], isset($element['force']) ? (string) $element['force'] : null];
-                }
+        $database = $present['env:DB_DATABASE'][0] ?? null;
+
+        return $name === 'DB_CONNECTION'
+            && $database !== null
+            && ! in_array($database, self::STOCK_VALUES['DB_DATABASE'], true)
+            && $database !== $project->developmentDatabase();
+    }
+
+    /**
+     * Whether an element is a DB_DATABASE pin (or twin) that names the development database.
+     *
+     * @author michtio
+     */
+    private static function namesDevelopmentDatabase(Project $project, string $key, string $value): bool
+    {
+        return substr($key, strpos($key, ':') + 1) === 'DB_DATABASE' && $value === $project->developmentDatabase();
+    }
+
+    /**
+     * The merge `--yes` writes into a hand-edited file without `--replace`: the pins
+     * with every value the project forced itself kept (its `<env>` forced, its
+     * `<server>` twin set, or any value of a pin the profile marks `env`), a twin the
+     * setup no longer writes kept when it holds a value of the project's own, and a
+     * DB_DATABASE that names the development database still changed.
+     *
+     * @param array<string, array{0: string, 1: string|null}> $present
+     * @param array<string, string> $pins
+     * @param array<string, array{0: string, 1: string, 2: string, 3: bool}> $candidates
+     * @param list<string> $dropped
+     * @author michtio
+     */
+    private function ownKept(Project $project, string $current, array $present, array $pins, array $candidates, array $dropped): string
+    {
+        $unforced = $this->unforced();
+        $keptUnforced = [];
+
+        foreach ($pins as $name => $value) {
+            [$own, $force] = $present['env:'.$name] ?? [null, null];
+            $forced = $force !== null && strtolower($force) === 'true';
+
+            if ($own === null || $own === $value || self::namesDevelopmentDatabase($project, 'env:'.$name, $own)) {
+                continue;
+            }
+
+            if ($forced || in_array($name, $unforced, true) || $this->isOwnValue($project, $present, $name, $value)) {
+                $pins[$name] = $own;
+            }
+
+            // A value of the project's own that it left unforced stays unforced, with no twin.
+            if (! $forced && ! in_array($name, $unforced, true) && $pins[$name] === $own) {
+                $keptUnforced[] = $name;
             }
         }
 
-        return $present;
+        $unforced = [...$unforced, ...$keptUnforced];
+        $elements = $this->elements($pins, $unforced);
+
+        foreach ($elements as $key => $element) {
+            $own = $present[$key][0] ?? null;
+
+            if ($element[0] === 'server' && $own !== null && $own !== $element[2] && ! self::namesDevelopmentDatabase($project, $key, $own)) {
+                $elements[$key][2] = $own;
+            }
+        }
+
+        $dropped = array_values(array_filter(
+            $dropped,
+            static fn (string $key): bool => ! isset($present[$key]) || $present[$key][0] === $candidates[$key][2],
+        ));
+
+        return $this->merge($current, $elements, $dropped);
     }
 
     /**

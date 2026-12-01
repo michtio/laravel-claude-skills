@@ -33,6 +33,8 @@ final class PlannedFile
      * @param bool $executable Whether the file must carry the executable bits.
      * @param bool $currentExecutable Whether the file carries them now.
      * @param string|null $replaceNote An extra line shown when applying replaces a hand edit of a file the setup wrote.
+     * @param string|null $ownKept For a file the setup merges into: the merge `--yes` writes without `--replace` when the file is edited by hand, the project's own values kept; null for a file the setup writes as a whole (such a run leaves it as it is).
+     * @param bool $merged Whether the setup only adds to the file (composer.json `scripts.test`): it is never edited by hand, since nothing of the project's is replaced.
      * @author michtio
      */
     public function __construct(
@@ -47,6 +49,8 @@ final class PlannedFile
         public readonly bool $executable = false,
         public readonly bool $currentExecutable = false,
         public readonly ?string $replaceNote = null,
+        public readonly ?string $ownKept = null,
+        public readonly bool $merged = false,
     ) {
     }
 
