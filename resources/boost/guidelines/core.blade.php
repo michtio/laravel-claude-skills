@@ -76,4 +76,4 @@ This project ships with its README, docs, CHANGELOG and LICENSE, each where it a
 
 ## Front-end gate
 
-A project with a front end (Vitest in `package.json`, or a `resources/js` directory) has a front-end gate: `npm run test` runs its Vitest tests, and it is a step of the one gate command, `composer test`, locally and in CI. A Vitest run that finds no test files (`No test files found`) is a failure, never a pass. The front-end testing reference of `laravel-gated-build` covers the tools, the keyboard tables and the DDEV recipe.
+The front-end gate is `npm run test`, which runs the project's Vitest tests, and it is a step of the one gate command, `composer test`, locally and in CI. The step exists only when `package.json` lists Vitest or has a `test` script; a project with a `resources/js` directory and neither has no front-end gate yet, and the setup reports it. A Vitest run that finds no test files (`No test files found`) is a failure, never a pass. The front-end testing reference of `laravel-gated-build` covers the tools, the keyboard tables and the DDEV recipe.

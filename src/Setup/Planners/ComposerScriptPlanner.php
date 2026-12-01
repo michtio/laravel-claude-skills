@@ -158,15 +158,32 @@ final class ComposerScriptPlanner implements Planner
 
     /**
      * What makes two steps the same step: the tool (tool()), except for npm, where
-     * every script is its own step: `npm run test`, `npm test` and `npm run test --silent`
-     * all read `npm run test`, and `npm run lint` and `npm run test:unit` read their own.
+     * every script is its own step. Flags before the script name are skipped, and the
+     * aliases count: `npm run test`, `npm test`, `npm t`, `npm tst`, `npm run-script test`,
+     * `npm run --silent test` and `npm run test --silent` all read `npm run test`, and
+     * `npm run lint` and `npm run test:unit` read their own.
      *
      * @author michtio
      */
     public static function identity(string $step): string
     {
-        if (preg_match('/^npm\s+(?:run(?:-script)?\s+(?<script>\S+)|test)(?:\s|$)/', trim($step), $match) === 1) {
-            return 'npm run '.(($match['script'] ?? '') !== '' ? $match['script'] : 'test');
+        $words = preg_split('/\s+/', trim($step), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        if (($words[0] ?? null) === 'npm') {
+            $words = array_slice($words, 1);
+            $dashes = array_search('--', $words, true);
+            $words = array_values(array_filter(
+                $dashes === false ? $words : array_slice($words, 0, $dashes),
+                static fn (string $word): bool => ! str_starts_with($word, '-'),
+            ));
+
+            if (in_array($words[0] ?? null, ['test', 't', 'tst'], true)) {
+                return 'npm run test';
+            }
+
+            if (in_array($words[0] ?? null, ['run', 'run-script'], true) && isset($words[1])) {
+                return 'npm run '.$words[1];
+            }
         }
 
         return self::tool($step);

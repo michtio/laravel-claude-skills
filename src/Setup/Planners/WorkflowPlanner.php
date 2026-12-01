@@ -423,17 +423,21 @@ final class WorkflowPlanner implements Planner
 
     /**
      * The steps that set Node up and install its dependencies, for a project whose gate
-     * runs `npm run test` (Project::runsFrontEndTests()), each followed by a blank line; none otherwise. The
-     * tests run in the gate step, `composer test`, which holds `npm run test` (R92). The
-     * Node version is the project's: `.nvmrc`, else `engines.node` of package.json, else
-     * the latest LTS. `npm ci` needs the project's package-lock.json.
+     * runs `npm run test` and that installs with npm (Project::installsWithNpmCi()), each
+     * followed by a blank line; none otherwise (a pnpm or Yarn lockfile alone is
+     * reported by Advisories, not installed with `npm ci`). The tests run in the gate step,
+     * `composer test`, which holds `npm run test` (R92). The Node version is the project's:
+     * `.nvmrc`, else `engines.node` of package.json, else the latest LTS. `npm ci` needs
+     * the project's package-lock.json. A project that lists Playwright, or a package that
+     * drives it (Project::usesPlaywright()), also gets its Chromium and system libraries
+     * installed before the gate step, which Vitest browser mode needs.
      *
      * @return list<string>
      * @author michtio
      */
     private function frontEndSteps(Project $project): array
     {
-        if (! $project->runsFrontEndTests()) {
+        if (! $project->installsWithNpmCi()) {
             return [];
         }
 
@@ -445,7 +449,7 @@ final class WorkflowPlanner implements Planner
             default => "          node-version: 'lts/*'",
         };
 
-        return [
+        $steps = [
             '      - uses: '.self::SETUP_NODE,
             '        with:',
             $version,
@@ -454,6 +458,12 @@ final class WorkflowPlanner implements Planner
             '        run: npm ci',
             '',
         ];
+
+        if ($project->usesPlaywright()) {
+            array_push($steps, '      - name: Install Playwright Chromium', '        run: npx playwright install --with-deps chromium', '');
+        }
+
+        return $steps;
     }
 
     /**

@@ -27,14 +27,25 @@ A key the component does not handle gets no row; a key that must do nothing (Tab
 
 ## DDEV
 
-Everything runs through DDEV, never on the host: `ddev npm run test` runs the gate, `ddev npm ci` installs the dependencies. Browser mode needs Playwright's Chromium in the web container (the container, not the host, runs the browser):
+Everything runs through DDEV, never on the host: `ddev npm run test` runs the gate, `ddev npm ci` installs the dependencies. Browser mode needs Playwright's Chromium and its system libraries in the web container (the container, not the host, runs the browser). Since Vitest 4.0 the Playwright provider is the separate package `@vitest/browser-playwright`, used in the browser config as `import { playwright } from '@vitest/browser-playwright'`.
 
 ```
 ddev npm install --save-dev @vitest/browser-playwright playwright
 ddev exec npx playwright install --with-deps chromium
 ```
 
-Run the second command again after a Playwright upgrade, and after `ddev restart --no-cache` or `ddev utility rebuild`, which drop the browser. To bake the system libraries into the image instead, give the web container's Dockerfile the `npx playwright install-deps chromium` step (`.ddev/web-build/Dockerfile.playwright`). The browser runs headless (`browser.headless`), since the container has no display.
+The second command is a one-off: `--with-deps` also installs the system libraries, and for a non-root user Playwright tries to become root, which works for the DDEV web user (DDEV's own Playwright example runs the same install as that user). `ddev stop` removes the container and `ddev restart` rebuilds the in-container home directory, so what a command installed there at runtime (the browser in `~/.cache`) is not kept; run it again after either, and after a Playwright upgrade.
+
+To keep the browser and the libraries, install them while the image is built, in `.ddev/web-build/Dockerfile.playwright`, with `PLAYWRIGHT_VERSION` set to the Playwright version of `package.json`, then run `ddev restart`:
+
+```
+ARG PLAYWRIGHT_VERSION=1.64.1
+USER $username
+RUN npx --yes "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium
+USER root
+```
+
+The browser runs headless (`browser.headless`), since the container has no display. CI needs the browser too: with `"ci": true` the setup adds `npx playwright install --with-deps chromium` after `npm ci` when `package.json` lists `playwright`, `@playwright/test` or `@vitest/browser-playwright`. Sources: the Playwright browsers page (`https://playwright.dev/docs/browsers#install-system-dependencies`), the DDEV image customization page (`https://docs.ddev.com/en/stable/users/extend/customizing-images/`) and the Vitest browser mode guide (`https://vitest.dev/guide/browser/`).
 
 ## Exit rules
 
