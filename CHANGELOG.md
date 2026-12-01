@@ -6,6 +6,7 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ### Added
 
+- Front-end gates: the gate writer writes a slice whose layers include `resources/js/**` as Vitest tests (with `@vue/test-utils` for Vue components), each red for the right reason through the project's runner, committed alone as the gate commit (a back-end plus front-end slice gets Pest and Vitest in one gate commit); the builder's lock check and revert-to-prove, and both reviewers' lock checks, cover Vitest gate files (`.spec.ts`, `.test.ts`, `.spec.js`, `.test.js`) the same as Pest ones.
 - Agent tool lists: every agent now declares a `tools:` line, with Boost's read-only tools named one by one (the builder and debugger add `tinker` and the browser server, never `record-rule`), and `scripts/agent_budget.py` fails an agent with no tools line, a read-only agent that lists `tinker`, `record-rule` or the Boost wildcard, and any MCP entry in a form that matches nothing.
 - `laravel-pitfalls` skill: pitfalls taken from real reviews (concurrency, transactions, idempotency, authorization, population, personal data in logs, edge validation, docs claims), each with its fix, its test and a note on what Boost already covers.
 - PHPStan rules for those pitfalls, shipped as `extension.neon`.
