@@ -29,6 +29,7 @@ use Michtio\LaravelClaudeSkills\Setup\Planners\HooksPathPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\LarastanPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\McpPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\MonitoringPlanner;
+use Michtio\LaravelClaudeSkills\Setup\Planners\PackageJsonPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\PhpstanPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\PhpunitPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\Planner;
@@ -129,6 +130,7 @@ final class SetupCommand extends Command
         'phpunit.xml',
         'phpunit.xml.dist',
         ComposerScriptPlanner::PATH,
+        PackageJsonPlanner::PATH,
         DdevDatabasePlanner::PATH,
         GitFiles::COMMIT_MSG,
         GitFiles::GITLEAKS_CHECK,
@@ -460,6 +462,7 @@ final class SetupCommand extends Command
             new CoreOverridePlanner(),
             new PhpunitPlanner($testPins),
             new ComposerScriptPlanner(),
+            new PackageJsonPlanner(),
             new DdevDatabasePlanner(),
             new StaticFilePlanner(GitFiles::COMMIT_MSG, GitFiles::commitMsg(), true, keepExisting: true),
             new StaticFilePlanner(GitFiles::GITLEAKS_CHECK, static fn (Project $project): string => GitFiles::gitleaksCheck($project->usesDdev()), true),

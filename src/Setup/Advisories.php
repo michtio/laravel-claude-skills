@@ -39,6 +39,10 @@ use Symfony\Component\Yaml\Yaml;
  *   by tests/Profile/PathRepositoryAdvisoryTest.php and
  *   tests/Profile/PathRepositoryShapesTest.php.
  *
+ * - A front end with nothing to run: a project with a `resources/js` directory
+ *   whose `package.json` is missing or has no `test` script and lists no Vitest (the
+ *   gate gets no `npm run test` step and the workflow no Node steps). Proven by tests/Profile/FrontEndSetupTest.php.
+ *
  * Proven by tests/Profile/S9d1OutputTest.php: "warns when Boost wrote into the
  * @testbench skeleton", "prints the runner-form boost:update", "warns when
  * test_database ddev moves a package suite", "names every workflow it does not
@@ -104,6 +108,8 @@ final class Advisories
             self::runnerGuideline($project),
             self::movedSuite($project),
             self::workflowsWithoutDatabase($project),
+            self::frontEndWithoutTests($project),
+            ...($ci ? [self::frontEndWithoutLockfile($project)] : []),
             ...($ci ? self::pathRepositories($project) : []),
         ]));
     }
@@ -137,6 +143,60 @@ final class Advisories
         }
 
         return $lines;
+    }
+
+    /**
+     * The line for a front end whose `npm run test` has nothing to run, or null: the
+     * project has a front end (Vitest, or `resources/js`) and the gate gets no step, since
+     * `package.json` is missing, unreadable (invalid JSON, or not an object), lists Vitest
+     * with a `scripts` that is not an object (the setup cannot add the `test` script), or
+     * lists no Vitest and has no `test` script. The workflow then gets no Node steps either.
+     *
+     * @author michtio
+     */
+    public static function frontEndWithoutTests(Project $project): ?string
+    {
+        if (! $project->hasFrontEnd() || $project->runsFrontEndTests()) {
+            return null;
+        }
+
+        $step = 'the setup adds no `npm run test` step to the gate command';
+        $both = $step.' and no Node steps to the workflow';
+        $add = 'Add Vitest and a `test` script (`vitest run`) to package.json; see the front-end testing reference of laravel-gated-build.';
+
+        return match (true) {
+            $project->usesVitest() => 'package.json lists Vitest, but its `scripts` is not an object, so '.$both.' and does not add the `test` script. Make `scripts` an object with a `test` script (`vitest run`) and run the setup again.',
+            ! is_file($project->root.'/package.json') => 'resources/js is a front end, but the project has no package.json, so '.$both.'. '.$add,
+            $project->packageJsonUnreadable() => 'resources/js is a front end, but package.json is unreadable (invalid JSON, or not a JSON object), so '.$both.' and writes nothing to it. Fix package.json by hand and run the setup again.',
+            default => 'resources/js is a front end, but package.json has no `test` script and lists no Vitest, so '.$step.'. '.$add,
+        };
+    }
+
+    /**
+     * The line for a front end the workflow cannot install with `npm ci`, or null: the
+     * gate runs `npm run test` and the project has no package-lock.json. With a pnpm or
+     * Yarn lockfile alone the workflow gets no Node steps (`npm ci` is the wrong tool for
+     * that project); with no lockfile at all it keeps them, and `npm ci` fails until the
+     * project has one.
+     *
+     * @author michtio
+     */
+    public static function frontEndWithoutLockfile(Project $project): ?string
+    {
+        if (! $project->runsFrontEndTests() || $project->hasNpmLockfile()) {
+            return null;
+        }
+
+        $other = $project->otherLockfile();
+
+        if ($other !== null) {
+            return sprintf(
+                'The project has %s and no package-lock.json, so the setup adds no Node steps to the workflow: `npm ci` needs package-lock.json, and the gate step\'s `npm run test` has no dependencies installed in CI until you add a step that installs them the way the project does.',
+                $other,
+            );
+        }
+
+        return 'The project has no package-lock.json, which the workflow\'s `npm ci` step needs: run `npm install` and commit package-lock.json, or the front-end step fails in CI.';
     }
 
     /**

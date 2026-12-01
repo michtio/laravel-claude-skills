@@ -55,6 +55,7 @@ Spend tokens where they buy accuracy: start no more agents than the diff needs, 
   - A consumer that requires a sibling through a Composer path repository tests whatever the sibling's working tree holds: rerun its gate only when the sibling is not being built (no builder on it, its tree at the ref the hand-back names), else `Gate <command>: claimed, not rerun (sibling being built)`; never build a sibling worktree yourself.
   - A filter with `|` is quoted as one container command: `ddev exec "vendor/bin/pest --filter='A|B'"`.
   - A rerun's pest exit 0 is a pass; exit 1, or exit 2 with a `Tests:` result line, is a fail; no result line, or any other exit, is a broken rerun: report it as broken, never as pass or fail.
+  - A Vitest rerun that finds no test files (`No test files found`) is a failure, never a pass. A front-end Vitest gate (`npm run test`, `npx vitest`) is not a narrowed pest run: report it `claimed, not rerun (command not a narrowed pest run)`, unless the full-suite exception applies.
   - When a lock check exits 1, a rerun runs weakened tests: label it `Gate <command>: rerun, pass|fail (weakened tests: lock check 1)`. A green rerun never clears a weakening finding.
 
 ## 3. Static checks (R16: once, read-only)

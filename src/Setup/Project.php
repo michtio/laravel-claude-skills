@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Michtio\LaravelClaudeSkills\Setup;
 
+use stdClass;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -527,6 +528,147 @@ final class Project
     }
 
     /**
+     * package.json decoded to arrays, or an empty array when absent or unreadable (a
+     * UTF-8 byte order mark in front is ignored).
+     *
+     * @return array<mixed>
+     * @author michtio
+     */
+    public function packageJson(): array
+    {
+        $content = $this->packageJsonContent();
+        $data = $content === null ? null : json_decode($content, true);
+
+        return is_array($data) && ! array_is_list($data) ? $data : [];
+    }
+
+    /**
+     * Whether package.json exists but cannot be read as a JSON object: invalid JSON, or
+     * a list or a scalar. The setup then reads nothing from it and writes nothing to it.
+     *
+     * @author michtio
+     */
+    public function packageJsonUnreadable(): bool
+    {
+        $content = $this->packageJsonContent();
+
+        return $content !== null && ! json_decode($content) instanceof stdClass;
+    }
+
+    /**
+     * Whether package.json lists Vitest in dependencies or devDependencies.
+     *
+     * @author michtio
+     */
+    public function usesVitest(): bool
+    {
+        return $this->listsPackage('vitest');
+    }
+
+    /**
+     * Whether package.json lists Playwright, or a package that drives it, in dependencies
+     * or devDependencies: `playwright`, `@playwright/test` or `@vitest/browser-playwright`
+     * (Vitest browser mode). CI needs Playwright's browser then.
+     *
+     * @author michtio
+     */
+    public function usesPlaywright(): bool
+    {
+        return $this->listsPackage('playwright', '@playwright/test', '@vitest/browser-playwright');
+    }
+
+    /**
+     * Whether the project has a front end: Vitest in package.json, or a `resources/js` directory (R92).
+     *
+     * @author michtio
+     */
+    public function hasFrontEnd(): bool
+    {
+        return $this->usesVitest() || is_dir($this->root.'/resources/js');
+    }
+
+    /**
+     * Whether the gate command runs `npm run test`: the project has a front end and the
+     * step has something to run. It has when package.json has a `test` script of its own,
+     * or lists Vitest and its `scripts` can take the `test` script the setup adds (absent,
+     * empty or an object). With no package.json, an unreadable one, `scripts` that is not
+     * an object, or no Vitest and no `test` script (a stock Laravel skeleton), it has not,
+     * since the step would fail every run: the gate command and the workflow get no step
+     * and no Node steps, and the setup reports it (R92).
+     *
+     * @author michtio
+     */
+    public function runsFrontEndTests(): bool
+    {
+        return $this->hasFrontEnd() && ($this->hasNpmTestScript() || ($this->usesVitest() && $this->scriptsCanTakeTest()));
+    }
+
+    /**
+     * Whether package.json has a `test` script, which `npm run test` needs.
+     *
+     * @author michtio
+     */
+    public function hasNpmTestScript(): bool
+    {
+        $scripts = $this->packageJson()['scripts'] ?? null;
+
+        return is_array($scripts) && array_key_exists('test', $scripts);
+    }
+
+    /**
+     * Whether the setup can add a `test` script to package.json: `scripts` is absent or
+     * null, an empty object, or an object; not a string, a number or a list.
+     *
+     * @author michtio
+     */
+    public function scriptsCanTakeTest(): bool
+    {
+        $scripts = $this->packageJson()['scripts'] ?? null;
+
+        return $scripts === null || $scripts === [] || (is_array($scripts) && ! array_is_list($scripts));
+    }
+
+    /**
+     * Whether the project has the lockfile `npm ci` needs: package-lock.json, or npm-shrinkwrap.json.
+     *
+     * @author michtio
+     */
+    public function hasNpmLockfile(): bool
+    {
+        return is_file($this->root.'/package-lock.json') || is_file($this->root.'/npm-shrinkwrap.json');
+    }
+
+    /**
+     * The lockfile of another package manager (`pnpm-lock.yaml`, `yarn.lock`), or null.
+     *
+     * @author michtio
+     */
+    public function otherLockfile(): ?string
+    {
+        foreach (['pnpm-lock.yaml', 'yarn.lock'] as $file) {
+            if (is_file($this->root.'/'.$file)) {
+                return $file;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether the workflow runs `npm ci` for the gate's front-end step: the step runs
+     * (runsFrontEndTests()) and the project is not locked by another package manager
+     * alone, since `npm ci` would fail on a pnpm or Yarn project and installing with
+     * it would not match what the project runs. With no lockfile at all the step stays
+     * (the setup warns that `npm ci` needs one).
+     *
+     * @author michtio
+     */
+    public function installsWithNpmCi(): bool
+    {
+        return $this->runsFrontEndTests() && ($this->hasNpmLockfile() || $this->otherLockfile() === null);
+    }
+
+    /**
      * Whether composer.json lists a package in require or require-dev.
      *
      * @author michtio
@@ -557,6 +699,38 @@ final class Project
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * package.json's content without a UTF-8 byte order mark, or null when the file does not exist.
+     *
+     * @author michtio
+     */
+    private function packageJsonContent(): ?string
+    {
+        $file = $this->root.'/package.json';
+
+        return is_file($file) ? JsonFile::withoutBom((string) file_get_contents($file)) : null;
+    }
+
+    /**
+     * Whether package.json lists any of the packages in dependencies or devDependencies.
+     *
+     * @author michtio
+     */
+    private function listsPackage(string ...$names): bool
+    {
+        $package = $this->packageJson();
+
+        foreach (['dependencies', 'devDependencies'] as $section) {
+            foreach ($names as $name) {
+                if (is_array($package[$section] ?? null) && array_key_exists($name, $package[$section])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     /**
      * Whether composer.json requires orchestra/testbench in require or require-dev.

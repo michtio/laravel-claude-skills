@@ -33,6 +33,8 @@ Read with the agent file's lock check and Revert-to-prove steps when the gate ho
 
 - The lock check covers Vitest gate files (`.spec.ts`, `.test.ts`, `.spec.js`, `.test.js`) the same as Pest ones: they come from `git show --name-status --no-renames --format= <gate commit>` like any gate file, each written as a literal pathspec `:(literal)<path>` in both forms (`git diff --quiet <gate commit> HEAD -- <gate files>` and `git diff --quiet <gate commit> -- <gate files>`), one command per file.
 - The revert-to-prove covers a front-end slice the same as a Pest one: the `resources/js` fix files are copied, reverted in the working tree and restored with `cmp`, never a Vitest gate file, and the pinning Vitest test is run through the project's runner, red without the fix and green with it.
+- Read `references/front-end-testing.md` of this skill before running a slice's Vitest tests: its tools, keyboard tables and DDEV recipe.
+- A Vitest run that finds no test files (`No test files found`) is a failure, never a pass: its exit code is 1, so only a run with a `Tests` result line and exit 0 proves anything.
 
 ## Consolidation mode details
 
