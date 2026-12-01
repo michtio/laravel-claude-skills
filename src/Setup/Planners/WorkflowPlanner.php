@@ -265,6 +265,8 @@ final class WorkflowPlanner implements Planner
 
         if ($database !== null) {
             [$image, $port, $user, $password, $name] = $database;
+            // A single-quoted YAML scalar: a quote in a kept test database name is doubled.
+            $name = str_replace("'", "''", $name);
             $kind = explode(':', $image)[0];
             $lines[] = '      database:';
             $lines[] = '        image: '.$image;

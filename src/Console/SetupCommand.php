@@ -14,6 +14,7 @@ use Michtio\LaravelClaudeSkills\Setup\BoostCommandsSource;
 use Michtio\LaravelClaudeSkills\Setup\FileChange;
 use Michtio\LaravelClaudeSkills\Setup\InstalledPack;
 use Michtio\LaravelClaudeSkills\Setup\InstalledSkills;
+use Michtio\LaravelClaudeSkills\Setup\KeptFileChecks;
 use Michtio\LaravelClaudeSkills\Setup\WorkbenchImports;
 use Michtio\LaravelClaudeSkills\Setup\FileWriter;
 use Michtio\LaravelClaudeSkills\Setup\GitFiles;
@@ -80,7 +81,19 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  * package it asks BoostCommandsSource for the `boost` commands and says so when there
  * are none.
  *
- * Exit codes: 0 when done, declined at the prompt or nothing to do; 2 when there was
+ * It merges into a project's files and never replaces what the project has (R9,
+ * R86): a commit hook and a `.gitleaks.toml` that exist are kept as they are
+ * (KeptFileChecks reports a hook that accepts a message that is not a Conventional
+ * Commit and a gitleaks config without gitleaks' default rules, and `--check` fails
+ * on them); composer.json `scripts.test` keeps its steps and gets only the missing
+ * ones; the PHPUnit file keeps its own values, its test database included, except a
+ * test database pin that names the development database, which is reported and
+ * changed, with --yes too. A yes at the prompt applies the plan as shown, hand-edit
+ * replacements included; `--yes` never replaces a file of the project's (R87): such a
+ * change is left and reported with its diff, unless `--replace=<path>` (repeatable)
+ * names it (SetupPlan::withoutReplacing()).
+ *
+ * Exit codes: 0 when done (a --yes run that left a file included), declined at the prompt or nothing to do; 2 when there was
  * a plan but no answer to the prompt (no TTY, -n or end of input) and no --yes,
  * nothing written; 1 with --check when
  * something would change, an installed pack skill is stale, a package's boost namespace has no commands or its workbench holds a doubled import, for an invalid profile, when a step or action fails,
@@ -138,7 +151,8 @@ final class SetupCommand extends Command
      */
     protected $signature = 'claude-skills:setup
         {--check : Exit 1 when anything would change; never asks, never writes}
-        {--yes : Apply without asking}
+        {--yes : Apply without asking; never replaces a project file}
+        {--replace=* : With --yes, a path the setup may replace although the project changed it (repeatable)}
         {--path= : Project root (default: the application base path, or the package root under Testbench)}';
 
     /**
@@ -299,6 +313,16 @@ final class SetupCommand extends Command
         }
 
         $failsCheck = $staleSkills !== [] || $noBoostCommands || $doubledImports !== [];
+        $pinNotice = (new PhpunitPlanner())->notice($project);
+
+        if ($pinNotice !== null) {
+            $this->warn(OutputFormatter::escape($pinNotice));
+        }
+
+        foreach (KeptFileChecks::reports($root) as $report) {
+            $this->warn(OutputFormatter::escape($report['line']));
+            $failsCheck = $failsCheck || $report['fails'];
+        }
 
         if (CreatedOnceFilePlanner::claudeMd()->creates($project) && file_exists($root.'/AGENTS.md')) {
             $this->warn('AGENTS.md exists but CLAUDE.md does not: the setup creates an empty CLAUDE.md, so Boost writes its guidelines there and Claude Code reads them. AGENTS.md is left alone.');
@@ -312,9 +336,19 @@ final class SetupCommand extends Command
 
         $printout->agentsInstall($root);
         $printout->suggestedSettings($project);
+        $left = [];
+
+        if ($this->option('yes') && ! $this->option('check')) {
+            [$plan, $left] = $this->withoutReplacing($root, $plan);
+        }
+
+        foreach ($left as $change) {
+            $printout->change($change);
+            $this->warn(OutputFormatter::escape('Left as it is: '.$change->path.'. --yes never replaces a file of yours; rerun with --yes --replace='.$change->path.' to replace it, or without --yes to confirm the diff above.'));
+        }
 
         if ($plan->isEmpty()) {
-            $this->info('No changes.');
+            $this->info($left === [] ? 'No changes.' : 'No other changes.');
 
             // A stale installed skill, an empty boost namespace or a doubled workbench import fails --check: this setup fixes none.
             return $this->option('check') && $failsCheck ? self::FAILURE : self::SUCCESS;
@@ -366,6 +400,33 @@ final class SetupCommand extends Command
     // =========================================================================
 
     /**
+     * The plan a --yes run applies and the changes it leaves (SetupPlan::withoutReplacing()),
+     * after a line for each --replace path that names no change this run would hold back.
+     *
+     * @return array{0: SetupPlan, 1: list<FileChange>}
+     * @author michtio
+     */
+    private function withoutReplacing(string $root, SetupPlan $plan): array
+    {
+        $replace = [];
+
+        foreach ((array) $this->option('replace') as $path) {
+            $replace[] = (string) preg_replace('#^(\./)+#', '', trim((string) $path));
+        }
+
+        $held = array_map(
+            static fn (FileChange $change): string => $change->path,
+            array_filter($plan->changes, static fn (FileChange $change): bool => $change->handEdited),
+        );
+
+        foreach (array_diff($replace, $held) as $path) {
+            $this->warn(OutputFormatter::escape('--replace='.$path.': the setup does not replace that file in this run, so the option changes nothing for it.'));
+        }
+
+        return $plan->withoutReplacing($replace, PlannedFile::read($root, SetupState::PATH));
+    }
+
+    /**
      * Whether `.ddev/config.yaml` names the database in full (type and version).
      *
      * @author michtio
@@ -398,9 +459,9 @@ final class SetupCommand extends Command
             new PhpunitPlanner($testPins),
             new ComposerScriptPlanner(),
             new DdevDatabasePlanner(),
-            new StaticFilePlanner(GitFiles::COMMIT_MSG, GitFiles::commitMsg(), true),
+            new StaticFilePlanner(GitFiles::COMMIT_MSG, GitFiles::commitMsg(), true, keepExisting: true),
             new StaticFilePlanner(GitFiles::GITLEAKS_CHECK, static fn (Project $project): string => GitFiles::gitleaksCheck($project->usesDdev()), true),
-            new StaticFilePlanner(GitFiles::GITLEAKS_CONFIG, GitFiles::gitleaksConfig()),
+            new StaticFilePlanner(GitFiles::GITLEAKS_CONFIG, GitFiles::gitleaksConfig(), keepExisting: true),
             new StaticFilePlanner(GitFiles::GITLEAKS_DOCKERFILE, GitFiles::gitleaksDockerfile(), false, static fn (Project $project): bool => $project->usesDdev()),
             new TestbenchYamlPlanner(),
         ];

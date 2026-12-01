@@ -11,8 +11,9 @@ use Symfony\Component\Yaml\Yaml;
 
 /**
  * Writes `.ddev/config.claude-skills.yaml`, a DDEV config override with a
- * post-start hook that creates the test database (<slug>_test) in the db
- * container on every `ddev start`. DDEV merges every `.ddev/config.*.yaml` into
+ * post-start hook that creates the test database (Project::testDatabase(): the one
+ * the project's PHPUnit file keeps, else <slug>_test) in the db container on every
+ * `ddev start`. DDEV merges every `.ddev/config.*.yaml` into
  * the project config, so `.ddev/config.yaml` is never touched.
  *
  * The hook runs in the db service with DDEV's default credentials and is
@@ -32,8 +33,11 @@ use Symfony\Component\Yaml\Yaml;
  * so their value is never silently replaced.
  *
  * Written only for a DDEV project whose suite uses a server database (an app not
- * on sqlite, or a package on the DDEV test database) on mysql, mariadb or pgsql. Any other application on a
- * server database gets a notice instead (notice()): the setup cannot create it.
+ * on sqlite, or a package on the DDEV test database) on mysql, mariadb or pgsql,
+ * whose test database name is a plain identifier. Any other application on a
+ * server database gets a notice instead (notice()): the setup cannot create it. A
+ * kept name that is not a plain identifier (`app-test`) is never put in a shell or
+ * SQL line; the person creates that database.
  *
  * @author michtio
  */
@@ -84,7 +88,7 @@ final class DdevDatabasePlanner implements Planner
      */
     public function content(Project $project): ?string
     {
-        if (! $project->usesDdev() || $project->usesMemoryDatabase()) {
+        if (! $project->usesDdev() || $project->usesMemoryDatabase() || preg_match(self::IDENTIFIER, $project->testDatabase()) !== 1) {
             return null;
         }
 
@@ -176,7 +180,8 @@ final class DdevDatabasePlanner implements Planner
      * setup takes care of it or the suite needs none.
      *
      * Shown for an application on a server database the setup cannot create: a
-     * host app (no DDEV), or a DDEV app on a connection the hook does not support.
+     * host app (no DDEV), a DDEV app on a connection the hook does not support, or a
+     * DDEV app whose kept test database is not a plain identifier.
      *
      * @author michtio
      */
@@ -190,7 +195,14 @@ final class DdevDatabasePlanner implements Planner
         $database = $project->testDatabase();
 
         if ($project->usesDdev() && in_array($connection, self::CONNECTIONS, true)) {
-            return null;
+            if (preg_match(self::IDENTIFIER, $database) === 1) {
+                return null;
+            }
+
+            return sprintf(
+                'The test database %1$s is not a plain identifier (lowercase letters, digits and underscores), so the DDEV hook does not create it: create it once in the db service yourself before the suite runs.',
+                $database,
+            );
         }
 
         return sprintf(

@@ -372,8 +372,21 @@ final class Project
     }
 
     /**
-     * The test database name: <slug>_test, always a valid unquoted identifier for
-     * MySQL and PostgreSQL (/^[a-z][a-z0-9_]*_test$/, at most 63 characters).
+     * The test database the suite uses: the one the project's PHPUnit file pins itself
+     * when the setup keeps it (ownTestDatabase()), else the setup's own
+     * (setupTestDatabase()). The PHPUnit pins, the DDEV post-start hook, the CI
+     * database service and the host notice all name this one.
+     *
+     * @author michtio
+     */
+    public function testDatabase(): string
+    {
+        return $this->ownTestDatabase() ?? $this->setupTestDatabase();
+    }
+
+    /**
+     * The setup's own test database name: <slug>_test, always a valid unquoted
+     * identifier for MySQL and PostgreSQL (/^[a-z][a-z0-9_]*_test$/, at most 63 characters).
      *
      * A slug that starts with a digit, or is empty, gets the prefix "t_". A slug
      * too long for the limit is cut so the whole name, "_test" included, is 63
@@ -381,7 +394,7 @@ final class Project
      *
      * @author michtio
      */
-    public function testDatabase(): string
+    public function setupTestDatabase(): string
     {
         $base = $this->slug();
 
@@ -392,6 +405,50 @@ final class Project
         $base = rtrim(substr($base, 0, self::MAX_IDENTIFIER - strlen(self::TEST_SUFFIX)), '_');
 
         return $base.self::TEST_SUFFIX;
+    }
+
+    /**
+     * The test database the project's PHPUnit file pins itself, which the setup keeps
+     * (R86), or null when there is none to keep.
+     *
+     * Kept: the value of the first `<env name="DB_DATABASE">`, forced or not, when the
+     * suite runs on a server database of the project's choosing (not in-memory sqlite,
+     * and not a package the profile moves to the DDEV test database), the value is
+     * neither empty nor `:memory:` (Laravel's stock sqlite pair) nor the development
+     * database (developmentDatabase(): tests must never run on it), and the file pins
+     * no DB_CONNECTION other than the project's. A pin the setup wrote itself counts as
+     * the project's: a later change of the composer name does not move it.
+     *
+     * @author michtio
+     */
+    public function ownTestDatabase(): ?string
+    {
+        if ($this->usesMemoryDatabase() || $this->ddevTestDatabase) {
+            return null;
+        }
+
+        $elements = PhpunitFile::read($this);
+        $database = $elements['env:DB_DATABASE'][0] ?? null;
+        $connection = $elements['env:DB_CONNECTION'][0] ?? null;
+
+        if ($database === null || $database === '' || $database === ':memory:' || $database === $this->developmentDatabase()) {
+            return null;
+        }
+
+        return $connection === null || $connection === $this->dbConnection() ? $database : null;
+    }
+
+    /**
+     * The development database: DB_DATABASE as `.env` (over `.env.example`) names it,
+     * or null when neither names one.
+     *
+     * @author michtio
+     */
+    public function developmentDatabase(): ?string
+    {
+        $name = $this->envValues()['DB_DATABASE'] ?? null;
+
+        return $name === null || $name === '' ? null : $name;
     }
 
     /**
