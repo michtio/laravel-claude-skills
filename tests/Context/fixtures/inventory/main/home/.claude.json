@@ -1,0 +1,29 @@
+{
+  "numStartups": 12,
+  "mcpServers": {
+    "design-notes": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["design-notes.js", "--token", "FIXTURE-NOT-A-SECRET"],
+      "env": {"API_KEY": "FIXTURE-NOT-A-SECRET"}
+    }
+  },
+  "claudeAiMcpEverConnected": ["claude.ai Gmail", "claude.ai Linear"],
+  "projects": {
+    "__PROJECT__": {
+      "allowedTools": [],
+      "mcpServers": {
+        "scratch-api": {
+          "type": "http",
+          "url": "https://api.example.test/mcp?token=FIXTURE-NOT-A-SECRET",
+          "headers": {"Authorization": "Bearer FIXTURE-NOT-A-SECRET"}
+        }
+      }
+    },
+    "/elsewhere/other-project": {
+      "mcpServers": {
+        "other-project-server": {"type": "stdio", "command": "node"}
+      }
+    }
+  }
+}

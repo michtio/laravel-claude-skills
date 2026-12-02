@@ -1,0 +1,37 @@
+{
+  "version": 2,
+  "plugins": {
+    "u-kit@example-market": [
+      {
+        "scope": "user",
+        "installPath": "__HOME__/.claude/plugins/cache/example-market/u-kit/1.0.0",
+        "version": "1.0.0",
+        "installedAt": "2026-11-01T10:00:00.000Z",
+        "lastUpdated": "2026-11-01T10:00:00.000Z",
+        "gitCommitSha": "uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu"
+      }
+    ],
+    "p-kit@example-market": [
+      {
+        "scope": "project",
+        "installPath": "__HOME__/.claude/plugins/cache/example-market/p-kit/1.0.0",
+        "version": "1.0.0",
+        "installedAt": "2026-11-01T10:00:00.000Z",
+        "lastUpdated": "2026-11-01T10:00:00.000Z",
+        "gitCommitSha": "pppppppppppppppppppppppppppppppppppppppp",
+        "projectPath": "__PROJECT__"
+      }
+    ],
+    "l-kit@example-market": [
+      {
+        "scope": "local",
+        "installPath": "__HOME__/.claude/plugins/cache/example-market/l-kit/1.0.0",
+        "version": "1.0.0",
+        "installedAt": "2026-11-01T10:00:00.000Z",
+        "lastUpdated": "2026-11-01T10:00:00.000Z",
+        "gitCommitSha": "llllllllllllllllllllllllllllllllllllllll",
+        "projectPath": "__PROJECT__"
+      }
+    ]
+  }
+}

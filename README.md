@@ -196,6 +196,30 @@ Every agent declares a `tools:` line; read-only agents never get Boost's `tinker
 
 Claude Code drops a `tools:` entry naming a tool it does not register silently, with no warning: version 2.1.332 registers no `Grep`, `Glob` or `TodoWrite`, so on that version those entries are dropped and an agent that names them searches through `Bash` (grep, find) instead; they stay in the lists for versions that register them. A list made only of such names would leave the agent with no tools, so the agent check fails any agent whose `tools:` list keeps no built-in the running version registers (`Read`, `Bash`, `Write`, `Edit`, `Skill` and the like), naming the agent. MCP entries do not count toward that, since a server that is not connected drops them the same way.
 
+## Skills inventory
+
+`scripts/skills_inventory.py` lists what Claude Code loads into a project's context, so you can see what costs tokens and what shadows what. Run it from the project (Python 3, standard library only, no install):
+
+```text
+python3 scripts/skills_inventory.py --project .
+```
+
+It prints one JSON object on stdout with the lists `skills`, `plugins`, `agents`, `mcp_servers`, `connectors`, `doubles`, `stale` and `unreadable`. Each item carries its `source`, `name`, `description`, `est_tokens` (name plus description characters divided by four, capped at the 1,536-character listing cap; about 1,000 for a local server and 350 for a connector, both estimates) and `plugin_id`.
+
+What it reads, and nothing else:
+
+- Personal skills and user agents in `$CLAUDE_CONFIG_DIR` (default `~/.claude`), project skills (Boost's copies included) and project agents in `.claude/`.
+- Enabled plugins: `enabledPlugins` of the user, project and local settings (local over project over user) matched against `plugins/installed_plugins.json`, with each plugin's skills, agents and servers.
+- MCP servers: user and local scope from `~/.claude.json` (for a custom `CLAUDE_CONFIG_DIR`, from `.claude.json` inside that directory), the project's `.mcp.json` and plugin servers. A server is described by its transport and command name or host only, never arguments, headers, URL paths or queries, or environment values. The claude.ai connectors come from the connectors recorded as ever connected.
+
+It flags doubles (a personal skill with the name of a project skill, where the personal one wins; a user or project agent named like one of the pack's agents, which shadows the plugin's agent) and, when the pack plugin is installed, a plugin older than the latest release, or, before the first release, a commit that is not the head of `develop`. The lookup runs `gh api` (plain HTTPS only when `gh` is not installed); when it fails the entry says the check was skipped. `--offline` skips the lookup. A file it cannot parse is named under `unreadable` and the rest is still listed; the exit code is 0 whenever the inventory ran.
+
+Each server also carries a `state`: `disabled` (named in `disabledMcpjsonServers` of any settings file, or in the project's `disabledMcpServers` in the `.claude.json` it reads), `unapproved` (a `.mcp.json` server that neither `enabledMcpjsonServers` nor `enableAllProjectMcpServers` approves) or `enabled`. `est_tokens` is the cost when the server loads; `state` says whether it loads now.
+
+It reads `enabledPlugins` from the user, project and local settings files only: plugins switched on or off by managed or policy settings are not seen. A server's transport is shown only when it is `stdio`, `http`, `sse` or `ws`, and a leading `NAME=value` in a command is never printed.
+
+The script writes no file and keeps no cache.
+
 ## Outside builders
 
 A slice can also be built by a program other than `laravel-builder`: a local AI, a script or a team tool. Name them under `builders` in `.ai/skills-profile.json` and ask Claude Code to build the slice with the `laravel-gated-build` skill. The gate writer still commits the gate first; each builder, in the profile's order, is called as `<command> <brief-file> <handback-file>`, gets the same brief and writes a hand-back; both lock checks, the hand-back check (`scripts/handback_check.py`), your own gate run and `laravel-review-checker` cover its result, with at most 3 rounds per builder. A builder that exits 3 (unavailable), fails or outlives its `timeout_minutes` hands over to the next one, and `laravel-builder` builds the slice from the same brief when none of them succeeds. The build never stops silently: the report names every builder tried and how it ended.

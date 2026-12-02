@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stub gh for the inventory tests: no network. The pack has a release; its tag is $STUB_GH_TAG.
+case "$*" in
+  api*/releases*) printf '[{"tag_name":"%s","draft":false,"prerelease":false}]\n' "${STUB_GH_TAG:-v1.4.0}" ;;
+  *) echo "stub gh: unexpected call: $*" >&2; exit 2 ;;
+esac

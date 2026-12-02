@@ -1,0 +1,7 @@
+{
+  "theme": "dark",
+  "enabledPlugins": {
+    "notes-kit@example-market": true,
+    "dormant-kit@example-market": false
+  }
+}

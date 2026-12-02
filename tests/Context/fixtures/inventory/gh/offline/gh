@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stub gh for the inventory tests: the lookup is offline, every call fails.
+echo "error connecting to api.github.com" >&2
+exit 1
