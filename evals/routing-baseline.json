@@ -56,7 +56,7 @@
   "top": "laravel-package-verdicts"
  },
  "laravel-package-verdicts\tOur nightly report job only covers the first page of tenants, why?": {
-  "rank": 3,
+  "rank": 4,
   "top": "laravel-pitfalls"
  },
  "laravel-package-verdicts\tReview this composer.json change: it adds barryvdh/laravel-debugbar to require": {
@@ -96,7 +96,7 @@
   "top": "laravel-package-verdicts"
  },
  "laravel-pitfalls\tRun the outside builders from the profile on this slice and fall back to laravel-builder": {
-  "rank": 3,
+  "rank": 4,
   "top": "laravel-gated-build"
  },
  "laravel-pitfalls\tStripe retries the webhook and we create the order twice; make the handler idempotent": {
@@ -104,7 +104,7 @@
   "top": "laravel-pitfalls"
  },
  "laravel-pitfalls\tThe builder's brief file needs a gate commit and the hand-back format": {
-  "rank": 2,
+  "rank": 3,
   "top": "laravel-gated-build"
  },
  "laravel-pitfalls\tThe new job reaches the same action as the controller but skips Gate::authorize; check every door": {
@@ -130,5 +130,49 @@
  "laravel-pitfalls\tWhich package should we use for billing, Cashier or something else?": {
   "rank": 2,
   "top": "laravel-package-verdicts"
+ },
+ "laravel-project-setup\tAdd a chrome-devtools entry to .mcp.json so the agents get a browser": {
+  "rank": 1,
+  "top": "laravel-project-setup"
+ },
+ "laravel-project-setup\tBuild slice S3 with the outside builders listed in .ai/skills-profile.json": {
+  "rank": 3,
+  "top": "laravel-gated-build"
+ },
+ "laravel-project-setup\tHide the plugins and personal skills this Laravel project does not use": {
+  "rank": 1,
+  "top": "laravel-project-setup"
+ },
+ "laravel-project-setup\tIs laravel/ui still maintained and does it support Laravel 13?": {
+  "rank": 4,
+  "top": "laravel-package-verdicts"
+ },
+ "laravel-project-setup\tLift the denial of the Gmail connector I added to settings.local.json earlier": {
+  "rank": 1,
+  "top": "laravel-project-setup"
+ },
+ "laravel-project-setup\tRerun the context trim and list what was added since the last run": {
+  "rank": 1,
+  "top": "laravel-project-setup"
+ },
+ "laravel-project-setup\tReview this webhook handler for retry idempotency and a race between two requests": {
+  "rank": 4,
+  "top": "laravel-pitfalls"
+ },
+ "laravel-project-setup\tSet up the test database isolation and the commit hook for this project": {
+  "rank": 1,
+  "top": "laravel-project-setup"
+ },
+ "laravel-project-setup\tShow what loads into this project's context and what it costs, then propose what to turn off": {
+  "rank": 1,
+  "top": "laravel-project-setup"
+ },
+ "laravel-project-setup\tToo many skills and plugins load into this project's context, help me trim them": {
+  "rank": 1,
+  "top": "laravel-project-setup"
+ },
+ "laravel-project-setup\tWhich MCP servers and claude.ai connectors can I deny for this project to save tokens?": {
+  "rank": 1,
+  "top": "laravel-project-setup"
  }
 }
