@@ -87,6 +87,22 @@ it('flags nothing else: single-source skills and agents, and plugin agents, are 
         ->and(array_keys(inventory_doubles($json, 'skill')))->toBe(['laravel-pitfalls']);
 })->group('Inventory', 'R2', 'AC3');
 
+it('does not flag a plugin skill that shares a bare name with a personal or project skill', function () {
+    $sandbox = Inventory::sandbox('main');
+    $skill = $sandbox['home'].'/.claude/plugins/cache/example-market/notes-kit/2.0.1/skills/laravel-pitfalls';
+    mkdir($skill);
+    file_put_contents($skill.'/SKILL.md', "---\nname: laravel-pitfalls\ndescription: A plugin skill with a borrowed bare name.\n---\n\nBody.\n");
+
+    $json = Inventory::run($sandbox)['json'] ?? [];
+    $skillDoubles = inventory_doubles($json, 'skill');
+
+    // Plugin skills are namespaced (notes-kit:laravel-pitfalls), so they never clash.
+    expect(Inventory::keys($json, 'skills'))->toContain('plugin|notes-kit:laravel-pitfalls')
+        ->and(array_keys($skillDoubles))->toBe(['laravel-pitfalls'])
+        ->and($skillDoubles['laravel-pitfalls']['sources'])->toBe(['personal', 'project'])
+        ->and($json['doubles'])->toHaveCount(3);
+})->group('Inventory', 'R2', 'AC3');
+
 it('flags no skill double once the personal link is gone, and no agent double once the agent files are', function () {
     $sandbox = Inventory::sandbox('main');
     unlink($sandbox['home'].'/.claude/skills/laravel-pitfalls');
