@@ -45,6 +45,7 @@ BASELINE = REPO / "evals" / "routing-baseline.json"
 K1, B = 1.2, 0.75
 # The skill whose listing --self-test floods with every sibling's listing.
 SELF_TEST_SKILL = "laravel-gated-build"
+SELF_TEST_FLOOD = 3
 
 STOP = set("""a an and are as at be but by can do does for from how i if in into is it its my
 not of on or our so that the their them then there these this to use used using via was we what
@@ -170,7 +171,8 @@ def main() -> int:
         if SELF_TEST_SKILL not in docs:
             print(f"lexical_route.py: --self-test needs the {SELF_TEST_SKILL} listing", file=sys.stderr)
             return 2
-        docs[SELF_TEST_SKILL] += " " + " ".join(text for name, text in docs.items() if name != SELF_TEST_SKILL)
+        # Repeated, so the flood still bites as skills are added: each sibling dilutes the shared terms' idf.
+        docs[SELF_TEST_SKILL] += (" " + " ".join(text for name, text in docs.items() if name != SELF_TEST_SKILL)) * SELF_TEST_FLOOD
     top = allowance(len(docs))
     now = evaluate(docs)
 

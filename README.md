@@ -220,6 +220,18 @@ It reads `enabledPlugins` from the user, project and local settings files only: 
 
 The script writes no file and keeps no cache.
 
+### Trimming the context
+
+The `laravel-project-setup` skill (ask Claude Code to trim this project's context, after `claude-skills:setup`) turns the inventory into choices. Run its scripts on the host, never inside DDEV, since they read your own `~/.claude` and `~/.claude.json`. `scripts/context_write.py --propose` lists the personal skills and plugins that could be hidden and every MCP server and claude.ai connector with its cost; Claude proposes the ones that look unrelated to the project and asks which MCP servers to deny. Nothing is written without your yes.
+
+What it writes, and nothing else:
+
+- The project's `.claude/settings.local.json` (through a symlink, to its target), merged with what is there after a timestamped backup beside it: `skillOverrides` set to `"off"` for skills, `enabledPlugins` set to `false` for whole plugins, `disabledMcpjsonServers` for a server from the project's `.mcp.json`, and `deniedMcpServers` (`{"serverName": ...}`) for every other server. A plugin server is denied only by its plugin-qualified name, `plugin:<plugin>:<server>`. A `deniedMcpServers` entry is a hard block for the project, so deny only what it never needs. A file that is not a JSON object is refused.
+- A record of what it wrote, `.claude/.laravel-claude-skills-context.json`, so a rerun (`--status`) lists what was added since the last run and lets you lift one hiding or denial; a lift removes that key and never writes `true`, and an entry it did not write is never lifted. Keep the record out of git (for example in `.git/info/exclude`).
+- On your pick only, a `chrome-devtools` entry in the project's `.mcp.json` with the `command` and `args` of the browser server you choose, because the pack's agents match that exact name. `.mcp.json` is usually committed and shared with the team.
+
+Items your user or team settings already turn off are listed as such and never re-enabled or lifted. To skip the claude.ai connectors without a hard block, start Claude Code with `ENABLE_CLAUDEAI_MCP_SERVERS=false`; `disableClaudeAiConnectors` is never written, because nothing can turn it back on. Servers named `laravel-boost` and `chrome-devtools*` are kept by default. Managed settings are not read.
+
 ## Outside builders
 
 A slice can also be built by a program other than `laravel-builder`: a local AI, a script or a team tool. Name them under `builders` in `.ai/skills-profile.json` and ask Claude Code to build the slice with the `laravel-gated-build` skill. The gate writer still commits the gate first; each builder, in the profile's order, is called as `<command> <brief-file> <handback-file>`, gets the same brief and writes a hand-back; both lock checks, the hand-back check (`scripts/handback_check.py`), your own gate run and `laravel-review-checker` cover its result, with at most 3 rounds per builder. A builder that exits 3 (unavailable), fails or outlives its `timeout_minutes` hands over to the next one, and `laravel-builder` builds the slice from the same brief when none of them succeeds. The build never stops silently: the report names every builder tried and how it ended.

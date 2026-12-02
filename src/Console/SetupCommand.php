@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Michtio\LaravelClaudeSkills\Profile\Profile;
 use Michtio\LaravelClaudeSkills\Profile\ProfileException;
 use Michtio\LaravelClaudeSkills\Setup\Advisories;
+use Michtio\LaravelClaudeSkills\Setup\ContextLines;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\DdevDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\BoostCommandsSource;
@@ -334,6 +335,10 @@ final class SetupCommand extends Command
 
         if ($databaseNotice !== null) {
             $this->warn(OutputFormatter::escape($databaseNotice));
+        }
+
+        foreach (ContextLines::lines($project) as $line) {
+            $this->line(OutputFormatter::escape($line));
         }
 
         $printout->agentsInstall($root);
