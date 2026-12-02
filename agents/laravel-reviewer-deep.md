@@ -144,7 +144,7 @@ A removed or weakened isolation pin (`DB_DATABASE` with `force="true"`) on a sui
 
 **Untested MUSTs.** Each MUST of the slice that no gate or builder test pins is an Important finding, named by its R id.
 
-**Row locks.** A row lock the plan demands (`lockForUpdate()`, `FOR UPDATE`) that no race test pins is an Important finding: sequential tests stay green with the lock removed, so it is unpinned until a racer (without a shared service, the structural pin of the gate writer's rules) covers it.
+**Row locks.** A row lock the plan demands (`lockForUpdate()`, `FOR UPDATE`) that no race test pins is an Important finding: sequential tests stay green with the lock removed, so it is unpinned until a racer (without a shared service, the in-process interleave harness of the gate writer's rules) covers it.
 
 **Routed refusals.** A spec or plan line that routes a new refusal through an existing answer (a `retryAfter()`, a throttled response) without saying which calls that answer covers is an Important finding: consumers apply it to calls it never covered (refusing links during a code lockout); ask for the list of calls.
 

@@ -77,8 +77,12 @@ PROVEN_MCP = (
 DEEP_REVIEWER = "laravel-reviewer-deep"  # the one reviewer that orchestrates (AD12)
 # Built-in tools Claude Code 2.1.332 registers (its init event). An entry naming any other tool
 # (`Grep`, `Glob` and `TodoWrite` are not registered on 2.1.332) is dropped silently at launch.
+# `Task` is the old name of `Agent` (see AGENT_TOOLS) and counts with it. The task-list tools
+# (`TaskCreate`, `TaskUpdate`, `TaskList`) are left out on purpose: they are not confirmed for
+# 2.1.332, and an agent never needs them as its only tool.
 REGISTERED_TOOLS = frozenset({
-    "Read", "Write", "Edit", "Bash", "Skill", "Agent", "WebFetch", "WebSearch", "ToolSearch", "NotebookEdit",
+    "Read", "Write", "Edit", "Bash", "Skill", "Agent", "Task", "WebFetch", "WebSearch", "ToolSearch",
+    "NotebookEdit",
 })
 
 
