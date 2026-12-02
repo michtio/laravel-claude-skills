@@ -1,0 +1,16 @@
+{
+  "numStartups": 3,
+  "mcpServers": {
+    "chrome-devtools-isolated": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["chrome-devtools-mcp@latest", "--isolated"]
+    },
+    "figma-local": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["figma-local.js"]
+    }
+  },
+  "claudeAiMcpEverConnected": ["claude.ai Gmail", "claude.ai Linear"]
+}

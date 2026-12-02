@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": ["Bash(ls)"]
+  },
+  "model": "opus",
+  "skillOverrides": {
+    "manual-skill": "off"
+  },
+  "enabledPlugins": {
+    "manual-kit@example-market": false
+  },
+  "deniedMcpServers": [
+    {"serverName": "manual-server"}
+  ],
+  "disabledMcpjsonServers": ["manual-mcp"]
+}
