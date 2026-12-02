@@ -47,6 +47,13 @@ SKILL_OFF_VALUES = ("off", "user-invocable-only", "name-only")
 SOURCES = ("project", "user", "local", "plugin", "claude.ai")
 
 
+MANAGED_DIRS = {
+    "darwin": "/Library/Application Support/ClaudeCode",
+    "linux": "/etc/claude-code",
+    "win32": "C:\\Program Files\\ClaudeCode",
+}
+
+
 class Refused(Exception):
     """A file or choice the script will not act on; the message names it."""
 
@@ -201,8 +208,13 @@ def off_sets(settings: dict) -> dict:
     }
 
 
+def merge_off(*sets: dict) -> dict:
+    return {key: set().union(*(one[key] for one in sets)) for key in ("skills", "plugins", "servers")}
+
+
 class Context:
-    def __init__(self, project: str) -> None:
+    def __init__(self, project: str, managed_dir: str | None = None) -> None:
+        self.managed_dir = managed_dir or MANAGED_DIRS.get(sys.platform if sys.platform in MANAGED_DIRS else "linux")
         self.project = os.path.abspath(project)
         self.home = os.path.expanduser("~")
         self.config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(self.home, ".claude")
@@ -213,6 +225,25 @@ class Context:
 
     def user_settings(self) -> dict:
         return read_lenient(os.path.join(self.config, "settings.json"))
+
+    def managed_settings(self) -> list:
+        """managed-settings.json, then every visible *.json of managed-settings.d in name order, read-only.
+
+        Files that are absent, hidden, not JSON or not an object are skipped. MDM profiles, the
+        Windows registry and server-managed settings are not files and are not read. Paths:
+        https://code.claude.com/docs/en/managed-settings.md
+        """
+        found = [read_lenient(os.path.join(self.managed_dir, "managed-settings.json"))]
+        drop_ins = os.path.join(self.managed_dir, "managed-settings.d")
+        try:
+            names = sorted(name for name in os.listdir(drop_ins) if name.endswith(".json") and not name.startswith("."))
+        except OSError:
+            names = []
+        return found + [read_lenient(os.path.join(drop_ins, name)) for name in names]
+
+    def higher_off(self) -> dict:
+        """What user and managed settings already turn off (R18)."""
+        return merge_off(off_sets(self.user_settings()), *(off_sets(one) for one in self.managed_settings()))
 
     def inventory_script(self):
         if self.inventory_module is None:
@@ -300,7 +331,7 @@ def baseline_of(inventory: dict) -> dict:
 
 
 def propose(ctx: Context, inventory: dict) -> dict:
-    higher = off_sets(ctx.user_settings())
+    higher = ctx.higher_off()
     here = off_sets(ctx.local_settings())
     off_skills = higher["skills"] | here["skills"]
     off_plugins = higher["plugins"] | here["plugins"]
@@ -453,7 +484,7 @@ def container(settings: dict, key: str, kind) -> object:
 
 def merge(ctx: Context, settings: dict, record: dict, choices: dict, notes: list) -> dict:
     """Applies the choices to the settings object in place; returns what changed in the record."""
-    higher = off_sets(ctx.user_settings())
+    higher = ctx.higher_off()
     wrote = {"skills": [], "plugins": [], "servers": []}
 
     def skip(what: str, why: str) -> None:
@@ -672,6 +703,7 @@ def main(argv: list) -> int:
     parser.add_argument("--project", default=os.getcwd(), help="project root (default: the current directory)")
     parser.add_argument("--inventory", help="saved output of scripts/skills_inventory.py")
     parser.add_argument("--choices", help="the person's choices, a JSON object")
+    parser.add_argument("--managed-dir", help="the managed settings folder to read (default: the system folder of this platform)")
     parser.add_argument("--propose", action="store_true", help="print the proposal; writes nothing")
     parser.add_argument("--status", action="store_true", help="print what was added, hidden and denied; writes nothing")
     args = parser.parse_args(argv)
@@ -679,7 +711,7 @@ def main(argv: list) -> int:
     if sum(modes) != 1:
         parser.error("give exactly one of --propose, --status and --choices")
 
-    ctx = Context(args.project)
+    ctx = Context(args.project, args.managed_dir)
     try:
         if args.propose:
             result = propose(ctx, read_inventory(args.inventory))
