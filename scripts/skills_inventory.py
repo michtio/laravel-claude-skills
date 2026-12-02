@@ -28,7 +28,7 @@ import shutil
 import subprocess
 import sys
 import urllib.request
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 # ==========================================================================
 # Constants
@@ -50,6 +50,9 @@ PACK_AGENTS = (
     "laravel-reviewer",
     "laravel-reviewer-deep",
 )
+
+TRANSPORTS = ("stdio", "http", "sse", "ws")
+MIN_SHA = 12
 
 LISTING_CAP = 1536  # characters of name plus description Claude Code lists per skill
 STDIO_TOKENS = 1000  # plan AD3: the local-server estimate
@@ -206,8 +209,8 @@ def describe_server(config: dict) -> str:
     """`<type>: <command name>` or `<type>: <host>`: never arguments, headers, a path or a query."""
     url = config.get("url")
     kind = config.get("type")
-    if not isinstance(kind, str) or not kind:
-        kind = "http" if isinstance(url, str) else "stdio"
+    if not isinstance(kind, str) or kind not in TRANSPORTS:
+        kind = "http" if isinstance(url, str) and url else "stdio"
     if isinstance(url, str) and url:
         host = None
         try:
@@ -216,9 +219,11 @@ def describe_server(config: dict) -> str:
             pass
         return "%s: %s" % (kind, host or "unknown host")
     command = config.get("command")
-    if isinstance(command, str) and command.strip():
-        return "%s: %s" % (kind, os.path.basename(command.strip().split()[0]))
-    return "%s: unknown command" % kind
+    if isinstance(command, str):
+        for token in command.split():
+            if "=" not in token:  # a leading NAME=value is an environment assignment, never printed
+                return "%s: %s" % (kind, os.path.basename(token))
+    return "%s: (command)" % kind
 
 
 # ==========================================================================
@@ -529,12 +534,12 @@ def stale_check(inv: Inventory) -> list[dict]:
             raise RuntimeError("unexpected releases answer")
         tags = [r["tag_name"] for r in releases if isinstance(r, dict) and not r.get("draft") and isinstance(r.get("tag_name"), str)]
         if tags:
-            if parse_version(plugin["version"]) is None and parse_version(tags[0]) is not None:
+            if commit_versioned(plugin):
                 return compare_tag_commit(plugin, tags[0])
             return compare_release(plugin, tags[0])
         head = lookup("repos/%s/commits/develop" % PACK_REPO)
         sha = head.get("sha") if isinstance(head, dict) else None
-        if not isinstance(sha, str) or not sha:
+        if not isinstance(sha, str) or len(sha) < MIN_SHA:
             raise RuntimeError("unexpected develop answer")
         return compare_develop(plugin, sha)
     except RuntimeError as error:
@@ -566,9 +571,9 @@ def compare_tag_commit(plugin: dict, tag: str) -> list[dict]:
     sha = installed_commit(plugin)
     if not sha:
         return [skipped(plugin, "no installed commit is recorded")]
-    answer = lookup("repos/%s/commits/%s" % (PACK_REPO, tag))
+    answer = lookup("repos/%s/commits/%s" % (PACK_REPO, quote(tag, safe="")))
     head = answer.get("sha") if isinstance(answer, dict) else None
-    if not isinstance(head, str) or not head:
+    if not isinstance(head, str) or len(head) < MIN_SHA:
         raise RuntimeError("unexpected answer for the commit of release %s" % tag)
     if sha[:12] == head[:12]:
         return []
@@ -581,6 +586,13 @@ def compare_tag_commit(plugin: dict, tag: str) -> list[dict]:
         "command": UPDATE_COMMAND,
         "message": "installed commit %s is not the commit of the latest release %s (%s); run: %s" % (sha[:12], tag, head[:12], UPDATE_COMMAND),
     }]
+
+
+def commit_versioned(plugin: dict) -> bool:
+    """The recorded version is a commit (the manifest has none): the first 12 characters of the sha, or no version."""
+    if plugin["sha"] and plugin["version"] == plugin["sha"][:12]:
+        return True
+    return parse_version(plugin["version"]) is None
 
 
 def installed_commit(plugin: dict) -> str:

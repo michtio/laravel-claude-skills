@@ -214,6 +214,8 @@ What it reads, and nothing else:
 
 It flags doubles (a personal skill with the name of a project skill, where the personal one wins; a user or project agent named like one of the pack's agents, which shadows the plugin's agent) and, when the pack plugin is installed, a plugin older than the latest release, or, before the first release, a commit that is not the head of `develop`. The lookup runs `gh api` (plain HTTPS only when `gh` is not installed); when it fails the entry says the check was skipped. `--offline` skips the lookup. A file it cannot parse is named under `unreadable` and the rest is still listed; the exit code is 0 whenever the inventory ran.
 
+It reads `enabledPlugins` from the user, project and local settings files only: plugins switched on or off by managed or policy settings are not seen. A server's transport is shown only when it is `stdio`, `http`, `sse` or `ws`, and a leading `NAME=value` in a command is never printed.
+
 The script writes no file and keeps no cache.
 
 ## Outside builders

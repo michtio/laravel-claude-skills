@@ -97,3 +97,36 @@ it('says the check was skipped when the tag lookup fails', function () use ($tag
     expect($run['code'])->toBe(0)->and($stale)->toHaveCount(1)->and($stale[0]['kind'])->toBe('skipped')
         ->and($stale[0]['message'])->toContain('skipped');
 })->group('ContextScan');
+
+it('prefers the commit comparison when the recorded 12-character commit is all digits', function () use ($tagSha) {
+    $run = scan_tag_run('123456789012abcdefabcdefabcdefabcdefabcd', ['STUB_TAG_SHA' => $tagSha]);
+    $stale = $run['json']['stale'] ?? [];
+
+    expect($stale)->toHaveCount(1)->and($stale[0]['kind'])->toBe('release')->and($stale[0]['installed'])->toBe('123456789012');
+})->group('ContextScan');
+
+it('says the check was skipped when the tag lookup answers a sha shorter than 12 characters', function () {
+    $run = scan_tag_run('0123456789abcdef0123456789abcdef01234567', ['STUB_TAG_SHA' => 'abc']);
+    $stale = $run['json']['stale'] ?? [];
+
+    expect($stale)->toHaveCount(1)->and($stale[0]['kind'])->toBe('skipped');
+})->group('ContextScan');
+
+it('prints no environment assignment and no unknown transport word for a server', function () {
+    $sandbox = Scan::sandbox('main');
+    file_put_contents($sandbox['project'].'/.mcp.json', json_encode(['mcpServers' => [
+        'env-first' => ['command' => 'TOKEN=abc123 /usr/bin/node', 'args' => ['server.js']],
+        'env-only' => ['command' => 'TOKEN=abc123'],
+        'odd-type' => ['type' => 'SECRET-TYPE-xyz', 'command' => 'node'],
+        'odd-url' => ['type' => 'SECRET-TYPE-xyz', 'url' => 'https://host.example.test/mcp'],
+    ]]));
+
+    $run = Scan::run($sandbox);
+    $json = $run['json'];
+
+    expect(Scan::item($json, 'mcp_servers', 'project', 'env-first')['description'])->toBe('stdio: node')
+        ->and(Scan::item($json, 'mcp_servers', 'project', 'env-only')['description'])->toBe('stdio: (command)')
+        ->and(Scan::item($json, 'mcp_servers', 'project', 'odd-type')['description'])->toBe('stdio: node')
+        ->and(Scan::item($json, 'mcp_servers', 'project', 'odd-url')['description'])->toBe('http: host.example.test')
+        ->and($run['stdout'])->not->toContain('abc123')->not->toContain('SECRET-TYPE-xyz');
+})->group('ContextScan');
