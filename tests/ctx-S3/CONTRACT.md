@@ -1,6 +1,6 @@
 # Gate contract: propose, ask and write
 
-Slice S3 of the context-optimisation spec (`internal-docs/specs/2026-11-30-context-optimisation/`). R4 to R9, R13, R18, R20 and AC5 to AC7, AC9 to AC11, AC15, AC19, AC21 (AC8 is the live check, see section 7).
+Slice S3 of the context-optimisation spec (`internal-docs/specs/2026-11-30-context-optimisation/`). R4 to R9, R13, R18, R20 and AC5 to AC7, AC9 to AC11, AC15, AC19, AC20, AC21 (AC8 is the live check, see section 7).
 
 The gate is written before the builder starts. The builder implements `scripts/context_write.py`, the Boost skill `resources/boost/skills/laravel-project-setup/SKILL.md`, and the setup report lines (`src/Console/SetupCommand.php`, `McpPlanner` or `SetupOutput`) to this contract and never edits the gate files below, the fixtures or `tests/Support/ContextWriteHarness.php`; it may add its own tests, each failing first. A change to a gate file goes back to the gate writer.
 
@@ -12,7 +12,7 @@ ddev exec vendor/bin/pest --filter=Setup
 sh scripts/check.sh
 ```
 
-`--filter=ContextWrite`: 45 tests. `--filter=Setup` runs the existing setup suite plus `tests/Setup/SetupContextTest.php` (11 tests) and the skill test named after `laravel-project-setup`. Groups carry `ContextWrite` or `Setup`, the R id and the AC id (`--group=AC7`).
+`--filter=ContextWrite`: 52 tests (45 plus the 7 of `ContextWriteBrowserTest.php`, section 8). `--filter=Setup` runs the existing setup suite plus `tests/Setup/SetupContextTest.php` (11 tests) and the skill test named after `laravel-project-setup`. Groups carry `ContextWrite` or `Setup`, the R id and the AC id (`--group=AC7`).
 
 ## 1. Acceptance criteria, verbatim
 
@@ -25,6 +25,7 @@ sh scripts/check.sh
 - **AC11 (R9)** Given a project with earlier hidings and denials and a skill added since, when the step reruns, then it lists the new skill and every current hiding and denial; given the person lifts the connector's denial, then only that entry is removed and the next session has the connector again (with connectors on in that shell).
 - **AC15 (R13)** Given a project `.mcp.json` with Boost's server named `boost`, when the setup runs, then it prints that the pack's agents expect `laravel-boost` and the rename.
 - **AC19 (R18)** Given user settings with the Mailchimp plugin `false`, a skill `name-only` and a `deniedMcpServers` entry, when the step proposes, asks and writes (yes to everything), then none of those three is proposed, re-enabled or lifted, they are listed as "off by your user or team settings", the user settings file is byte-identical, and the written `.claude/settings.local.json` holds only new hides and denies; given an existing local entry the step did not write, then a rerun does not offer to lift it.
+- **AC20 (R19)** Given browser servers named `chrome-devtools-isolated` and `chrome-devtools-signed-in` and none named `chrome-devtools`, when setup runs, then it offers to add a project `chrome-devtools` entry, lists both servers to pick from, writes nothing without a yes, and on a yes naming the isolated one writes a `.mcp.json` entry with that server's command under the name `chrome-devtools`; given a `chrome-devtools` server already present, then it offers nothing.
 - **AC21 (R20)** Given no `gh` on PATH, when setup runs, then its report offers to install `gh` with the platform's command and installs nothing without the person's yes; given the person declines, when the inventory runs, then it uses the HTTPS lookup and says so.
 
 ## 2. The deny entry form asserted
@@ -79,10 +80,20 @@ Shown on throwaway minimal files (a 130-line `context_write.py`, a minimal `SKIL
 - The AC8 live deny form must stay the S1 one; `scripts/check.sh` must stay green (no em dash, US spelling, no attribution, deny-list).
 - The skill text stays one rule per line (long lines are fine); keep `disableClaudeAiConnectors` only in refusing sentences.
 
+## 8. AC20 (R19), added to the gate by ruling 2026-12-02
+
+`tests/Context/ContextWriteBrowserTest.php`, 7 tests, fixture overlay `fixtures/write/browsers` (user servers `chrome-devtools-isolated` and `chrome-devtools-signed-in`). Interface, consistent with section 3:
+
+- `--propose` also prints `browser`: `{offer: bool, pick_from: [{name, source}]}`. `offer` is true when no server is named `chrome-devtools` and at least one server whose name starts with `chrome-devtools` exists; `pick_from` lists those servers (both here). False otherwise (a `chrome-devtools` server present, or no browser server).
+- The choices file takes `browser_server`: the picked server's name. With no pick nothing is written. With a pick the script adds `mcpServers.chrome-devtools` to the project's `.mcp.json` with that server's `command` and `args`, read from its definition in the user's `~/.claude.json` (the inventory hides args); other `.mcp.json` entries stay. It is the only write besides the settings file, its backup and the record, and the signed-in server is copied only when named. The tests hash everything else.
+- Skill text: one line with `offer`, `chrome-devtools`, `.mcp.json` and `yes`; one line with `never`, `signed-in` or `persistent`, and `unless`/`picks`/`names`.
+- Red: script and SKILL.md missing (exit 2; skill file missing). Passability on a throwaway stub: 7 of 7.
+- Per ruling 4 the `gh` check and offer live in the Claude-facing step (host); the DDEV report only names the host command, which `SetupContextTest` already pins; the yes path stays manual.
+
 ## 7. Open points for the orchestrator (not invented, not gated)
 
 1. **`kept` rule.** AC6 marks `chrome-devtools-isolated` kept, but R11 and the S1 proof make agents match only the exact `chrome-devtools` (and the official plugin's qualified name); `-isolated` and `-signed-in` match nothing. AD7 says kept is "the browser form S1 proves". Only AC6's machine is pinned; the rule for `chrome-devtools-signed-in` and others is the builder's, to be ruled.
-2. **R19 / AC20 is in S3's requirements but not in S3's gate list** (plan: "AC5 to AC7, AC9 to AC11, AC15, AC19, AC21"). No AC20 test is written; it needs a `.mcp.json` write that R7 otherwise forbids. Add AC20 to the gate, or rule it out of S3.
+2. (Resolved: AC20 added, section 8; AC6 `kept` is about deny proposals.)
 3. **Team settings.** R18 and AD7a name user and managed settings; a shared `.claude/settings.json` (team, committed) is not read for off items and is not tested.
 4. **Where `gh` is checked.** The setup report runs inside DDEV, where the host's `gh` is not on PATH, so an in-container check offers an install the host may not need. The test builds the PATH itself and cannot tell the builder how to reach the host; the yes path (installing on a yes) is not gated.
 5. **Interface names** (`--propose`, `--status`, `--inventory` baseline on apply, `candidates`, `enabled_est_tokens`, the `lift` shape) are the gate writer's choice, since the plan fixes only `--project`, `--choices` and the four choice keys.
