@@ -11,7 +11,8 @@
 #   agent-budget   scripts/agent_budget.py (48 KB startup, checker 16 KB, agent caps <= 5,
 #                  no Agent on checkers or the gate writer, none on a plain planner or
 #                  reviewer (the deep reviewer orchestrates under its cap line), tinker, record-rule and
-#                  write tools disallowed on read-only agents, no xhigh reviewers)
+#                  write tools disallowed on read-only agents, no xhigh reviewers, every tools
+#                  list keeps a tool Claude Code registers)
 #   gap lines      scripts/check_pitfalls.py (every laravel-pitfalls reference carries
 #                  "Gap: not covered by Boost" or "Gap: covered partly by Boost (<rule>)")
 #   deny list      scripts/check_deny_list.py (no git-tracked file names a term from the
@@ -121,6 +122,7 @@ must_fail "agent self-test (debugger inherits Agent, no cap line)" "Agent tool w
 must_fail "agent self-test (no tools line)" "needs a tools: line" python3 scripts/agent_budget.py --root evals/fixtures/agent-no-tools-line
 must_fail "agent self-test (read-only agent with the Boost wildcard)" "must not list the Boost wildcard" python3 scripts/agent_budget.py --root evals/fixtures/agent-readonly-boost-wildcard
 must_fail "agent self-test (unproven MCP prefix form)" "unproven MCP form" python3 scripts/agent_budget.py --root evals/fixtures/agent-unproven-mcp-form
+must_fail "agent self-test (tools list with no registered tool)" "no registered tool in tools:" python3 scripts/agent_budget.py --root evals/fixtures/agent-unregistered-tools
 gate      "agent rules pass on evals/fixtures/agent-reviewer-deep-orchestrator (cap 5)" python3 scripts/agent_budget.py --root evals/fixtures/agent-reviewer-deep-orchestrator
 gate      "agent rules pass on evals/fixtures/agent-debugger-valid (cap 0)" python3 scripts/agent_budget.py --root evals/fixtures/agent-debugger-valid
 must_fail "skill self-test (body over 12 KB)" "max 12288" bash scripts/validate-skills.sh --root evals/fixtures/skill-body-over-12kb

@@ -144,6 +144,10 @@ A removed or weakened isolation pin (`DB_DATABASE` with `force="true"`) on a sui
 
 **Untested MUSTs.** Each MUST of the slice that no gate or builder test pins is an Important finding, named by its R id.
 
+**Row locks.** A row lock the plan demands (`lockForUpdate()`, `FOR UPDATE`) that no race test pins is an Important finding: sequential tests stay green with the lock removed, so it is unpinned until a racer (without a shared service, the in-process interleave harness of the gate writer's rules) covers it.
+
+**Routed refusals.** A spec or plan line that routes a new refusal through an existing answer (a `retryAfter()`, a throttled response) without saying which calls that answer covers is an Important finding: consumers apply it to calls it never covered (refusing links during a code lockout); ask for the list of calls.
+
 **Evidence.** Each finding is one block: `[Critical|Important|Suggestion] path:line` (plus its check tag), then `What:`, `Fix:`, `Why:` and `Evidence:` lines. A Critical or Important finding needs evidence you read, not a pattern you expect. Claims about framework behavior trace through `vendor/laravel/framework/src/` or a `search-docs` result; when they cannot, the finding is a Suggestion starting `Verify:`. A line from Larastan, Pint, the architecture tests or a failing test is evidence: quote the line. Any installed package's source under `vendor/` is evidence for that package's behavior, cited by path and line. The database vendor's manual counts as a source, with its URL cited; a finding derived from the manual and not reproduced says so and carries the exact repro for the builder.
 
 ## Report

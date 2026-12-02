@@ -20,6 +20,7 @@ A queued notification is serialized with its public properties and the notifiabl
 - A "we store only hashes" claim is checked against the queue payload and `failed_jobs`, not only the package's own table.
 - Mark secret parameters `#[\SensitiveParameter]`, so a stack trace in the log never shows them.
 - `#[\SensitiveParameter]` redacts only the frames of code you own: a vendor call that receives a secret as a plain string (a QR writer given an `otpauth://` URI with the secret inside) prints it in its own frames of the trace when it throws. Mark your own wrappers, and treat each vendor call that receives a secret as a leak path: catch around it and rethrow a new exception without the previous one, or accept the risk and document it.
+- `#[\SensitiveParameter]` on your own method does not cover framework frames below it either: assigning a secret to a model (`$user->secret = $value` runs `Model::__set`, then `setAttribute`, then the `encrypted` cast) puts the raw secret in those frames' arguments when the encrypter throws (a missing or rotated key), and the logged trace shows it. Wrap a secret assignment in `try`/`catch` and rethrow a new exception without `previous` (the previous exception carries the trace with the secret), naming the attribute, never the value; test it with an encrypter binding that throws, and assert the rendered trace holds no part of the secret.
 - A sync queue sends inline: "queued" in a test on the sync connection proves nothing about when or where it runs.
 
 ## Pitfall 3: a queued notification renders in the worker's locale
