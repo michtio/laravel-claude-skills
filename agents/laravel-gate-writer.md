@@ -131,6 +131,10 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 
 - A throttle that guards a check gets a racer that mixes one correct code into a burst held past the limit and asserts it answers throttled: wrong codes only cannot catch a count made after the check, since every attempt of the burst is checked before any failure is counted.
 - Side effects that run after a commit (events with sync listeners, a session end) get one throwing listener (or failing step) per side effect, each asserting all-or-nothing or completed with a record of what failed.
+- Every row lock the plan demands (a `lockForUpdate()` or `FOR UPDATE` the plan names) gets a race test: the racer with a shared service, else the structural pin above. Sequential tests keep an unlocked read green.
+- Where the slice stores a secret (an `encrypted` cast, `Crypt::encryptString()`), add an "encrypter throws" privacy row: bind an encrypter that throws and assert the trace and the log hold no part of the secret (`pii-logs` reference of `laravel-pitfalls`), beside any row for a failing INSERT.
+- Never use a helper that expects a mail for an address that gets none (an unknown address under a no-enumeration rule, a disabled channel): that row can never pass; assert the answer and that nothing was sent instead.
+- The passability count on `Passability:` equals the gate's test count, per file (`<file>: 24 of 24 passable`): a test your probe never made pass is named as not passable, never left out of the count.
 - A per-engine composer script (`test:<engine>`) is used with extra arguments only after a filtered run proves they arrive (`-- --filter=Name`, and the `Tests:` count narrows); otherwise the gate uses `vendor/bin/pest -c phpunit.<engine>.xml` through the runner, and the contract names the form.
 - A test that reads git (`git ls-files` with a file-system fallback) is proven through a ref-based run of the project's local CI runner (its option that runs a given sha, for example `--ref <sha>`) or in the main checkout, never only in a DDEV worktree: a `git worktree add` inside the DDEV mount has a `.git` file pointing at the host path, which the container cannot see, so every git command there fails and the test takes its fallback; `Passability:` says which branch each probe exercised.
 - When only one checkout is allowed and a sibling's tree is busy, step 6's throwaway can be a commit object, with `GIT_INDEX_FILE=<tmp>` exported for every command (or the real index is edited): `git read-tree HEAD`, each file written with `git hash-object -w` and staged with `git update-index --cacheinfo` (or `git rm --cached`), then `git write-tree` and `git commit-tree -p HEAD`; the project's local CI runner runs the whole CI gate on that sha (its ref option, for example `--ref <sha>`), which is never pushed and never referenced by a branch.
@@ -198,7 +202,7 @@ Files: <test paths>
 Manual (no test): <ACs or none>
 Values chosen: <constant = value, from a delegated choice> | none
 Green by design: <test: the existing behavior it keeps> | none
-Passability: <probe and result, reverted> | none
+Passability: <per file: N of <test count> passable; probe and result, reverted>
 Constraints: <what other locked tests require of the builder> | none
 Breaks later: <non-gate tests the change will turn red> | none
 Suite: <N passed, N failed>

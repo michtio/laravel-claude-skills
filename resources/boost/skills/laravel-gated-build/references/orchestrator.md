@@ -1,6 +1,6 @@
-# Gated build, the orchestrator's checkout, sibling builds, briefs and setup runs
+# Gated build, the orchestrator's checkout, sibling builds, lane clones, briefs and setup runs
 
-Rules for the main session that runs SKILL.md, beside the gate flow: where it reads other refs while a builder may continue, when a package tests against a sibling another builder is changing, which test commands a brief names, and when a setup run is a rerun.
+Rules for the main session that runs SKILL.md, beside the gate flow: where it reads other refs while a builder may continue, when a package tests against a sibling another builder is changing, how a lane clone keeps to its own DDEV services, which test commands a brief names, and when a setup run is a rerun.
 
 ## The checkout
 
@@ -9,6 +9,11 @@ Rules for the main session that runs SKILL.md, beside the gate flow: where it re
 ## Sibling builds
 
 - A consumer that requires a sibling package through a Composer path repository tests whatever the sibling's working tree holds, so schedule the consumer's runs (its build, gate reruns and reviews) and the sibling's build apart, one after the other, never at the same time; a consumer run that cannot wait uses a pinned sibling ref (a worktree of the sibling at that ref, reachable at the path the consumer's DDEV mount of the sibling uses; see [environments, Pitfall 7](../../laravel-pitfalls/references/environments.md)) and says so in the report.
+
+## Lane clones
+
+- A lane clone (a second copy of the repository for a parallel build, its DDEV project renamed through `name:` in `.ddev/config.yaml`) keeps the original's service hostnames: rewrite every `ddev-<project>-<service>` hostname in `web_environment` (`.ddev/config*.yaml`; a `REDIS_HOST`, a database or mail host) to the clone's own project name, then `ddev restart`, or its tests reach the first clone's Redis or database.
+- The isolation step of a lane clone, before its first suite run, compares every `ddev-<name>-<service>` hostname in `web_environment` (and the running values, `ddev exec printenv`) with the clone's own project name (`ddev describe`), and stops on any hostname that names another project.
 
 ## Briefs
 
