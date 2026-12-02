@@ -35,6 +35,11 @@ Rules (tests/gate/CONTRACT.md section 1):
   - every agent has a `tools:` line (R11, plan AD8), and a read-only agent's list
     never names tinker, record-rule or the Boost wildcard `mcp__laravel-boost__*`
     (which reaches both);
+  - a `tools:` list holds at least one built-in the running Claude Code version
+    registers (REGISTERED_TOOLS, 2.1.332's set): Claude Code drops an entry naming
+    a tool it does not register (`Grep`, `Glob`, `TodoWrite` on 2.1.332) silently,
+    so a list made only of such names leaves the agent with no tool. MCP entries
+    do not count: a server that is not connected drops them the same way;
   - every MCP entry in `tools:` is in a form the S1 probe proved to match
     (internal-docs/spikes/2026-11-30-mcp-matching.md): `mcp__<server>__*`,
     `mcp__<server>__<tool>` or `mcp__plugin_<plugin>_<server>__*`. A prefix with
@@ -70,6 +75,11 @@ PROVEN_MCP = (
     re.compile(r"mcp__plugin_[\w-]+_[\w-]+__\*"),  # plugin-qualified server wildcard
 )
 DEEP_REVIEWER = "laravel-reviewer-deep"  # the one reviewer that orchestrates (AD12)
+# Built-in tools Claude Code 2.1.332 registers (its init event). An entry naming any other tool
+# (`Grep`, `Glob` and `TodoWrite` are not registered on 2.1.332) is dropped silently at launch.
+REGISTERED_TOOLS = frozenset({
+    "Read", "Write", "Edit", "Bash", "Skill", "Agent", "WebFetch", "WebSearch", "ToolSearch", "NotebookEdit",
+})
 
 
 AGENT_TOOLS = ("Agent", "Task")  # Task is the old name of the Agent tool
@@ -244,6 +254,10 @@ def check(agent: Path, skills_dir: Path) -> tuple[str, list[str]]:
                                 "(it reaches tinker and record-rule)")
             elif entry in (TINKER, RECORD_RULE):
                 problems.append(f"read-only agent must not list {entry}")
+    if tools_declared and not tools & REGISTERED_TOOLS:
+        listed = ", ".join(sorted(tools)) or "an empty list"
+        problems.append(f"no registered tool in tools: ({listed}; Claude Code drops unregistered entries "
+                        "silently, so keep a built-in such as Read or Bash)")
     for entry in as_list(data, "tools"):
         if entry.startswith("mcp__") and not any(p.fullmatch(entry) for p in PROVEN_MCP):
             problems.append(f"unproven MCP form {entry} (use mcp__<server>__*, mcp__<server>__<tool> "
