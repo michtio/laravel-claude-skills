@@ -162,7 +162,9 @@ it('describes a server by its transport and command or host only, with the plan 
         ->and(Inventory::item($json, 'mcp_servers', 'local', 'scratch-api')['description'])
         ->toBe('http: api.example.test')
         ->and(Inventory::item($json, 'connectors', 'claude.ai', 'claude.ai Gmail')['est_tokens'])
-        ->toBe(350);
+        ->toBe(350)
+        ->and(Inventory::item($json, 'connectors', 'claude.ai', 'claude.ai Gmail')['description'])
+        ->toContain('ever connected');
 })->group('Inventory', 'R1', 'AC1');
 
 it('never prints a server argument, header, query string or environment value', function () {
@@ -177,6 +179,27 @@ it('has nothing to flag on the main fixture: no stale plugin, nothing unreadable
 
     expect($json['stale'] ?? null)->toBe([])
         ->and($json['unreadable'] ?? null)->toBe([]);
+})->group('Inventory', 'R1', 'AC1');
+
+it('reads .claude.json from inside a custom CLAUDE_CONFIG_DIR and ignores the home one', function () {
+    $sandbox = Inventory::sandbox('main');
+    $custom = $sandbox['home'].'/.claude-custom';
+    mkdir($custom);
+    file_put_contents($custom.'/.claude.json', json_encode([
+        'mcpServers' => ['custom-user' => ['type' => 'stdio', 'command' => 'node']],
+        'projects' => [$sandbox['project'] => ['mcpServers' => ['custom-local' => ['type' => 'http', 'url' => 'https://custom.example.test/mcp']]]],
+        'claudeAiMcpEverConnected' => ['claude.ai Notion'],
+    ]));
+
+    // <home>/.claude.json still holds design-notes, scratch-api and two connectors: the decoy.
+    $run = Inventory::run($sandbox, 'offline', ['CLAUDE_CONFIG_DIR' => $custom]);
+    $json = $run['json'] ?? [];
+
+    expect($run['code'])->toBe(0)
+        ->and(Inventory::keys($json, 'mcp_servers'))->toBe(['local|custom-local', 'project|laravel-boost', 'user|custom-user'])
+        ->and(Inventory::keys($json, 'connectors'))->toBe(['claude.ai|claude.ai Notion'])
+        ->and($json['unreadable'] ?? null)->toBe([])
+        ->and($run['changed'])->toBe([]);
 })->group('Inventory', 'R1', 'AC1');
 
 it('lists plugins enabled in the user, project and local settings, with local above project above user', function () {
