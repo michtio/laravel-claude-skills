@@ -130,3 +130,62 @@ it('prints no environment assignment and no unknown transport word for a server'
         ->and(Scan::item($json, 'mcp_servers', 'project', 'odd-url')['description'])->toBe('http: host.example.test')
         ->and($run['stdout'])->not->toContain('abc123')->not->toContain('SECRET-TYPE-xyz');
 })->group('ContextScan');
+
+/**
+ * Servers of a sandbox keyed by `source|name` to their state.
+ *
+ * @param array<string, mixed> $json
+ *
+ * @return array<string, string>
+ */
+function scan_states(array $json): array
+{
+    $states = [];
+    foreach ($json['mcp_servers'] ?? [] as $server) {
+        $states[$server['source'].'|'.$server['name']] = $server['state'] ?? '(none)';
+    }
+
+    return $states;
+}
+
+it('marks a project server unapproved when nothing approves it, and keeps its cost positive', function () {
+    $json = Scan::run(Scan::sandbox('main'))['json'];
+    $states = scan_states($json);
+
+    expect($states['project|laravel-boost'])->toBe('unapproved')
+        ->and($states['user|design-notes'])->toBe('enabled')
+        ->and($states['local|scratch-api'])->toBe('enabled')
+        ->and($states['plugin|plugin:notes-kit:notes-index'])->toBe('enabled')
+        ->and(Scan::item($json, 'mcp_servers', 'project', 'laravel-boost')['est_tokens'])->toBeGreaterThan(0);
+})->group('ContextScan');
+
+it('marks a project server enabled when enabledMcpjsonServers or enableAllProjectMcpServers approves it', function (array $settings) {
+    $sandbox = Scan::sandbox('main');
+    file_put_contents($sandbox['project'].'/.claude/settings.local.json', json_encode($settings));
+
+    expect(scan_states(Scan::run($sandbox)['json'])['project|laravel-boost'])->toBe('enabled');
+})->with([
+    'named' => [['enabledMcpjsonServers' => ['laravel-boost']]],
+    'all' => [['enableAllProjectMcpServers' => true]],
+])->group('ContextScan');
+
+it('marks a server disabled through disabledMcpjsonServers, even when it is approved', function () {
+    $sandbox = Scan::sandbox('main');
+    file_put_contents($sandbox['project'].'/.claude/settings.local.json', json_encode(['enableAllProjectMcpServers' => true, 'disabledMcpjsonServers' => ['laravel-boost']]));
+
+    expect(scan_states(Scan::run($sandbox)['json'])['project|laravel-boost'])->toBe('disabled');
+})->group('ContextScan');
+
+it('marks user, plugin and local servers disabled through the project disabledMcpServers in the chosen .claude.json', function () {
+    $sandbox = Scan::sandbox('main');
+    $path = $sandbox['home'].'/.claude.json';
+    $data = json_decode((string) file_get_contents($path), true);
+    $data['projects'][$sandbox['project']]['disabledMcpServers'] = ['design-notes', 'plugin:notes-kit:notes-index', 'scratch-api'];
+    file_put_contents($path, json_encode($data));
+
+    $states = scan_states(Scan::run($sandbox)['json']);
+
+    expect($states['user|design-notes'])->toBe('disabled')
+        ->and($states['plugin|plugin:notes-kit:notes-index'])->toBe('disabled')
+        ->and($states['local|scratch-api'])->toBe('disabled');
+})->group('ContextScan');

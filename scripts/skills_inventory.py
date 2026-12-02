@@ -81,6 +81,10 @@ class Inventory:
         self.mcp_servers: list[dict] = []
         self.connectors: list[dict] = []
         self.unreadable: list[dict] = []
+        self.disabled_servers: set[str] = set()  # per-project disabledMcpServers of the chosen .claude.json
+        self.rejected_json: set[str] = set()  # disabledMcpjsonServers, any settings scope
+        self.approved_json: set[str] = set()  # enabledMcpjsonServers, any settings scope
+        self.approve_all = False  # enableAllProjectMcpServers, any settings scope
 
     # ----------------------------------------------------------------------
     # Files
@@ -139,7 +143,19 @@ class Inventory:
             return
         if plugin:
             name = "plugin:%s:%s" % (plugin["name"], name)
-        self.mcp_servers.append(item(source, name, describe_server(config), SERVER_TOKENS, plugin))
+        entry = item(source, name, describe_server(config), SERVER_TOKENS, plugin)
+        entry["state"] = self.server_state(source, name)
+        self.mcp_servers.append(entry)
+
+    def server_state(self, source: str, name: str) -> str:
+        """enabled, disabled or unapproved. est_tokens stays the cost when loaded; state says whether it loads."""
+        if name in self.disabled_servers:
+            return "disabled"
+        if source != "project":
+            return "enabled"
+        if name in self.rejected_json:
+            return "disabled"
+        return "enabled" if self.approve_all or name in self.approved_json else "unapproved"
 
 
 def item(source: str, name: str, description: str, tokens: int, plugin: dict | None) -> dict:
@@ -401,6 +417,30 @@ def claude_json_path(config: str, home: str) -> str:
     return os.path.join(config, ".claude.json")
 
 
+def string_list(value) -> set[str]:
+    return {entry for entry in value if isinstance(entry, str)} if isinstance(value, list) else set()
+
+
+def load_approvals(inv: Inventory) -> None:
+    """The .mcp.json approval keys from the settings files, and the project's disabledMcpServers from .claude.json."""
+    for path in (
+        os.path.join(inv.config, "settings.json"),
+        os.path.join(inv.project, ".claude", "settings.json"),
+        os.path.join(inv.project, ".claude", "settings.local.json"),
+    ):
+        data = inv.read_json(path)
+        if isinstance(data, dict):
+            inv.rejected_json |= string_list(data.get("disabledMcpjsonServers"))
+            inv.approved_json |= string_list(data.get("enabledMcpjsonServers"))
+            if data.get("enableAllProjectMcpServers") is True:
+                inv.approve_all = True
+    data = inv.read_json(claude_json_path(inv.config, inv.home))
+    projects = data.get("projects") if isinstance(data, dict) else None
+    for key, entry in (projects.items() if isinstance(projects, dict) else []):
+        if isinstance(entry, dict) and same_path(key, inv.project):
+            inv.disabled_servers |= string_list(entry.get("disabledMcpServers"))
+
+
 def scan_servers(inv: Inventory) -> None:
     data = inv.read_json(claude_json_path(inv.config, inv.home))
     if isinstance(data, dict):
@@ -624,6 +664,7 @@ def build(project: str, offline: bool) -> dict:
     home = os.path.expanduser("~")
     config = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
     inv = Inventory(project, config, home, offline)
+    load_approvals(inv)  # before any server is added: each server carries its state
     scan_scoped(inv)
     scan_plugins(inv)
     scan_servers(inv)
