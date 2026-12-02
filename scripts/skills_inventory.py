@@ -529,6 +529,8 @@ def stale_check(inv: Inventory) -> list[dict]:
             raise RuntimeError("unexpected releases answer")
         tags = [r["tag_name"] for r in releases if isinstance(r, dict) and not r.get("draft") and isinstance(r.get("tag_name"), str)]
         if tags:
+            if parse_version(plugin["version"]) is None and parse_version(tags[0]) is not None:
+                return compare_tag_commit(plugin, tags[0])
             return compare_release(plugin, tags[0])
         head = lookup("repos/%s/commits/develop" % PACK_REPO)
         sha = head.get("sha") if isinstance(head, dict) else None
@@ -559,8 +561,34 @@ def compare_release(plugin: dict, tag: str) -> list[dict]:
     }]
 
 
+def compare_tag_commit(plugin: dict, tag: str) -> list[dict]:
+    """A release exists and the installed version is a commit: compare it with the tag's commit."""
+    sha = installed_commit(plugin)
+    if not sha:
+        return [skipped(plugin, "no installed commit is recorded")]
+    answer = lookup("repos/%s/commits/%s" % (PACK_REPO, tag))
+    head = answer.get("sha") if isinstance(answer, dict) else None
+    if not isinstance(head, str) or not head:
+        raise RuntimeError("unexpected answer for the commit of release %s" % tag)
+    if sha[:12] == head[:12]:
+        return []
+    latest = tag[1:] if tag.startswith("v") else tag
+    return [{
+        "plugin_id": PACK_ID,
+        "kind": "release",
+        "installed": sha[:12],
+        "latest": latest,
+        "command": UPDATE_COMMAND,
+        "message": "installed commit %s is not the commit of the latest release %s (%s); run: %s" % (sha[:12], tag, head[:12], UPDATE_COMMAND),
+    }]
+
+
+def installed_commit(plugin: dict) -> str:
+    return plugin["sha"] or (plugin["version"] if re.fullmatch(r"[0-9a-f]{12,40}", plugin["version"]) else "")
+
+
 def compare_develop(plugin: dict, head: str) -> list[dict]:
-    sha = plugin["sha"] or (plugin["version"] if re.fullmatch(r"[0-9a-f]{12,40}", plugin["version"]) else "")
+    sha = installed_commit(plugin)
     if not sha:
         return [skipped(plugin, "no installed commit is recorded")]
     if sha[:12] == head[:12]:

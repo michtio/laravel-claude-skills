@@ -53,3 +53,47 @@ it('describes a URL server by host only, dropping credentials, port, path and qu
         ->and(Scan::item($run['json'], 'mcp_servers', 'project', 'local-bin')['description'])->toBe('stdio: runner')
         ->and($run['stdout'])->not->toContain('FIXTURE-NOT-A-SECRET');
 })->group('ContextScan');
+
+/**
+ * Installs the pack with a commit as its recorded version (no manifest version) and runs against
+ * the tag stub in tests/Context/scan-stubs/tag.
+ *
+ * @param array<string, string> $env
+ *
+ * @return array{code: int, stdout: string, stderr: string, json: ?array<string, mixed>, changed: list<string>}
+ */
+function scan_tag_run(string $installedSha, array $env): array
+{
+    $sandbox = Scan::sandbox('main');
+    Scan::installPack($sandbox, substr($installedSha, 0, 12), $installedSha, false);
+
+    // The harness joins this onto fixtures/inventory/gh/, so the path climbs out to tests/Context.
+    return Scan::run($sandbox, '../../../scan-stubs/tag', $env);
+}
+
+$tagSha = 'abcdefabcdefabcdefabcdefabcdefabcdefabcd';
+
+it('does not flag a commit-versioned pack plugin that is at the commit of the latest release', function () use ($tagSha) {
+    $run = scan_tag_run($tagSha, ['STUB_TAG_SHA' => $tagSha]);
+
+    expect($run['code'])->toBe(0)->and($run['json']['stale'])->toBe([])->and($run['changed'])->toBe([]);
+})->group('ContextScan');
+
+it('flags a commit-versioned pack plugin that differs from the commit of the latest release', function () use ($tagSha) {
+    $run = scan_tag_run('0123456789abcdef0123456789abcdef01234567', ['STUB_TAG_SHA' => $tagSha]);
+    $stale = $run['json']['stale'] ?? [];
+
+    expect($stale)->toHaveCount(1)
+        ->and($stale[0]['kind'])->toBe('release')
+        ->and($stale[0]['installed'])->toBe('0123456789ab')
+        ->and($stale[0]['command'])->toBe(Scan::UPDATE_COMMAND)
+        ->and($stale[0]['message'])->toContain('0123456789ab')->toContain('v1.4.0')->toContain(Scan::UPDATE_COMMAND);
+})->group('ContextScan');
+
+it('says the check was skipped when the tag lookup fails', function () use ($tagSha) {
+    $run = scan_tag_run('0123456789abcdef0123456789abcdef01234567', ['STUB_TAG_SHA' => $tagSha, 'STUB_TAG_FAIL' => '1']);
+    $stale = $run['json']['stale'] ?? [];
+
+    expect($run['code'])->toBe(0)->and($stale)->toHaveCount(1)->and($stale[0]['kind'])->toBe('skipped')
+        ->and($stale[0]['message'])->toContain('skipped');
+})->group('ContextScan');
