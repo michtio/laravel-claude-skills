@@ -218,3 +218,134 @@ it('says why the lexical self-test flood was raised', function () {
 
     expect($text)->toContain('sensitivity');
 })->group('TrimGuards');
+
+/**
+ * Runs a Python snippet with the script loaded as `cw`, and returns its output lines.
+ *
+ * @return list<string>
+ */
+function guard_python(string $snippet): array
+{
+    $python = trim((string) shell_exec('command -v python3'));
+    $code = "import sys, importlib.util\nsys.dont_write_bytecode = True\nspec = importlib.util.spec_from_file_location('cw', sys.argv[1])\ncw = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(cw)\n".$snippet;
+    exec(escapeshellarg($python).' -I -c '.escapeshellarg($code).' '.escapeshellarg(Write::script()).' 2>&1', $out);
+
+    return $out;
+}
+
+it('refuses a link to the user settings file under another case when that file does not exist yet', function () {
+    $box = Write::sandbox('machine');
+    Write::inventory($box);
+    unlink($box['home'].'/.claude/settings.json');
+    symlink($box['home'].'/.claude/Settings.json', $box['project'].'/'.Write::LOCAL);
+    $choices = Write::json($box, 'choices.json', ['skills_off' => ['alpha-skill']]);
+
+    $run = Write::run($box, ['--choices', $choices, '--inventory', $box['root'].'/inventory.json']);
+
+    expect($run['code'])->not->toBe(0)
+        ->and($run['changed'])->toBe([])
+        ->and(is_file($box['home'].'/.claude/Settings.json') || is_file($box['home'].'/.claude/settings.json'))->toBeFalse();
+})->group('TrimGuards', 'R7', 'R18');
+
+it('compares a file that does not exist yet by its folder and its case-folded name', function () {
+    $dir = sys_get_temp_dir().'/lcs-same-'.bin2hex(random_bytes(4));
+    mkdir($dir);
+    file_put_contents($dir.'/a.json', '{}');
+    link($dir.'/a.json', $dir.'/hard.json');
+    file_put_contents($dir.'/b.json', '{}');
+    try {
+        $out = guard_python(<<<PY
+d = "$dir"
+print(cw.same_file(d + "/Settings.json", d + "/settings.json"))
+print(cw.same_file(d + "/other.json", d + "/settings.json"))
+print(cw.same_file(d + "/a.json", d + "/hard.json"))
+print(cw.same_file(d + "/a.json", d + "/b.json"))
+print(cw.same_file(d + "/MISSING/Settings.json", d + "/settings.json"))
+PY);
+    } finally {
+        array_map('unlink', glob($dir.'/*'));
+        rmdir($dir);
+    }
+
+    expect($out)->toBe(['True', 'False', 'True', 'False', 'False']);
+})->group('TrimGuards', 'R18');
+
+it('finds a target under the managed folder whatever the case of the folder name', function () {
+    $dir = sys_get_temp_dir().'/lcs-under-'.bin2hex(random_bytes(4));
+    mkdir($dir.'/managed', 0777, true);
+    mkdir($dir.'/managed2');
+    try {
+        $out = guard_python(<<<PY
+d = "$dir"
+print(cw.under_folder(d + "/MANAGED/managed-settings.json", d + "/managed"))
+print(cw.under_folder(d + "/Managed/managed-settings.d/10-x.json", d + "/managed"))
+print(cw.under_folder(d + "/managed/managed-settings.json", d + "/managed"))
+print(cw.under_folder(d + "/managed2/x.json", d + "/managed"))
+print(cw.under_folder(d + "/elsewhere/x.json", d + "/managed"))
+PY);
+    } finally {
+        rmdir($dir.'/managed');
+        rmdir($dir.'/managed2');
+        rmdir($dir);
+    }
+
+    expect($out)->toBe(['True', 'True', 'True', 'False', 'False']);
+})->group('TrimGuards', 'R18');
+
+it('refuses a link into the managed folder under another case on a case-insensitive filesystem', function () {
+    $box = Write::sandbox('machine');
+    Write::inventory($box);
+    $managed = $box['root'].'/managed';
+    mkdir($managed);
+    file_put_contents($managed.'/managed-settings.json', '{"theme": "dark"}');
+    if (! is_dir($box['root'].'/MANAGED')) {
+        $this->markTestSkipped('the filesystem of this machine is case-sensitive, so a link under another case of the managed folder leads nowhere; the case-folded comparison is covered by the under_folder test');
+    }
+    symlink($box['root'].'/MANAGED/managed-settings.json', $box['project'].'/'.Write::LOCAL);
+    $choices = Write::json($box, 'choices.json', ['skills_off' => ['alpha-skill']]);
+
+    $run = Write::run($box, ['--choices', $choices, '--inventory', $box['root'].'/inventory.json', '--managed-dir', $managed]);
+
+    expect($run['code'])->not->toBe(0)->and($run['changed'])->toBe([]);
+})->group('TrimGuards', 'R18');
+
+it('rolls back every file already written when a later one changed, and says so', function (string $late) {
+    $box = Write::sandbox('browsers');
+    Write::inventory($box);
+    $local = $box['project'].'/'.Write::LOCAL;
+    $mcp = $box['project'].'/.mcp.json';
+    $originalLocal = "{\n  \"model\": \"opus\"\n}\n";
+    file_put_contents($local, $originalLocal);
+    $originalMcp = (string) file_get_contents($mcp);
+    $choices = Write::json($box, 'choices.json', ['skills_off' => ['alpha-skill'], 'browser_server' => 'chrome-devtools-isolated']);
+    $target = $late === 'mcp' ? $mcp : $box['project'].'/'.Write::RECORD;
+
+    $run = guard_race($box, 'encode', $late === 'mcp' ? 2 : 3, $target, ['--choices', $choices, '--inventory', $box['root'].'/inventory.json']);
+
+    expect($run['code'])->not->toBe(0)
+        ->and((string) file_get_contents($local))->toBe($originalLocal)
+        ->and($run['stderr'])->toContain('changed')
+        ->and(strtolower($run['stderr']))->toContain('rolled back')
+        ->and($run['stderr'])->toContain('settings.local.json')
+        ->and(strtolower($run['stderr']))->not->toContain('nothing was written')
+        ->and((string) file_get_contents($mcp))->toBe($late === 'mcp' ? $originalMcp.' ' : $originalMcp)
+        ->and(Write::siblings(dirname($local), basename($local)))->toBe([]);
+    if ($late === 'record') {
+        expect($run['stderr'])->toContain('.mcp.json')
+            ->and((string) file_get_contents($target))->toBe(' ');
+    }
+})->with(['mcp', 'record'])->group('TrimGuards', 'R7', 'AD6');
+
+it('removes a settings file the run created when a later file changed', function () {
+    $box = Write::sandbox('browsers');
+    Write::inventory($box);
+    $local = $box['project'].'/'.Write::LOCAL;
+    $mcp = $box['project'].'/.mcp.json';
+    $choices = Write::json($box, 'choices.json', ['skills_off' => ['alpha-skill'], 'browser_server' => 'chrome-devtools-isolated']);
+
+    $run = guard_race($box, 'encode', 2, $mcp, ['--choices', $choices, '--inventory', $box['root'].'/inventory.json']);
+
+    expect($run['code'])->not->toBe(0)
+        ->and(file_exists($local))->toBeFalse()
+        ->and(strtolower($run['stderr']))->toContain('rolled back');
+})->group('TrimGuards', 'R7', 'AD6');

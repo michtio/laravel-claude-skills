@@ -162,7 +162,7 @@ def write_atomic(target: str, text: str, expected: str | None) -> None:
             mode = 0o666 & ~umask
         os.chmod(temp, mode)
         if digest(target) != expected:
-            raise Refused("%s changed while it was being written; nothing was written. Run again." % target)
+            raise Refused("%s changed while it was being written." % target)
         os.replace(temp, target)
     except BaseException:
         if os.path.exists(temp):
@@ -170,14 +170,14 @@ def write_atomic(target: str, text: str, expected: str | None) -> None:
         raise
 
 
-def back_up(target: str, expected: str | None) -> None:
+def back_up(target: str, expected: str | None):
     """A timestamped copy beside the target, of the bytes that were read; refuses when they changed."""
     if not os.path.exists(target):
-        return
+        return None
     with open(target, "rb") as source:
         raw = source.read()
     if hashlib.sha256(raw).hexdigest() != expected:
-        raise Refused("%s changed since it was read; nothing was written. Run again." % target)
+        raise Refused("%s changed since it was read." % target)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     path = "%s.%s.bak" % (target, stamp)
     counter = 1
@@ -190,6 +190,7 @@ def back_up(target: str, expected: str | None) -> None:
         os.chmod(path, os.stat(target).st_mode & 0o7777)
     except OSError:
         pass
+    return path
 
 
 # ==========================================================================
@@ -653,12 +654,43 @@ def read_object_quiet(path: str):
 
 
 def same_file(left: str, right: str) -> bool:
+    """Whether two paths name one file, also when one does not exist yet.
+
+    Existing files: samefile (links, hard links, a case-insensitive filesystem). A file that does
+    not exist yet: the same folder (samefile) and the same case-folded name, so a link to
+    `Settings.json` is taken for `settings.json` where the filesystem ignores case. Conservative
+    on a case-sensitive one: it may refuse a name that differs only in case.
+    """
     if os.path.realpath(left) == os.path.realpath(right):
         return True
     try:
-        return os.path.samefile(left, right)
+        if os.path.exists(left) and os.path.exists(right):
+            return os.path.samefile(left, right)
+        left_dir, right_dir = os.path.dirname(os.path.realpath(left)), os.path.dirname(os.path.realpath(right))
+        same_dir = left_dir == right_dir or (os.path.isdir(left_dir) and os.path.isdir(right_dir) and os.path.samefile(left_dir, right_dir))
     except OSError:
         return False
+    return same_dir and os.path.basename(left).casefold() == os.path.basename(right).casefold()
+
+
+def under_folder(target: str, folder: str) -> bool:
+    """Whether a target lies in a folder or below it, whatever the case of the names on the way.
+
+    Walks the target's parents comparing each with samefile, and also compares the case-folded
+    paths, which catches a parent that does not exist yet.
+    """
+    target, folder = os.path.realpath(target), os.path.realpath(folder)
+    if target.casefold() == folder.casefold() or target.casefold().startswith(folder.casefold().rstrip(os.sep) + os.sep):
+        return True
+    parent = os.path.dirname(target)
+    while parent and parent != os.path.dirname(parent):
+        try:
+            if os.path.isdir(parent) and os.path.isdir(folder) and os.path.samefile(parent, folder):
+                return True
+        except OSError:
+            pass
+        parent = os.path.dirname(parent)
+    return False
 
 
 def forbidden_targets(ctx: Context) -> list:
@@ -682,12 +714,33 @@ def check_target(ctx: Context, name: str, link: str, target: str) -> None:
     must never write: user settings, .claude.json, shared settings, or another file of its own."""
     if os.path.isdir(target):
         raise Refused("%s (%s) resolves to a folder, %s; nothing was written." % (name, link, target))
-    managed = os.path.realpath(ctx.managed_dir)
-    if target == managed or target.startswith(managed + os.sep):
+    if under_folder(target, ctx.managed_dir):
         raise Refused("%s (%s) resolves to %s, which is in the managed settings folder; nothing was written." % (name, link, target))
     for key, path, why in forbidden_targets(ctx):
         if key != name and same_file(target, path):
             raise Refused("%s (%s) resolves to %s, which is %s; nothing was written." % (name, link, target, why))
+
+
+def roll_back(done: list, reason: str) -> str:
+    """Undoes the writes already made, newest first; returns the message that says exactly what happened."""
+    if not done:
+        return "%s Nothing was written. Run again." % reason
+    restored, failed = [], []
+    for name, path, original, text, backup in reversed(done):
+        try:
+            if original is None:
+                os.unlink(path)
+            else:
+                write_atomic(path, original, hashlib.sha256(text.encode("utf-8")).hexdigest())
+            if backup is not None and os.path.exists(backup):
+                os.unlink(backup)
+            restored.append(name)
+        except (Refused, OSError) as error:
+            failed.append("%s (%s)" % (name, error))
+    message = "%s Rolled back: %s." % (reason, ", ".join(restored) or "nothing")
+    if failed:
+        message += " Could not roll back: %s; the backup beside it holds the original." % ", ".join(failed)
+    return message + " Run again."
 
 
 def apply(ctx: Context, choices: dict, inventory: dict | None) -> dict:
@@ -750,19 +803,28 @@ def apply(ctx: Context, choices: dict, inventory: dict | None) -> dict:
         check_target(ctx, RECORD, ctx.record_path, record_target)
     for path, sha, wanted in ((ctx.local_target, settings_sha, settings_changed), (mcp_target, mcp_sha, mcp_changed), (record_target, ctx.record_sha, record_changed)):
         if wanted and digest(path) != sha:
-            raise Refused("%s changed since it was read; nothing was written. Run again." % path)
+            raise Refused("%s changed since it was read. Nothing was written. Run again." % path)
 
-    if settings_changed:
-        back_up(ctx.local_target, settings_sha)
-        write_atomic(ctx.local_target, encode(settings, original), settings_sha)
-        written.append(LOCAL)
-    if mcp_changed:
-        write_atomic(mcp_target, encode(mcp_data, mcp_text), mcp_sha)
-        written.append(MCP_JSON)
-    if record_changed:
-        os.makedirs(os.path.dirname(record_target), exist_ok=True)
-        write_atomic(record_target, encode(record, ctx.record_text), ctx.record_sha)
-        written.append(RECORD)
+    # Each write is undone if a later one fails: restore from the bytes read, or remove what the run created.
+    done: list = []  # (name, path, original text or None, written text, backup path or None)
+    try:
+        if settings_changed:
+            backup = back_up(ctx.local_target, settings_sha)
+            text = encode(settings, original)
+            write_atomic(ctx.local_target, text, settings_sha)
+            done.append((LOCAL, ctx.local_target, original, text, backup))
+        if mcp_changed:
+            text = encode(mcp_data, mcp_text)
+            write_atomic(mcp_target, text, mcp_sha)
+            done.append((MCP_JSON, mcp_target, mcp_text, text, None))
+        if record_changed:
+            os.makedirs(os.path.dirname(record_target), exist_ok=True)
+            text = encode(record, ctx.record_text)
+            write_atomic(record_target, text, ctx.record_sha)
+            done.append((RECORD, record_target, ctx.record_text, text, None))
+    except (Refused, OSError) as error:
+        raise Refused(roll_back(done, str(error)))
+    written.extend(name for name, *_ in done)
     result = {"written": written, "notes": notes, "wrote": outcome["wrote"], "lifted": outcome["lifted"]}
     if browser is not None:
         result["browser_entry"] = {"name": BROWSER_SERVER, **browser}
