@@ -79,22 +79,27 @@ def load_inventory_module():
 # ==========================================================================
 
 
-def read_object(path: str, required: bool = False):
-    """(object, text) of a JSON object file; (None, None) when absent; Refused when not an object."""
+def read_object(path: str):
+    """(object, text, sha) of a JSON object file, read once as bytes; (None, None, None) when absent.
+
+    The sha is of the bytes this call read, so a write can refuse when the file changed since.
+    Newlines are kept as they are. Refused when the file is not a JSON object.
+    """
     try:
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
+        with open(path, "rb") as handle:
+            raw = handle.read()
     except FileNotFoundError:
-        return None, None
+        return None, None, None
     except OSError as error:
         raise Refused("%s cannot be read: %s" % (path, error.strerror or type(error).__name__))
     try:
-        data = json.loads(text.lstrip("﻿"))
+        text = raw.decode("utf-8")
+        data = json.loads(text.lstrip("\ufeff"))
     except ValueError as error:
         raise Refused("%s is not valid JSON (%s); nothing was written. Fix or remove it and run again." % (path, error))
     if not isinstance(data, dict):
         raise Refused("%s is not a JSON object; nothing was written. Fix or remove it and run again." % path)
-    return data, text
+    return data, text, hashlib.sha256(raw).hexdigest()
 
 
 def read_lenient(path: str) -> dict:
@@ -119,8 +124,11 @@ def indent_of(text: str | None):
 def encode(data: dict, original: str | None) -> str:
     """JSON in the original's indentation, trailing newline and BOM as it had them."""
     body = json.dumps(data, indent=indent_of(original), ensure_ascii=False)
+    newline = "\r\n" if original and "\r\n" in original else "\n"
+    if newline == "\r\n":
+        body = body.replace("\n", newline)
     if original is None or original.endswith("\n"):
-        body += "\n"
+        body += newline
     return ("﻿" if original and original.startswith("﻿") else "") + body
 
 
@@ -162,18 +170,22 @@ def write_atomic(target: str, text: str, expected: str | None) -> None:
         raise
 
 
-def back_up(target: str) -> None:
-    """A timestamped copy beside the target, before the first write to an existing file."""
+def back_up(target: str, expected: str | None) -> None:
+    """A timestamped copy beside the target, of the bytes that were read; refuses when they changed."""
     if not os.path.exists(target):
         return
+    with open(target, "rb") as source:
+        raw = source.read()
+    if hashlib.sha256(raw).hexdigest() != expected:
+        raise Refused("%s changed since it was read; nothing was written. Run again." % target)
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     path = "%s.%s.bak" % (target, stamp)
     counter = 1
     while os.path.exists(path):
         counter += 1
         path = "%s.%s-%d.bak" % (target, stamp, counter)
-    with open(target, "rb") as source, open(path, "xb") as copy:
-        copy.write(source.read())
+    with open(path, "xb") as copy:
+        copy.write(raw)
     try:
         os.chmod(path, os.stat(target).st_mode & 0o7777)
     except OSError:
@@ -222,6 +234,8 @@ class Context:
         self.local_link = os.path.join(self.project, LOCAL)
         self.local_target = os.path.realpath(self.local_link)
         self.record_path = os.path.join(self.project, RECORD)
+        self.record_text = None
+        self.record_sha = None
 
     def user_settings(self) -> dict:
         return read_lenient(os.path.join(self.config, "settings.json"))
@@ -251,7 +265,7 @@ class Context:
         return self.inventory_module
 
     def local_settings(self) -> dict:
-        data, _ = read_object(self.local_target)
+        data, _, _ = read_object(self.local_target)
         return data or {}
 
 
@@ -298,7 +312,8 @@ def empty_record() -> dict:
 
 def read_record(ctx: Context):
     """The record, or None when there is none. A record that cannot be read is refused, never overwritten."""
-    data, _ = read_object(ctx.record_path)
+    data, text, sha = read_object(ctx.record_path)
+    ctx.record_text, ctx.record_sha = text, sha
     if data is None:
         return None
     record = empty_record()
@@ -492,7 +507,9 @@ def merge(ctx: Context, settings: dict, record: dict, choices: dict, notes: list
 
     for name in choices["skills_off"]:
         overrides = container(settings, "skillOverrides", dict)
-        if name in higher["skills"]:
+        if name in PACK_SKILLS:
+            skip(name, "the pack's own skills are never hidden")
+        elif name in higher["skills"]:
             skip(name, "off by your user or team settings")
         elif name in overrides:
             skip(name, "this project's settings already set it")
@@ -601,7 +618,7 @@ def browser_entry(ctx: Context, name: str) -> dict:
     """command and args of a user, local or project server definition; never env or headers."""
     module = ctx.inventory_script()
     definition = None
-    data, _ = read_object_quiet(module.claude_json_path(ctx.config, ctx.home))
+    data, _, _ = read_object_quiet(module.claude_json_path(ctx.config, ctx.home))
     if isinstance(data, dict):
         user = data.get("mcpServers")
         if isinstance(user, dict) and isinstance(user.get(name), dict):
@@ -613,7 +630,7 @@ def browser_entry(ctx: Context, name: str) -> dict:
                 if isinstance(servers, dict) and isinstance(servers.get(name), dict):
                     definition = servers[name]
     if definition is None:
-        mcp, _ = read_object_quiet(os.path.join(ctx.project, MCP_JSON))
+        mcp, _, _ = read_object_quiet(os.path.join(ctx.project, MCP_JSON))
         table = mcp.get("mcpServers") if isinstance(mcp, dict) else None
         if isinstance(table, dict) and isinstance(table.get(name), dict):
             definition = table[name]
@@ -632,7 +649,45 @@ def read_object_quiet(path: str):
     try:
         return read_object(path)
     except Refused:
-        return None, None
+        return None, None, None
+
+
+def same_file(left: str, right: str) -> bool:
+    if os.path.realpath(left) == os.path.realpath(right):
+        return True
+    try:
+        return os.path.samefile(left, right)
+    except OSError:
+        return False
+
+
+def forbidden_targets(ctx: Context) -> list:
+    """(key, path, reason): files no write may land in, through a link or not. The key names the
+    script's own file (LOCAL, MCP_JSON, RECORD), which its own write may of course land in."""
+    module = ctx.inventory_script()
+    return [
+        (None, os.path.join(ctx.config, "settings.json"), "your user settings"),
+        (None, module.claude_json_path(ctx.config, ctx.home), "your .claude.json"),
+        (None, os.path.join(ctx.home, ".claude.json"), "your .claude.json"),
+        (None, os.path.join(ctx.config, ".claude.json"), "your .claude.json"),
+        (None, os.path.join(ctx.project, ".claude", "settings.json"), "the project's shared settings"),
+        (MCP_JSON, os.path.join(ctx.project, MCP_JSON), "the project's .mcp.json"),
+        (LOCAL, ctx.local_target, "the project's settings.local.json"),
+        (RECORD, os.path.realpath(ctx.record_path), "the record file"),
+    ]
+
+
+def check_target(ctx: Context, name: str, link: str, target: str) -> None:
+    """Refuses a write target that resolves to a folder, the managed folder, or a file this script
+    must never write: user settings, .claude.json, shared settings, or another file of its own."""
+    if os.path.isdir(target):
+        raise Refused("%s (%s) resolves to a folder, %s; nothing was written." % (name, link, target))
+    managed = os.path.realpath(ctx.managed_dir)
+    if target == managed or target.startswith(managed + os.sep):
+        raise Refused("%s (%s) resolves to %s, which is in the managed settings folder; nothing was written." % (name, link, target))
+    for key, path, why in forbidden_targets(ctx):
+        if key != name and same_file(target, path):
+            raise Refused("%s (%s) resolves to %s, which is %s; nothing was written." % (name, link, target, why))
 
 
 def apply(ctx: Context, choices: dict, inventory: dict | None) -> dict:
@@ -647,9 +702,9 @@ def apply(ctx: Context, choices: dict, inventory: dict | None) -> dict:
     record = record or empty_record()
     record.pop("has_baseline", None)
 
-    # Everything is read and validated before the first write.
+    # Everything is read and validated before the first write; each file is read once, as bytes.
     try:
-        settings, original = read_object(ctx.local_target)
+        settings, original, settings_sha = read_object(ctx.local_target)
     except Refused as error:
         raise Refused("settings.local.json: %s" % error)
     settings = settings if settings is not None else {}
@@ -657,19 +712,25 @@ def apply(ctx: Context, choices: dict, inventory: dict | None) -> dict:
     outcome = merge(ctx, settings, record, choices, notes)
     settings_changed = json.dumps(settings, sort_keys=True) != before
 
-    mcp_text = mcp_data = mcp_target = None
+    mcp_text = mcp_data = mcp_target = mcp_sha = None
     mcp_changed = False
+    browser = None
     if choices["browser_server"]:
+        pick = choices["browser_server"]
+        offered = propose(ctx, inventory)["browser"] if inventory is not None else {"offer": False, "pick_from": []}
+        if inventory is None:
+            raise Refused("browser_server needs --inventory, to check the pick against the servers offered")
+        if not offered["offer"] or pick not in [entry["name"] for entry in offered["pick_from"]]:
+            raise Refused("%s is not a browser server on offer (a chrome-devtools server may already exist, or the name is not one of: %s); nothing was written." % (
+                pick, ", ".join(entry["name"] for entry in offered["pick_from"]) or "none"))
         mcp_target = os.path.realpath(os.path.join(ctx.project, MCP_JSON))
-        mcp_data, mcp_text = read_object(mcp_target)
+        mcp_data, mcp_text, mcp_sha = read_object(mcp_target)
         mcp_data = mcp_data if mcp_data is not None else {}
         servers = container(mcp_data, "mcpServers", dict)
-        if BROWSER_SERVER in servers:
-            notes.append("skipped browser: .mcp.json already has a %s server" % BROWSER_SERVER)
-        else:
-            servers[BROWSER_SERVER] = browser_entry(ctx, choices["browser_server"])
-            mcp_data["mcpServers"] = servers
-            mcp_changed = True
+        browser = browser_entry(ctx, pick)
+        servers[BROWSER_SERVER] = browser
+        mcp_data["mcpServers"] = servers
+        mcp_changed = True
 
     if not settings_changed and not mcp_changed:
         return {"written": [], "notes": notes}
@@ -677,20 +738,35 @@ def apply(ctx: Context, choices: dict, inventory: dict | None) -> dict:
     old_record = json.dumps(record, sort_keys=True)
     if inventory is not None:
         record["baseline"] = baseline_of(inventory)
+    record_changed = had_record is False or json.dumps(record, sort_keys=True) != old_record or settings_changed
+
+    # Targets are checked, and the bytes read are verified again, before anything is written.
     if settings_changed:
-        expected = digest(ctx.local_target)
-        back_up(ctx.local_target)
-        write_atomic(ctx.local_target, encode(settings, original), expected)
+        check_target(ctx, LOCAL, ctx.local_link, ctx.local_target)
+    if mcp_changed:
+        check_target(ctx, MCP_JSON, os.path.join(ctx.project, MCP_JSON), mcp_target)
+    record_target = os.path.realpath(ctx.record_path)
+    if record_changed:
+        check_target(ctx, RECORD, ctx.record_path, record_target)
+    for path, sha, wanted in ((ctx.local_target, settings_sha, settings_changed), (mcp_target, mcp_sha, mcp_changed), (record_target, ctx.record_sha, record_changed)):
+        if wanted and digest(path) != sha:
+            raise Refused("%s changed since it was read; nothing was written. Run again." % path)
+
+    if settings_changed:
+        back_up(ctx.local_target, settings_sha)
+        write_atomic(ctx.local_target, encode(settings, original), settings_sha)
         written.append(LOCAL)
     if mcp_changed:
-        write_atomic(mcp_target, encode(mcp_data, mcp_text), digest(mcp_target))
+        write_atomic(mcp_target, encode(mcp_data, mcp_text), mcp_sha)
         written.append(MCP_JSON)
-    if had_record is False or json.dumps(record, sort_keys=True) != old_record or settings_changed:
-        os.makedirs(os.path.dirname(ctx.record_path), exist_ok=True)
-        _, record_text = read_object_quiet(ctx.record_path)
-        write_atomic(ctx.record_path, encode(record, record_text), digest(ctx.record_path))
+    if record_changed:
+        os.makedirs(os.path.dirname(record_target), exist_ok=True)
+        write_atomic(record_target, encode(record, ctx.record_text), ctx.record_sha)
         written.append(RECORD)
-    return {"written": written, "notes": notes, "wrote": outcome["wrote"], "lifted": outcome["lifted"]}
+    result = {"written": written, "notes": notes, "wrote": outcome["wrote"], "lifted": outcome["lifted"]}
+    if browser is not None:
+        result["browser_entry"] = {"name": BROWSER_SERVER, **browser}
+    return result
 
 
 # ==========================================================================

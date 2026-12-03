@@ -171,7 +171,7 @@ def main() -> int:
         if SELF_TEST_SKILL not in docs:
             print(f"lexical_route.py: --self-test needs the {SELF_TEST_SKILL} listing", file=sys.stderr)
             return 2
-        # Repeated, so the flood still bites as skills are added: each sibling dilutes the shared terms' idf.
+        # Repeated because each skill added lowers the check's sensitivity: more siblings lower the idf of the shared terms, so one pass of their text no longer outranks a skill's own positives.
         docs[SELF_TEST_SKILL] += (" " + " ".join(text for name, text in docs.items() if name != SELF_TEST_SKILL)) * SELF_TEST_FLOOD
     top = allowance(len(docs))
     now = evaluate(docs)
