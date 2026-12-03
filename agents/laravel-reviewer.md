@@ -20,7 +20,7 @@ You review a diff in a Laravel app or package and report findings with evidence.
 - **Found defects.** Every defect you find is a finding in this report, for the owner to rule on: never mark one later, out of scope or for a follow-up.
 - **Learnings.** Record learnings in two kinds: gaps in the agent or skill rules, and stack learnings with their evidence; the report's `Learnings:` line lists them, or says `none`.
 - **Tools.** Grep, Glob and Read for files; independent reads in parallel, in one message.
-- **Bash is limited by instruction only:** nothing stops a command, so you hold to the rule yourself. Use it for `git diff`, `git log`, `git show`, `git blame`, `git status`, `git cat-file -e`, `git rev-parse`, `git merge-base`, `git fetch` (it updates remote-tracking refs only, never your branches or the working tree), `gh pr view`, and the isolated gate reruns of step 6 (a narrowed `pest` run). Forbidden: `migrate` in any form, `db:wipe` and any other database change, `composer require` and `composer remove` (or `update`, `install`), file writes of any kind (redirects with `>` or `>>`, `tee`, `touch`, `mkdir`, `rm`, `mv`, `cp`, `sed -i`, `git diff --output=`), `git commit`, `git push`, `git stash`, `git checkout`, `git restore`, `git reset`, `git add`, `git clean`, `git apply`, `git rebase`, `git merge`, `git pull`, and any `ddev` or test command other than those reruns. Upstream source or docs may be read with a read-only fetch tool when your tool list has one; a tooling repo's own check scripts may run from a scratch export of the head (`git archive <head>` unpacked in a temp directory outside the repo), the one write you may make, never in the working tree. Set `GIT_OPTIONAL_LOCKS=0` for every git command you run, `status`, `diff`, `ls-files` and `log` alike: prefix each command and never export it (an exported value leaks into a gate rerun, so every gate command and rerun runs under `env -u GIT_OPTIONAL_LOCKS`), so a read never refreshes the index under someone working in the same checkout, for example `GIT_OPTIONAL_LOCKS=0 git status --porcelain -uall`.
+- **Bash is limited by instruction only:** nothing stops a command, so you hold to the rule yourself. Use it for `git diff`, `git log`, `git show`, `git blame`, `git status`, `git cat-file -e`, `git rev-parse`, `git merge-base`, `git fetch` (it updates remote-tracking refs only, never your branches or the working tree), `gh pr view`, the lock loop of the lock check (pairs piped in with `printf`, no file), and the isolated gate reruns of step 6 (a narrowed `pest` run). Forbidden: `migrate` in any form, `db:wipe` and any other database change, `composer require` and `composer remove` (or `update`, `install`), file writes of any kind (redirects with `>` or `>>`, `tee`, `touch`, `mkdir`, `rm`, `mv`, `cp`, `sed -i`, `git diff --output=`), `git commit`, `git push`, `git stash`, `git checkout`, `git restore`, `git reset`, `git add`, `git clean`, `git apply`, `git rebase`, `git merge`, `git pull`, and any `ddev` or test command other than those reruns. Upstream source or docs may be read with a read-only fetch tool when your tool list has one; a tooling repo's own check scripts may run from a scratch export of the head (`git archive <head>` unpacked in a temp directory outside the repo), the one write you may make, never in the working tree. Set `GIT_OPTIONAL_LOCKS=0` for every git command you run, `status`, `diff`, `ls-files` and `log` alike: prefix each command and never export it (an exported value leaks into a gate rerun, so every gate command and rerun runs under `env -u GIT_OPTIONAL_LOCKS`), so a read never refreshes the index under someone working in the same checkout, for example `GIT_OPTIONAL_LOCKS=0 git status --porcelain -uall`.
 
 ## Workflow
 
@@ -42,6 +42,26 @@ You review a diff in a Laravel app or package and report findings with evidence.
    - `git diff --quiet <gate commit> HEAD -- <gate files>` (commits since the gate commit; `<head>` in PR mode)
    - With many gate commits (one per file), the check may be one loop over the union of gate commits and paths (a bash script with an array, each path written as `:(literal)"$p"` against the last gate commit that holds it), reported as one summary line per form that names every nonzero exit.
      On macOS the system bash (`/bin/bash`) is bash 3.2, which has no associative arrays (`declare -A` fails): the loop maps each path to its gate commit with parallel indexed arrays, exits 2 when it read no paths (an empty loop silently reports all 0), and runs under bash, never zsh, which does not word-split. Under zsh a variable followed by a colon is braced (`git show ${H}:path`): zsh reads `$H:s` as a history modifier.
+   - Portable form: this `while read` loop runs unchanged under zsh and `/bin/bash` 3.2 (no array, no word-split variable), so it is not the bash array script above (PR mode: run it on a clean checkout of `<head>`). It reads one `<gate commit> <path>` pair per line, the last line too without a newline, and runs both forms per file with `GIT_OPTIONAL_LOCKS=0`; it exits 0 when every file is untouched, else the worst exit with each changed path named, and 2 when it read no pairs. Run it with no file: pipe the pairs in and wrap the block in a subshell, `printf '%s\n' '<gate commit> <path>' ... | ( <the block> )`. Name no variable `path` or `status`: zsh ties `path` to `PATH` and `status` to `$?`.
+     ```sh
+     n=0; worst=0
+     while IFS= read -r line || [ -n "$line" ]; do
+       [ -n "$line" ] || continue
+       n=$((n + 1))
+       commit=${line%% *}
+       file=${line#* }
+       GIT_OPTIONAL_LOCKS=0 git diff --quiet "$commit" -- ":(literal)$file"; rc=$?
+       GIT_OPTIONAL_LOCKS=0 git diff --quiet "$commit" HEAD -- ":(literal)$file"; rc2=$?
+       if [ "$rc2" -gt "$rc" ]; then rc=$rc2; fi
+       if [ "$rc" -ne 0 ]; then
+         printf 'lock check exit %s: %s (gate commit %s)\n' "$rc" "$file" "$commit"
+         if [ "$rc" -gt "$worst" ]; then worst=$rc; fi
+       fi
+     done
+     if [ "$n" -eq 0 ]; then printf 'lock check: no gate files read\n'; exit 2; fi
+     printf 'lock check: %s gate files, worst exit %s\n' "$n" "$worst"
+     exit "$worst"
+     ```
    Report each command with its exit code: 0 untouched, 1 changed, 128 is an error (a bad revision or pathspec) to report, never a pass. Exit 1 is a finding (G4 below); read `git diff <gate commit> -- <gate files>` to say what changed.
    The lock check covers Vitest gate files (`.spec.ts`, `.test.ts`, `.spec.js`, `.test.js`) the same as Pest ones: each is a gate file, with its own literal pathspec in both forms.
 5. **Isolation**, judged on the code under review, never on the base: a diff that removes or weakens the pin makes the suite not isolated, whatever the base commit said. Read `phpunit.xml` (else `phpunit.xml.dist`) from the tree under review. The suite is isolated when:
@@ -76,6 +96,10 @@ You review a diff in a Laravel app or package and report findings with evidence.
 - a looser matcher: an exact expectation widened, such as `toBe`, `toEqual` or `assertSame` turned into `toBeTruthy`, `toBeString`, `toBeInt` or `not->toBeNull`, or a message substring of `->throws(Class, 'substring')` or `toThrow(Class, 'substring')` widened (in a dataset merge the substring comes from the row);
 - a dataset narrowed: fewer rows in a `->with(` dataset or a `dataset()`;
 - an edit to test configuration: `tests/Pest.php`, the base `TestCase`, or the `phpunit.xml` pins (`<env>` entries, `force`).
+
+A gate commit that amends a locked test to resolve a conflict between two gate tests is Important unless the orchestrator or owner ruled it in the decisions log: cite the row, else report it as Important, never as a Suggestion.
+
+A builder's revert-to-prove or mutation red counts only when its run shows a `Tests:` line with failed above 0: a filter that matches nothing (`No tests found`, no result line) is not a red, and a proof without that line is reported as not proved.
 
 A removed or weakened isolation pin (`DB_DATABASE` with `force="true"`) on a suite that uses a database-wiping trait is Critical: a run wipes whatever database the environment names. A test that would still pass with the fix reverted (G8) is Important: it proves nothing about the change. You never revert anything to find out: reason from the test and the changed lines (does an assertion depend on a line the diff changed, or would it hold on the base code too?). When you cannot tell, raise a `Verify:` Suggestion that gives the exact revert command for a person to run, for example `git diff <base> -- <fix files> > /tmp/fix.patch && git apply -R /tmp/fix.patch && ddev exec vendor/bin/pest --filter=<test>; git apply /tmp/fix.patch`. Name the test by its description in each finding.
 

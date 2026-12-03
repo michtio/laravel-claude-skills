@@ -8,6 +8,26 @@ Part of the locked flow's step 6, the lock check before hand-back.
 
    Exception: with many gate commits (one per file), the check may instead be one loop over the union of gate commits and paths (a bash script with an array, each path written as `:(literal)"$p"` against the last gate commit that holds it), reported as one summary line per form that names every nonzero exit.
    On macOS the system bash (`/bin/bash`) is bash 3.2, which has no associative arrays (`declare -A` fails): map each path to its gate commit with parallel indexed arrays, exit 2 when the script read no paths (an empty loop silently reports all 0, a nonzero exit is the only signal), and run it with bash, never zsh, which does not word-split.
+   Portable form: a `while read` loop runs unchanged under zsh and `/bin/bash` 3.2, so it needs no bash script with arrays. It reads one `<gate commit> <path>` pair per line, the last line too without a newline, runs both forms per file, names each changed path with its exit, exits with the worst exit, and exits 2 when it read no pairs. Run it with no file: pipe the pairs in and wrap the block in a subshell, `printf '%s\n' '<gate commit> <path>' ... | ( <the block> )`. Name no variable `path` or `status`: zsh ties them to `PATH` and `$?`.
+   ```sh
+   n=0; worst=0
+   while IFS= read -r line || [ -n "$line" ]; do
+     [ -n "$line" ] || continue
+     n=$((n + 1))
+     commit=${line%% *}
+     file=${line#* }
+     GIT_OPTIONAL_LOCKS=0 git diff --quiet "$commit" -- ":(literal)$file"; rc=$?
+     GIT_OPTIONAL_LOCKS=0 git diff --quiet "$commit" HEAD -- ":(literal)$file"; rc2=$?
+     if [ "$rc2" -gt "$rc" ]; then rc=$rc2; fi
+     if [ "$rc" -ne 0 ]; then
+       printf 'lock check exit %s: %s (gate commit %s)\n' "$rc" "$file" "$commit"
+       if [ "$rc" -gt "$worst" ]; then worst=$rc; fi
+     fi
+   done
+   if [ "$n" -eq 0 ]; then printf 'lock check: no gate files read\n'; exit 2; fi
+   printf 'lock check: %s gate files, worst exit %s\n' "$n" "$worst"
+   exit "$worst"
+   ```
 
 ## Revert-to-prove scripts and mutations
 
@@ -45,6 +65,7 @@ Read with the agent file's Consolidation mode section, for a consolidation brief
 - Find duplicates by the config key or input they read, not by the guard's shape.
 - A docblock that says "every" or "nothing" lists the grep that proves it; each lenient read that grep finds is merged or raised for a ruling.
 - List the names defined in more than one file and compare their bodies; grep each rule restated across agents and keep the copies the same.
+- Revert-to-prove does not apply: the unchanged tests are the proof. A finding that needs a behavior change is raised under Open, never made.
 
 ## Setup changes and setup-owned files
 
@@ -53,3 +74,15 @@ Environment rules for a slice that changes the setup or meets a file the setup o
 - **Setup workflows.** After a setup change that pins a real test database (`test_database: ddev`, a server connection), check before the first push that every CI workflow that runs the tests can reach it: the setup's own workflow gets the service, the project's other workflows do not, and the setup names them.
 - **Setup-owned files.** A setup-owned file that blocks or fails a gate is never hand-edited: change the profile, or take it over through its `.dist` file.
 - **Taking a file over.** After taking a setup-owned file over, run `claude-skills:setup --yes` and commit the manifest (`.ai/claude-skills-setup.json`) in the same change.
+
+## Wrap-up after the last gate
+
+Read once all gates pass, before the simplification pass. It holds the simplification pass, the lenses of the agent file's Checker gate step 1 and its step 3, and the Manual checks rule.
+
+- **Simplification pass.** After all gates pass and before the checker, one sweep on your files: early returns, no leftover debug code, unused imports or commented-out blocks, docblocks accurate. Then rerun Pint in test mode, Larastan and the slice's tests. Style only: revert any change that alters behavior. At most 2 re-sweeps, each only after a failing check.
+- **Checker lenses by size** (Checker gate step 1):
+   - Under 50 lines, nothing sensitive: skip the checker.
+   - Under 50 lines, anything sensitive: the security lens only.
+   - 50 lines or more: security and conventions, in one checker.
+- **Act on the checker's findings** (Checker gate step 3): Critical: fix, rerun the affected gates, start one re-check on the fix. Hand back the open findings after the second re-check. Important: fix, or list it with the reason. Suggestion: list only.
+- **Manual checks.** Acceptance criteria that cannot be automated are listed as required or optional manual checks (examples in the `report` reference of `laravel-gated-build`, if installed) and stay PENDING in the per-R-id table for the owner.

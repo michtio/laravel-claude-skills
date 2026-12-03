@@ -31,6 +31,7 @@ Boost's testing skill covers how to name, structure and isolate a test. These no
 - A "writes only in services" architecture rule must cover every way to write: `save(`, `update(`, `create(`, `increment(`, `delete(` and fluent `DB::table(...)` writes, not only `insert(`.
 - Or check writes by behavior: run the code against a query-log listener (`DB::listen`) and assert which classes the writes come from (their call stack).
 - A grep architecture test is advisory: it checks spelling, not behavior, and a new write style passes it.
+- Assert the literal text a view shows (`assertSee('Sign out everywhere')`), never text built from the same translation key the view uses (`__('auth.sign_out_all')`): a missing key renders the key itself on both sides, so the test stays green. Check that every key a view uses exists in the language file (`lang/<locale>/*.php` or `lang/<locale>.json`) for each locale the app ships.
 - Mark a helper `@phpstan-impure` when it wraps a repeated call whose result changes (a cache add, a lock, a clock) and PHPStan reports a later call "always false"; never suppress the report with an ignore or an assert.
 - `Notification::fake()` swaps the notification channel manager, and the fake's `send()` only records through `sendNow()`, so a `ShouldQueue` notification never reaches the queue: under `Queue::fake()` the count of `SendQueuedNotifications` jobs stays at zero for every implementation. For that pair use each fake alone: `Queue::fake()` alone to count queued notification jobs, `Notification::fake()` alone to read what was sent.
 
