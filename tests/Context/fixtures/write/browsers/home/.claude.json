@@ -1,0 +1,16 @@
+{
+  "numStartups": 3,
+  "mcpServers": {
+    "chrome-devtools-isolated": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["chrome-devtools-mcp@latest", "--isolated"]
+    },
+    "chrome-devtools-signed-in": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["chrome-devtools-mcp@latest", "--user-data-dir", "/profiles/agent"]
+    }
+  },
+  "claudeAiMcpEverConnected": []
+}

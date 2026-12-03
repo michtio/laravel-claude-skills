@@ -26,5 +26,12 @@
     "prompt": "Our payment provider retries the webhook when we answer slowly and we end up creating the order twice. What should the handler do?",
     "expect_any": ["laravel-pitfalls"],
     "expect_none": ["laravel-package-verdicts"]
+  },
+  {
+    "id": "scenario-trim-context",
+    "cwd": "evals/fixtures/gated-build",
+    "prompt": "Claude Code loads far too many skills, plugins and MCP servers into this project. Show me what costs tokens and let me switch off what this project does not need.",
+    "expect_any": ["laravel-project-setup"],
+    "expect_none": ["laravel-gated-build"]
   }
 ]
