@@ -18,7 +18,7 @@ The pack's agents ship in the Claude Code plugin (`.claude-plugin/plugin.json`),
 
 An MCP server defined in `.mcp.json` loads its tool descriptions into the main session on every start, whether or not the session uses them. A browser server costs the most (the official chrome-devtools server adds about 30 tools).
 
-Define the server inline with `mcpServers` in a project or user agent (`.claude/agents/<name>.md` or `~/.claude/agents/<name>.md`) and it connects only when that agent starts, so the main session never loads its tools; the entry is a server name as key with the full MCP server config as value, as in the example below.
+Define the server inline with `mcpServers` in a project or user agent (`.claude/agents/<name>.md` or `~/.claude/agents/<name>.md`) and it connects only when that agent starts, so the main session never loads its tools; `mcpServers` is a list, and each inline entry is a server name as key with the full MCP server config as value, as in the example below (an entry can also be just the name of a server the session already has).
 
 ```yaml
 ---
@@ -26,10 +26,10 @@ name: browser-checker
 description: Checks a page in a browser and reports console errors.
 tools: Read, Bash, mcp__chrome-devtools-isolated__*
 mcpServers:
-  chrome-devtools-isolated:
-    type: stdio
-    command: npx
-    args: ["-y", "chrome-devtools-mcp@latest", "--isolated"]
+  - chrome-devtools-isolated:
+      type: stdio
+      command: npx
+      args: ["-y", "chrome-devtools-mcp@latest", "--isolated"]
 ---
 ```
 
