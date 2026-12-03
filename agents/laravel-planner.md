@@ -68,6 +68,8 @@ Return `plan.md`, headed with its intended path next to its PRD, with frontmatte
 - **Builder:** laravel-builder
 ```
 
+A gate "green with <setting>=x, y, z" for a setting `phpunit.xml` forces (`SESSION_DRIVER`) is worded as a Pest dataset that sets config per case (`session.driver` file, database, redis), never as env vars, which the forced pin beats.
+
 ## Rules
 
 - Fix the public names a slice's criteria rely on (classes, methods, config keys, env vars, constants, event names) on its `Public names` line, before the gate writer starts: the gate writer and the builder use them as written.

@@ -16,8 +16,8 @@ use stdClass;
  * `locked` or `builder-written`; `builders` and `setup.steps` are lists of objects
  * with string `name` and `command`, and a builder `name` matches BUILDER_NAME in full. The schema leaves `laravel` and `verdicts` as
  * open objects, so their entries are checked here: the Laravel options (the five
- * of LARAVEL_DEFAULTS and the six of OPTIONAL_DEFAULTS) and the fields of each
- * verdict.
+ * of LARAVEL_DEFAULTS, the six of OPTIONAL_DEFAULTS and the one of SEPARATE_OPTIONS)
+ * and the fields of each verdict.
  *
  * Unknown keys are allowed at every level (the schema's "unknown keys are kept and
  * ignored"); unknownLaravelKeys() lists the ones under `laravel` so the setup can
@@ -68,6 +68,33 @@ final class ProfileValidator
         'branches' => self::BRANCHES,
         'ci_composer_auth' => false,
     ];
+
+    /**
+     * The Laravel options that Profile reads beside effective(), whose key list is a
+     * contract (tests/Profile/S9bRound3Test.php), with their defaults: `ci_extensions`
+     * (PHP extensions for the CI workflow's `setup-php` step; empty means none),
+     * read by Profile::ciExtensions() and printed after the effective options.
+     */
+    public const SEPARATE_OPTIONS = [
+        'ci_extensions' => [],
+    ];
+
+    /**
+     * A PHP extension name `laravel.ci_extensions` may hold, matched in full (`\z`, so
+     * a trailing newline is refused): a name as setup-php's `extensions` input takes it,
+     * optionally with a version or stability suffix (`swoole-1.9.3`, `xdebug-beta`).
+     * The names are joined by commas into the workflow's YAML, so no comma, space,
+     * quote or `:` (setup-php's disable prefix) gets through
+     * (tests/Profile/CiExtensionsValidationTest.php).
+     */
+    public const EXTENSION_NAME = '/^[A-Za-z][A-Za-z0-9_]{0,63}(?:-[A-Za-z0-9.]{1,32})?\z/';
+
+    /**
+     * Names EXTENSION_NAME lets through that YAML 1.1 or 1.2 reads as a null or a
+     * boolean when one stands alone as the plain `extensions:` value, compared
+     * case-insensitively; no PHP extension has one, so `laravel.ci_extensions` refuses them.
+     */
+    public const YAML_KEYWORDS = ['null', 'true', 'false', 'yes', 'no', 'on', 'off', 'y', 'n'];
 
     /**
      * The long-lived environment branches the CI workflow pushes on when the profile
@@ -202,7 +229,7 @@ final class ProfileValidator
     }
 
     /**
-     * The keys under `laravel` that are not one of the eleven options (LARAVEL_DEFAULTS and OPTIONAL_DEFAULTS), in file order.
+     * The keys under `laravel` that are not one of the twelve options (LARAVEL_DEFAULTS, OPTIONAL_DEFAULTS and SEPARATE_OPTIONS), in file order.
      *
      * @return list<string>
      * @author michtio
@@ -215,7 +242,9 @@ final class ProfileValidator
 
         return array_values(array_filter(
             array_map('strval', array_keys(get_object_vars($profile->laravel))),
-            static fn (string $key): bool => ! array_key_exists($key, self::LARAVEL_DEFAULTS) && ! array_key_exists($key, self::OPTIONAL_DEFAULTS),
+            static fn (string $key): bool => ! array_key_exists($key, self::LARAVEL_DEFAULTS)
+                && ! array_key_exists($key, self::OPTIONAL_DEFAULTS)
+                && ! array_key_exists($key, self::SEPARATE_OPTIONS),
         ));
     }
 
@@ -464,6 +493,10 @@ final class ProfileValidator
             self::branches($laravel->branches);
         }
 
+        if (property_exists($laravel, 'ci_extensions')) {
+            self::ciExtensions($laravel->ci_extensions);
+        }
+
         if (property_exists($laravel, 'ci_composer_auth') && ! is_bool($laravel->ci_composer_auth)) {
             throw ProfileException::field('laravel.ci_composer_auth', 'must be true or false');
         }
@@ -526,6 +559,35 @@ final class ProfileValidator
             }
 
             $seen[] = $service;
+        }
+    }
+
+    /**
+     * Check `laravel.ci_extensions`: a list of PHP extension names, unique ignoring case
+     * (EXTENSION_NAME; an empty list means none, and the name `none` is refused because
+     * setup-php reads `extensions: none` as disable-all-shared-extensions). Proven by tests/Profile/CiExtensionsValidationTest.php.
+     *
+     * @throws ProfileException On the first invalid value.
+     * @author michtio
+     */
+    private static function ciExtensions(mixed $extensions): void
+    {
+        if (! is_array($extensions) || ! array_is_list($extensions)) {
+            throw ProfileException::field('laravel.ci_extensions', 'must be a list of PHP extension names, such as ["redis", "gd"]');
+        }
+
+        $seen = [];
+
+        foreach ($extensions as $index => $extension) {
+            if (! is_string($extension) || preg_match(self::EXTENSION_NAME, $extension) !== 1 || strtolower($extension) === 'none' || in_array(strtolower($extension), self::YAML_KEYWORDS, true)) {
+                throw ProfileException::field('laravel.ci_extensions.'.$index, 'must be a PHP extension name as setup-php takes it (letters, digits and _, optionally a suffix such as -1.9.3)');
+            }
+
+            if (in_array(strtolower($extension), $seen, true)) {
+                throw ProfileException::field('laravel.ci_extensions.'.$index, 'lists '.$extension.' twice');
+            }
+
+            $seen[] = strtolower($extension);
         }
     }
 

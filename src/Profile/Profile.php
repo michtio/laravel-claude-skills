@@ -42,6 +42,7 @@ final class Profile
      * @param list<string> $unknownLaravelKeys Keys under `laravel` that are not options.
      * @param list<string> $explicit The options the profile sets itself.
      * @param list<string>|null $defaultBranches The `branches` default for this project, when the setup computed one.
+     * @param list<string> $ciExtensions The PHP extensions of `laravel.ci_extensions`, in profile order.
      * @author michtio
      */
     private function __construct(
@@ -52,6 +53,7 @@ final class Profile
         private readonly array $unknownLaravelKeys,
         private readonly array $explicit = [],
         private readonly ?array $defaultBranches = null,
+        private readonly array $ciExtensions = [],
     ) {
     }
 
@@ -95,6 +97,8 @@ final class Profile
             self::readVerdicts($decoded),
             ProfileValidator::unknownLaravelKeys($decoded),
             self::explicitOptions($decoded),
+            null,
+            self::readCiExtensions($decoded),
         );
     }
 
@@ -107,7 +111,7 @@ final class Profile
      */
     public function withDefaultBranches(array $branches): self
     {
-        return new self($this->exists, $this->laravel, $this->steps, $this->verdicts, $this->unknownLaravelKeys, $this->explicit, $branches);
+        return new self($this->exists, $this->laravel, $this->steps, $this->verdicts, $this->unknownLaravelKeys, $this->explicit, $branches, $this->ciExtensions);
     }
 
     /**
@@ -207,6 +211,20 @@ final class Profile
     }
 
     /**
+     * The PHP extensions of `laravel.ci_extensions` (ProfileValidator::SEPARATE_OPTIONS,
+     * empty by default), in profile order: the CI workflow's `setup-php` step installs
+     * them. Read beside effective(), whose key list is a contract. Proven by
+     * tests/Profile/CiExtensionsTest.php.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    public function ciExtensions(): array
+    {
+        return $this->ciExtensions;
+    }
+
+    /**
      * The branches the CI workflow runs on when pushed: `laravel.branches` in profile
      * order, else the project's default (withDefaultBranches()), else ProfileValidator::BRANCHES
      * (effective()). Proven by tests/Profile/WorkflowBranchesTest.php and tests/Profile/PackageReleaseLinesTest.php.
@@ -279,9 +297,24 @@ final class Profile
         }
 
         return array_values(array_filter(
-            [...array_keys(ProfileValidator::LARAVEL_DEFAULTS), ...array_keys(ProfileValidator::OPTIONAL_DEFAULTS)],
+            [...array_keys(ProfileValidator::LARAVEL_DEFAULTS), ...array_keys(ProfileValidator::OPTIONAL_DEFAULTS), ...array_keys(ProfileValidator::SEPARATE_OPTIONS)],
             static fn (string $key): bool => property_exists($profile->laravel, $key),
         ));
+    }
+
+    /**
+     * The validated `laravel.ci_extensions` list, or none when the profile does not set it.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    private static function readCiExtensions(stdClass $profile): array
+    {
+        if (! property_exists($profile, 'laravel') || ! $profile->laravel instanceof stdClass || ! is_array($profile->laravel->ci_extensions ?? null)) {
+            return [];
+        }
+
+        return array_values(array_map('strval', $profile->laravel->ci_extensions));
     }
 
     /**

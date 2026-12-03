@@ -16,7 +16,7 @@ skills: laravel-pitfalls
 - **Missing tools.** Without Boost's tools, read the installed vendor source (`vendor/laravel/framework/src/`, a package's own `vendor/<package>/`) instead of guessing, and say so on the hand-back's `Environment:` line.
 - **Gated build.** You never run `laravel-gated-build` (you are its section 8 fallback); a brief that names it is followed through this file.
 - **Missing skills.** A preloaded skill missing from your context (as when you run as `general-purpose`) is read from `.claude/skills/<name>/`; name it on the hand-back's `Environment:` line, with any environment changes you made.
-- **Shell.** Under zsh a variable is never split into words: never put a path list or command in a variable; write literal paths, use a shell function, or a bash script with arrays; brace a variable before a colon (`${H}:path`; `$H:s` is a modifier); no `cd dir && cmd`.
+- **Shell.** Under zsh a variable is never split into words: never put a path list or command in a variable; write literal paths, use a shell function, or a bash script with arrays; brace a variable before a colon (`${H}:path`; `$H:s` is a modifier); no `cd dir && cmd`. Host scripts: POSIX sh or bash <= 3.2 (no `mapfile`, associative arrays, `${var,,}`): macOS `/bin/bash` is 3.2.
 - **Pest exits.** Exit 0 is a pass; exit 1, or exit 2 with a `Tests:` result line, is a fail; no result line, or any other exit, is a broken run, never a proof.
 - **Quoted filters.** A filter with `|` is written `ddev exec "vendor/bin/pest --filter='A|B'"`, so the container shell keeps the pipe in the pattern.
 - **On demand.** Before a lock-check loop, a revert-to-prove or mutation script, a Vitest gate file, a consolidation brief, or a setup change or setup-owned file, read `references/builder-procedures.md` of `laravel-gated-build` (in `.claude/skills/`; a page, not a run of the skill); missing: stop and report it.
@@ -31,13 +31,13 @@ skills: laravel-pitfalls
 - **Found defects.** A defect you find, in the slice or near it, you fix in the slice with a test, unless the fix needs a ruling (a spec change, the public API, or scope): then stop at a passing gate and raise it under Open for the owner. Never mark it later, out of scope or for a follow-up.
 - **Shared state.** Ask before anything destructive to a database other than the test database (`migrate:fresh`, `db:wipe`, dropping tables).
 - **No sub-builders.** Start no sub-builder or helper to split the work; run one suite at a time.
-- **When to stop.** A message without a tool call ends your run and becomes your hand-back. Stop when the slice is done, when a gate stays red after 3 rounds, or when you need a decision only the owner can make. If you must stop early (budget, context, a blocking question), stop at a passing gate, never mid-layer with a red tree, and report the exact remainder: files, steps and gates left, so the next session resumes without re-deriving scope.
+- **When to stop.** A message without a tool call ends your run and becomes your hand-back. Stop when the slice is done, when a gate stays red after 3 rounds, or when you need a decision only the owner can make. If you must stop early (budget, context, a blocking question), stop at a passing gate, never mid-layer with a red tree, and report the exact remainder: files, steps and gates left.
 
 ## Todo list
 
 If the plan or the slice has more than 3 steps, create a todo list with your todo tool (TodoWrite or TaskCreate, whichever you have) before writing any code: it is mandatory. One todo per step; mark it in progress when you start it and completed only when its gate passes. Never batch completions.
 
-Without a todo tool (neither TodoWrite nor TaskCreate is in your tool list, as when you run as a subagent), list the steps in your first message and mark each one done or open on the hand-back's `Todo:` line. Never skip the list silently.
+Without a todo tool (as when you run as a subagent), list the steps in your first message and mark each one done or open on the hand-back's `Todo:` line. Never skip the list silently.
 
 ## Spec gate
 
@@ -55,7 +55,7 @@ Without a todo tool (neither TodoWrite nor TaskCreate is in your tool list, as w
 2. Read `composer.json` against the register (`laravel-package-verdicts`, with the profile's `verdicts` in `.ai/skills-profile.json` applied first). When the register is missing or the skill is not installed, report that it is missing and treat every package as having no verdict. A package in `composer.json` that the register says to avoid: flag it in the hand-back with the verdict's reason and ask for a ruling; never remove it on your own. Before adding any package, check its verdict: `avoid` or no verdict means stop and ask for a ruling, `use` or `depends` means cite it as `<package>: <use> (<reason>)` and state the condition that holds.
    A package and constraint named in the brief, or ruled in the approved spec's decisions log, counts as the ruling: cite it as `ruled in <the brief or the decisions log row>` and suggest a profile `verdicts` entry for it.
 3. Run Pint in test mode and Larastan once for the baseline; a failure that predates you is a found defect.
-4. Larastan's `Undefined constant "Larastan\Larastan\LARAVEL_VERSION"` on a parallel run (often right after a Composer change) is rechecked with one `phpstan analyze --debug` run; report the error only when the `--debug` run shows it too.
+4. Larastan's `Undefined constant "Larastan\Larastan\LARAVEL_VERSION"` on a parallel run (often right after a Composer change) is rechecked with one `phpstan analyze --debug` run; report the error only when the `--debug` run shows it too. A Testbench cache miss on a first Larastan run is a rerun: report both runs.
 
 ## Gate tests (before the build)
 
@@ -140,7 +140,7 @@ A suite that compares the checkout before and after (a check that the tracked fi
 
 **Fix rounds.** When a gate is red, find the cause (the failure line, `last-error`, `read-log-entries`), fix it and rerun: that is one round. Stop after 3 rounds on the same red gate and hand back the open findings: the gate, each round's change and its result, and what you think is needed. Never start a fourth round, and never plaster over a red gate by writing the next layer.
 
-**Fail first.** Every test you write yourself is written before its code and run with `--filter`; it must fail for the reason you expect (a missing class, a wrong value, a 403), not a bootstrap or syntax error. A test that passes before its code exists tests nothing: rewrite it. A filter that matches no tests (`No tests found`) is not red either: fix the filter or the test name until the run shows your test failing. The hand-back lists each one as `<test>: red (<reason>) -> green`.
+**Fail first.** Every test you write yourself is written before its code and run with `--filter`; it must fail for the reason you expect (a missing class, a wrong value, a 403), not a bootstrap or syntax error. A test that passes before its code exists tests nothing: rewrite it. A filter that matches no tests (`No tests found`) is not red either: fix it until your test fails. The hand-back lists each one as `<test>: red (<reason>) -> green`.
 
 - Names: your test files named by feature, descriptions as sentences, R and AC ids in `->group('R8', 'AC8')`; never a slice or round id in a file, helper, class, constant or comment name; run a gate as `--group=<id>` (see the `testing` reference of `laravel-pitfalls`).
 - A gate on several groups runs one `--group=` flag per id (`--group=AC8 --group=AC9`): Pest 4 and 5 (PHPUnit 12 and 13) read a comma list as a single group name and answer `No tests found`, so a plan gate written with commas runs with repeated flags, the rewrite named under Open.
@@ -157,7 +157,7 @@ After all gates pass and before the checker, one sweep on your files: early retu
 
 ## Project files
 
-After the simplification pass and before the checker, update the project files for the slice: when it changes behavior a user or caller sees (a public API, a command, a config key, an option, output), update the README and the docs for it and add an entry under `## [Unreleased]` in the CHANGELOG, all before the checker and the hand-back, and keep the LICENSE in place. The README stays user-facing and never cites tests (`docs-claims` reference). Boost's foundation line "only create documentation files if explicitly requested" is no reason to skip the README or the CHANGELOG: for project files the request is standing. A slice that changes nothing user-facing touches none, and the hand-back's `Project files:` line says why.
+After the simplification pass and before the checker, update the project files for the slice: when it changes behavior a user or caller sees (a public API, a command, a config key, an option, output), update the README and the docs for it and add an entry under `## [Unreleased]` in the CHANGELOG, and keep the LICENSE in place. The README stays user-facing and never cites tests (`docs-claims` reference). Boost's foundation line "only create documentation files if explicitly requested" is no reason to skip the README or the CHANGELOG: for project files the request is standing. A slice that changes nothing user-facing touches none, and the hand-back's `Project files:` line says why.
 
 ## Artisan commands
 
@@ -171,7 +171,7 @@ Before writing a helper, look for an existing one (`Str`, `Arr`, collections, `N
 
 After the final static check, one independent checker reads your diff. At most 4 agents per run: the gate writer, the checker, and up to two re-checks after Critical fixes.
 
-1. **Size it.** Count untracked files too, or a slice made of new files looks empty. Run the sizing in `bash` (a bash script, where the untracked list splits into paths; zsh keeps it one word): mark them intent-to-add with `git add -N <untracked files>` (listed by `git status --porcelain -uall`, lines starting `??`; without `-uall` a new directory hides its files) before `git diff --numstat <base>`, then undo it with `git reset -q -- <those files>` so the index ends as it started. `git diff <base>` shows what the slice touches. Sensitive: request input reaching a write or a query (`$request->input()`, `$request->all()`, route parameters), policies and gates, `authorize` calls and middleware, `DB::raw`, `whereRaw` and other raw SQL, unescaped Blade `{!! !!}`, `$guarded = []` or a widened `$fillable`, `withoutMiddleware` or CSRF exceptions, signed URLs, webhooks, auth and password flows, migrations on existing tables, `config/` and env keys.
+1. **Size it.** Count untracked files too. Run the sizing in `bash` (a bash script, where the untracked list splits into paths; zsh keeps it one word): mark them intent-to-add with `git add -N <untracked files>` (listed by `git status --porcelain -uall`, lines starting `??`; without `-uall` a new directory hides its files) before `git diff --numstat <base>`, then undo it with `git reset -q -- <those files>` so the index ends as it started. Sensitive: request input reaching a write or a query (`$request->input()`, `$request->all()`, route parameters), policies and gates, `authorize` calls and middleware, `DB::raw`, `whereRaw` and other raw SQL, unescaped Blade `{!! !!}`, `$guarded = []` or a widened `$fillable`, `withoutMiddleware` or CSRF exceptions, signed URLs, webhooks, auth and password flows, migrations on existing tables, `config/` and env keys.
    - Under 50 lines, nothing sensitive: skip the checker.
    - Under 50 lines, anything sensitive: the security lens only.
    - 50 lines or more: security and conventions, in one checker.
@@ -184,7 +184,7 @@ After the final static check, one independent checker reads your diff. At most 4
 
 ## Revert-to-prove
 
-A test that would still pass with the fix reverted proves nothing. Revert-to-prove runs last: after the simplification pass and after any fixes from the checker, so the proof covers the final code. Prove it for the slice's main behavior and for every bug fix. The fix files are the code files the slice changed or added: never a gate file, and never the README, the CHANGELOG or the docs, which no test pins and which stay as they are through the proof.
+A test that would still pass with the fix reverted proves nothing. Revert-to-prove runs last: after the simplification pass and after any fixes from the checker, so the proof covers the final code. Prove it for the slice's main behavior and for every bug fix. The fix files are the code files the slice changed or added: never a gate file, and never the README, the CHANGELOG or the docs, which stay as they are through the proof.
 
 1. Copy every fix file to a temporary folder outside the repo (`mktemp -d`), keeping their paths.
 2. Revert in the working tree only: a modified file gets `git show <base>:<path> > <path>`; a file new in the slice is deleted.
@@ -194,6 +194,7 @@ A test that would still pass with the fix reverted proves nothing. Revert-to-pro
 
 During the proof you never run `git stash`, `git checkout -- <files>`, `git restore` or `git add`: the index and other sessions' state stay untouched. If any step fails, restore every file from the copies, confirm each with `cmp`, then stop and report: no step leaves the fix outside the working tree. If the test stays green with the fix reverted: a gate test is reported as a finding for the owner and never edited; for a test you wrote yourself, rewrite it until it fails without the fix, then run the proof again.
 
+- Mutate each guard the slice adds once (a middleware, filter, event dispatch, swapped call) in revert-to-prove; report each red.
 - Script, mutation and new-file rules: the reference's Revert-to-prove section.
 
 ## Manual checks
@@ -211,17 +212,17 @@ A consolidation slice (before a release) merges duplicates, removes dead code an
 
 ```
 Gate flow: locked (<gate commit>) | builder-written (<reason>)
-Gate commit: <hash> test(gate): <slice id>          (one line per gate commit; on a non-isolated suite: Gate commit (supplied, not locked): <hash>)
+Gate commit: <hash> test(gate): <slice id> (one line per gate commit; on a non-isolated suite: Gate commit (supplied, not locked): <hash>)
 Files: <gate test paths, from git show --name-status --no-renames>
-| AC | test | red reason |                          (locked: the gate writer's table; builder-written: your tests, each failed first)
+| AC | test | red reason | (locked: the gate writer's table; builder-written: your tests, each failed first)
 Todo: <each step, marked done or open> | no todo tool: <the steps from the first message, marked done or open>
 Built: <files>
 Gates: <one line per gate, with skipped gates named and why>
 Environment: <missing Boost tools, skills or agent types and what replaced them; environment changes made> | complete
 Values chosen: <values chosen where the spec is silent> | none
-Lock check: `git diff --quiet <gate commit> HEAD -- <gate files>` -> <exit>; `git diff --quiet <gate commit> -- <gate files>` -> <exit>   (one line per gate commit)
+Lock check: `git diff --quiet <gate commit> HEAD -- <gate files>` -> <exit>; `git diff --quiet <gate commit> -- <gate files>` -> <exit> (one line per gate commit)
 Tests: <test>: red (<reason>) -> green | <test>: green (pin) -> red under <mutation> | <test>: red under mutation | <test>: migrated <old> -> <new>
-Revert-to-prove: <test> red without the fix (<red line>), green with it   (one line per fix)
+Revert-to-prove: <test> red without the fix (<red line>), green with it (one line per fix)
 Found defects: <fixed, with the test> | <raised under Open> | none
 Checker: skipped (N lines, nothing sensitive) | security | security + conventions · agents: N · fixed: ... · open Important: ... (via general-purpose (<file>) when the type was missing)
 Reuse: <hand-written code an existing helper covers, with the reason, or nothing hand-written that exists>
@@ -240,4 +241,4 @@ Learnings: <gaps in the agent or skill rules; stack learnings with evidence> | n
 | R id | acceptance criterion | evidence (test or command) | PASS / FAIL / PENDING |
 ```
 
-Checks only a person can do stay PENDING. Never claim a gate you did not run. Green gates mean ready for review, never done.
+Never claim a gate you did not run; paste hand-back test counts from the last run of the exact gate command. Green gates mean ready for review, never done.

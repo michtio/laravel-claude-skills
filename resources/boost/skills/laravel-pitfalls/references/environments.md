@@ -22,7 +22,7 @@ Every DDEV project's containers join the shared `ddev_default` network, where th
 - Before using Redis, check `.ddev/` for the Redis add-on (`docker-compose.redis.yaml` from `ddev add-on get ddev/ddev-redis`) and `ddev describe` for a redis service.
 - Address the project's own Redis as `ddev-<project>-redis`, the container name the add-on creates, and give the suite its own Redis database index.
 - A resolving hostname (`getent hosts redis`) or a successful connect is never proof that the project has Redis: both succeed against another project's container.
-- When CI needs Redis too, start it there (the setup's `laravel.ci_services` option adds a Redis service to its workflow) instead of skipping the tests.
+- When CI needs Redis too, start it there (the setup's `laravel.ci_services` option adds a Redis service to its workflow) instead of skipping the tests. A suite that needs a PHP extension the runner lacks (`redis`, `gd`) gets it from `laravel.ci_extensions`, which the setup writes into the workflow's `setup-php` step.
 
 ## Pitfall 4: replacing a directory DDEV has mounted
 

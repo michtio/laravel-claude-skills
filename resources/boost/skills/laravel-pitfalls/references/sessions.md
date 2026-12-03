@@ -34,6 +34,8 @@ A per-route middleware that enforces state and records it when missing ("signed 
 
 - Trace two requests: first an uncovered route (a Sanctum stateful API route, a `withoutMiddleware` route, a public page), then a covered one. Treat every "record when missing" branch as fail-open until a test of that sequence proves otherwise.
 - Enforce at the sign-in itself (the `Login` listener above) or in global middleware, and keep the per-route middleware as a second line.
+- A package middleware alias that refuses revoked sessions, pushed into no group, protects only the routes that carry it: every consumer route that reads or changes session-bound data (a device list, account settings) names the alias, and the package docs say so.
+- Test each such route: call it from a revoked session and assert the refusal; the test is red without the middleware on that route.
 
 ## Pitfall 5: a lookup by address matches a different address
 
