@@ -53,6 +53,27 @@ it('refuses an extension listed twice', function () {
         ->and($output)->toContain('laravel.ci_extensions.1: lists redis twice');
 })->group('R101');
 
+it('refuses an extension listed twice in another case', function () {
+    $dir = $this->project('app');
+    $this->writeProfile($dir, ['version' => 1, 'laravel' => ['ci' => true, 'ci_extensions' => ['redis', 'Redis']]]);
+
+    [$code, $output] = $this->setupRun($dir, ['--yes' => true]);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('laravel.ci_extensions.1: lists Redis twice');
+})->group('R101');
+
+it('refuses none, which setup-php reads as disable all shared extensions', function (string $name) {
+    $dir = $this->project('app');
+    $this->writeProfile($dir, ['version' => 1, 'laravel' => ['ci' => true, 'ci_extensions' => [$name]]]);
+
+    [$code, $output] = $this->setupRun($dir, ['--yes' => true]);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('laravel.ci_extensions.0: must be a PHP extension name')
+        ->and(file_exists($dir.'/'.ProfileTestCase::WORKFLOW))->toBeFalse();
+})->with(['none', 'None'])->group('R101');
+
 it('accepts an extension with a version suffix', function () {
     $dir = $this->project('app');
     $this->writeProfile($dir, ['version' => 1, 'laravel' => ['ci' => true, 'ci_extensions' => ['swoole-1.9.3', 'xdebug-beta']]]);

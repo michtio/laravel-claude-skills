@@ -563,8 +563,9 @@ final class ProfileValidator
     }
 
     /**
-     * Check `laravel.ci_extensions`: a list of unique PHP extension names (EXTENSION_NAME;
-     * an empty list means none). Proven by tests/Profile/CiExtensionsValidationTest.php.
+     * Check `laravel.ci_extensions`: a list of PHP extension names, unique ignoring case
+     * (EXTENSION_NAME; an empty list means none, and the name `none` is refused because
+     * setup-php reads `extensions: none` as disable-all-shared-extensions). Proven by tests/Profile/CiExtensionsValidationTest.php.
      *
      * @throws ProfileException On the first invalid value.
      * @author michtio
@@ -578,15 +579,15 @@ final class ProfileValidator
         $seen = [];
 
         foreach ($extensions as $index => $extension) {
-            if (! is_string($extension) || preg_match(self::EXTENSION_NAME, $extension) !== 1 || in_array(strtolower($extension), self::YAML_KEYWORDS, true)) {
+            if (! is_string($extension) || preg_match(self::EXTENSION_NAME, $extension) !== 1 || strtolower($extension) === 'none' || in_array(strtolower($extension), self::YAML_KEYWORDS, true)) {
                 throw ProfileException::field('laravel.ci_extensions.'.$index, 'must be a PHP extension name as setup-php takes it (letters, digits and _, optionally a suffix such as -1.9.3)');
             }
 
-            if (in_array($extension, $seen, true)) {
+            if (in_array(strtolower($extension), $seen, true)) {
                 throw ProfileException::field('laravel.ci_extensions.'.$index, 'lists '.$extension.' twice');
             }
 
-            $seen[] = $extension;
+            $seen[] = strtolower($extension);
         }
     }
 
