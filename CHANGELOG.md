@@ -6,6 +6,13 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ### Added
 
+- `laravel-builder` now greps the locked gate tests for reflection pins before it changes a public signature, anchors every text insert on a line unique to its section, and counts a mutation run as red only when its `Tests:` line shows failures.
+- `laravel-builder` now runs the one gate command inside DDEV as `ddev exec "composer test > <file> 2>&1"` and reads the file, since `ddev composer test` can hide the runner's output.
+- `laravel-builder` now reads its wrap-up rules (the simplification pass, the checker's lenses and findings, manual checks) from `builder-procedures.md` in `laravel-gated-build` when the last gate passes.
+- `laravel-gate-writer` now probes passability only in a throwaway copy at a git-ignored path inside the project mount, never in the shared working tree, and greps the locked gate tests for each needle before it pins one in an agent or skill file.
+- `laravel-reviewer`, `laravel-reviewer-deep` and the `laravel-gated-build` checker rules now rate a gate commit that amends a locked test to settle a conflict between gate tests as Important unless the decisions log records a ruling.
+- `laravel-reviewer` and `laravel-reviewer-deep` now count a revert-to-prove or mutation red only when its `Tests:` line shows failures, and give the lock check over many gate commits as a `while read` loop that runs under zsh and macOS `/bin/bash` 3.2.
+- `laravel-pitfalls` (testing) and `laravel-review-checker`: a test asserts the literal text a view shows, never text built from the view's own translation key, and every key a view uses exists in the language file.
 - `laravel.ci_extensions`: the PHP extensions the setup writes into the CI workflow's `setup-php` step, so a suite that needs one runs in CI without a hand edit of the workflow.
 - `laravel-pitfalls`: a package middleware alias that refuses revoked sessions protects only the routes that carry it, so every consumer route on session-bound data names it, with a test from a revoked session that is red without it.
 - `laravel-gate-writer` and `laravel-planner` now word a gate that must be green with several values of a setting `phpunit.xml` forces as a config dataset, never env vars.

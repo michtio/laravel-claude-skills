@@ -179,7 +179,7 @@ This is for tests that create their own tables. A suite on `RefreshDatabase` mig
 
 ### Test pins
 
-The setup forces the test environment in the PHPUnit file so the suite never reaches the dev database, a real mailer, queue or cache, or a live provider. `test_pins` overrides single pins and nothing else: only `SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION` and `MAIL_MAILER` can be named. The database pins (`DB_CONNECTION`, `DB_DATABASE`, `DB_URL`), `APP_ENV` and the live-provider flags cannot be named, so isolation stays the default; naming one, or a value that is not plain letters, digits, `_`, `.` and `-`, is refused.
+The setup forces the test environment in the PHPUnit file so the suite never reaches the dev database, a real mailer, queue or cache, or a live provider. `test_pins` overrides single pins and nothing else: only `SESSION_DRIVER`, `CACHE_STORE`, `QUEUE_CONNECTION` and `MAIL_MAILER` can be named. The database pins (`DB_CONNECTION`, `DB_DATABASE`, `DB_URL`), `APP_ENV` and the live-provider flags cannot be named, so isolation stays the default; naming one, or a value that is not plain letters, digits, `_`, `.` and `-`, is refused. Every forced pin that reaches outside the process (the database pins, `MAIL_MAILER`, `QUEUE_CONNECTION` and the live-provider flags) also gets a `<server>` twin with the same value: Laravel reads `$_SERVER` first, so a value in the shell or container environment cannot redirect the suite.
 
 ```json
 "laravel": {"test_pins": {"CACHE_STORE": "redis", "SESSION_DRIVER": "env"}}
