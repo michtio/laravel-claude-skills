@@ -487,6 +487,7 @@ final class SetupCommand extends Command
             $profile->ciServices(),
             $profile->branches(),
             $options['ci_composer_auth'] === true,
+            $profile->ciExtensions(),
         );
 
         return $planners;

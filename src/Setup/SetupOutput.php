@@ -63,6 +63,11 @@ final class SetupOutput
             $this->command->line(OutputFormatter::escape('  '.$key.': '.self::optionValue($key, $value).' ('.$source.')'));
         }
 
+        // Read beside effective(), whose key list is a contract: printed after it.
+        $extensions = $profile->ciExtensions();
+        $source = $profile->sets('ci_extensions') ? 'profile' : 'default';
+        $this->command->line(OutputFormatter::escape('  ci_extensions: '.($extensions === [] ? 'none' : implode(', ', $extensions)).' ('.$source.')'));
+
         foreach ($profile->unknownLaravelKeys() as $key) {
             $this->command->warn(OutputFormatter::escape('Ignoring unknown profile key: laravel.'.$key));
         }

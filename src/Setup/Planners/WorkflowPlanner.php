@@ -40,6 +40,10 @@ use Symfony\Component\Yaml\Yaml;
  *   service container beside the database one, with its host and port in the job's
  *   env (`redis`: the redis image, REDIS_HOST and REDIS_PORT), proven by
  *   tests/Profile/CiServicesTest.php;
+ * - PHP extensions: the profile's `laravel.ci_extensions` names go into the
+ *   `setup-php` step's `extensions` input, setup-php's comma-separated list
+ *   (README, "PHP Extension Support", checked 2026-12-03); with none the step has no
+ *   `extensions` line. Proven by tests/Profile/CiExtensionsTest.php;
  * - local runners (act, or a runner on a private network): each service's `ports`
  *   entry reads its own optional workflow variable for the host port
  *   (`CI_DB_HOST_PORT`, `CI_REDIS_HOST_PORT`), and the gate step's own env reads
@@ -142,12 +146,13 @@ final class WorkflowPlanner implements Planner
 
     /**
      * Take the profile's `laravel.ci`, `laravel.php_matrix`, `laravel.ci_services`,
-     * `laravel.branches` and `laravel.ci_composer_auth` options.
+     * `laravel.branches`, `laravel.ci_composer_auth` and `laravel.ci_extensions` options.
      *
      * @param string|list<string> $phpMatrix `auto`, or the PHP versions to test on.
      * @param list<string> $services The extra service containers, names from SERVICES.
      * @param list<string> $branches The branches a push runs the workflow on, validated by ProfileValidator::BRANCH_NAME.
      * @param bool $composerAuth Whether the `composer install` step reads the `COMPOSER_AUTH` secret (`laravel.ci_composer_auth`).
+     * @param list<string> $extensions The PHP extensions the `setup-php` step installs, validated by ProfileValidator::EXTENSION_NAME.
      * @author michtio
      */
     public function __construct(
@@ -156,6 +161,7 @@ final class WorkflowPlanner implements Planner
         private readonly array $services = [],
         private readonly array $branches = ProfileValidator::BRANCHES,
         private readonly bool $composerAuth = false,
+        private readonly array $extensions = [],
     ) {
     }
 
@@ -349,6 +355,15 @@ final class WorkflowPlanner implements Planner
             '      - uses: shivammathur/setup-php@v2',
             '        with:',
             $matrix === null ? "          php-version: '".$this->phpVersion($project)."'" : '          php-version: ${{ matrix.php }}',
+        );
+
+        if ($this->extensions !== []) {
+            // setup-php's `extensions` input is one comma-separated string.
+            $lines[] = '          extensions: '.implode(', ', $this->extensions);
+        }
+
+        array_push(
+            $lines,
             '          coverage: none',
             '',
             '      - name: Find the Composer cache directory',
