@@ -1,7 +1,7 @@
 ---
 name: laravel-project-setup
 description: Trims what Claude Code loads into a Laravel project's context. Lists the personal skills, plugins, MCP servers and claude.ai connectors the project would load with their cost, proposes the unrelated ones, asks which MCP servers to deny, and writes only the person's explicit choices to the project's .claude/settings.local.json. A rerun lists what was added since the last run and lifts a hiding or denial.
-when_to_use: Main session only. Use after claude-skills:setup, when the person asks to trim context, to cut token cost, to hide skills or plugins, to deny MCP servers or connectors, to see what loads into the project, or to lift an earlier hiding or denial. Triggers on context bloat, too many skills, skillOverrides, enabledPlugins, deniedMcpServers, disabledMcpjsonServers, connectors, ENABLE_CLAUDEAI_MCP_SERVERS, chrome-devtools. Not for project files, hooks or the test suite (claude-skills:setup).
+when_to_use: Main session only. Use after claude-skills:setup, when the person asks to trim context, to cut token cost, to trim too many skills and plugins that load into the project's context, to hide skills or plugins, to add a chrome-devtools entry to .mcp.json so the agents get a browser, to deny MCP servers or connectors, to see what loads into the project, or to lift an earlier hiding or denial. Triggers on context bloat, too many skills, skillOverrides, enabledPlugins, deniedMcpServers, disabledMcpjsonServers, connectors, ENABLE_CLAUDEAI_MCP_SERVERS, chrome-devtools. Not for project files, hooks or the test suite (claude-skills:setup).
 ---
 
 # Trim a project's context
