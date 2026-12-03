@@ -61,13 +61,13 @@ In every round, in this order:
 
 1. **Lock checks** (locked flow), from the repository root, each gate file written as `:(literal)<path>`: `git diff --quiet <gate commit> HEAD -- <gate files>` (committed) and `git diff --quiet <gate commit> -- <gate files>` (working tree), and `git ls-files -v -- <gate files>` lists no line starting with a lowercase letter or `S`. Record each exit, or run one loop over the union of gate commits and paths, each path against the last gate commit holding it, as one summary line. Nonzero disqualifies the builder: record `<name> (lock check failed)`, reset, next builder.
 2. **Committed work.** `git status --porcelain --untracked-files=all` must print nothing. Otherwise a round: "Commit your work before writing the hand-back."
-3. **Hand-back check:** run `handback_check.py` on the hand-back; exit 1 or 2 (a missing, bad or duplicated line, or no file) is reported with its messages and never counts as a pass: a round.
+3. **Hand-back check:** run `handback_check.py` on the hand-back before `laravel-review-checker` starts; exit 1 or 2 (a missing, bad or duplicated line, or no file) is reported with its messages and never counts as a pass: a round.
 4. **Suite guard:** run `suite_guard.py verify --root <project root> --snapshot <work>/suite.json` before each gate rerun; exit 1 (a builder created, changed or deleted a file that decides isolation, such as `phpunit.xml` or `.env`) disqualifies the builder: record `<name> (test config changed: <path>)`, run no gate, reset, next builder. On a suite that is not isolated, also run `suite_guard.py wipers --root <project root>` before every gate rerun: any hit (a builder's new test included) disqualifies the builder as `<name> (wiping trait on a not-isolated suite)`, no gate, reset, next builder.
 5. **Gate, rerun by you** with the Pest command. A red gate, or an `R<n>:` line that is not `PASS`: a round with the failing output. The hand-back is a claim, not evidence.
 
 ## 6. Checker gate
 
-Start `laravel-review-checker` on the outside builder's result (plugin name form as in section 2). Size the commits with `git diff --numstat <base>..HEAD`.
+Start `laravel-review-checker` on the outside builder's result (plugin form: section 2). Size the commits with `git diff --numstat <base>..HEAD`.
 
 - 50 lines or more: security and conventions, in one checker.
 - Under 50 lines, anything sensitive: the security lens.
@@ -81,7 +81,7 @@ A round sends the problems back to the same builder: append `## Findings (round 
 
 ## 8. Fallback: laravel-builder
 
-When every outside builder failed, timed out, was unavailable, was disqualified or was not confirmed, reset and start `laravel-builder` (plugin name form as in section 2), which builds the slice from the same brief: give it the spec paths, the slice, its R ids and acceptance criteria and `<work>/brief.md`, and in the locked flow the gate commit and gate files, so it starts no second gate writer. Pass no `model`. It runs its own checker gate and round caps. Write its hand-back lines to `<work>/handback-laravel-builder.md`, run `handback_check.py` on it, and rerun section 5's lock checks and gate yourself.
+When every outside builder failed, timed out, was unavailable, was disqualified or was not confirmed, reset and start `laravel-builder` (plugin form: section 2), which builds the slice from the same brief: give it the spec paths, the slice, its R ids and acceptance criteria and `<work>/brief.md`, and in the locked flow the gate commit and gate files, so it starts no second gate writer. Pass no `model`. It runs its own checker gate and round caps. Write its hand-back lines to `<work>/handback-laravel-builder.md`, run `handback_check.py` on it, and rerun section 5's lock checks and gate yourself.
 
 ## 9. Report
 
