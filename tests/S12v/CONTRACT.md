@@ -63,7 +63,7 @@ The criteria read "the agent files", so each rule is read in the agent file itse
 | `TheBuilderRules.test_each_guard_the_slice_adds_is_mutated_once_in_revert_to_prove_and_each_red_is_reported` (AC210) | no line of `agents/laravel-builder.md` has `mutat*`, `each guard`, `revert-to-prove`, `red`, `middleware`, `filter`, `event dispatch` and `swapped call` |
 | `...test_the_hand_back_test_counts_are_pasted_from_the_last_run_of_the_exact_gate_command` (AC210) | no line has `paste*`, `count`, `hand-back`, `last run`, `exact`, `gate command` |
 | `...test_a_testbench_cache_file_miss_on_a_first_larastan_run_is_a_rerun_reported_with_both_runs` (AC210) | no line has `Larastan`, `Testbench`, `cache`, `first`, `rerun` and `both` |
-| `...test_host_shell_scripts_keep_to_posix_sh_or_bash_3_2_because_macos_ships_it` (AC210) | no line has `POSIX`, `bash 3.2`, `macOS`, `mapfile`, `associative array` and `${var,,}` |
+| `...test_host_shell_scripts_keep_to_posix_sh_or_bash_3_2_because_macos_ships_it` (AC210) | no line has `POSIX`, `bash`, `3.2`, `macOS`, `mapfile`, `associative array` and `${var,,}` |
 | `...test_the_agent_budget_still_holds_with_the_new_rules` (AC210) | green by design: `python3 scripts/agent_budget.py` exits 0 today; it turns red when the rules push an agent over its budget |
 
 Green by design: 2 of the 22 gate tests (the no-key Pest test, both dataset rows, and the budget test); the other 20 are red. Mutation line for the budget test: any agent file grown past 48 KB of startup bytes makes `scripts/agent_budget.py` exit non-zero.
@@ -75,7 +75,8 @@ Green by design: 2 of the 22 gate tests (the no-key Pest test, both dataset rows
 3. **Startup headroom.** `tests/gate/test_builder_startup_headroom.py` keeps the builder at least 3 KB under 48 KB (it is 6 KB under today) and every other agent at least 1 KB under (the gate writer is 6.4 KB under). The new gate-writer, planner, reviewer and builder lines must fit; a rule that does not may move out of the agent file only where the criterion does not read the agent file (AC207 to AC210 all do).
 4. **Existing wording.** `agents/laravel-gate-writer.md` already names `app()->environment()` (the in-process switch); the CSRF pin line is a different line (it needs `CSRF` and `419`).
 5. **Neutral names.** The new lines name no field-test project (`tests/gate/test_skill_content_hygiene.py`).
-6. **Docs.** `docs/profile.md` should list `ci_extensions` in its options table, as it does `ci_services`; the gate does not pin it. Tests of other docs (`tests/gate/test_first_install_docs.py`) pin the table rows of `ci_composer_auth` only.
+6. **No literal `bash 3.2` in the builder agent file.** `tests/gate/test_builder_on_demand_procedures.py` (`test_the_agent_file_keeps_no_copy_of_a_moved_rule`) fails when any line of `agents/laravel-builder.md` matches `bash 3\.2` (the moved lock-check loop rule). The host shell rule of AC210 therefore says `3.2` and `bash` without that adjacent spelling (for example "bash 3 (macOS ships 3.2)"); the gate's host-shell test requires `POSIX`, `bash`, `3.2` (as a word), `macOS`, `mapfile`, `associative arrays` and `${var,,}` on one line, not the literal `bash 3.2`. Amending the locked test is a ruling for the owner, not this gate.
+7. **Docs.** `docs/profile.md` should list `ci_extensions` in its options table, as it does `ci_services`; the gate does not pin it. Tests of other docs (`tests/gate/test_first_install_docs.py`) pin the table rows of `ci_composer_auth` only.
 
 ## 3. Open points for the builder and the owner
 

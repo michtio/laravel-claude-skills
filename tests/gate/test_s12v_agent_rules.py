@@ -107,8 +107,10 @@ class TheBuilderRules(unittest.TestCase):
                 label="a Testbench cache-file miss on a first Larastan run is a rerun, reported with both runs")
 
     def test_host_shell_scripts_keep_to_posix_sh_or_bash_3_2_because_macos_ships_it(self):
-        line_in(self, agent(self, "laravel-builder"), r"\bPOSIX\b", r"bash 3\.2", r"\bmacOS\b", r"\bmapfile\b",
-                r"associative arrays?", r"\$\{\w+,,\}",
+        # The literal `bash 3.2` is not required: tests/gate/test_builder_on_demand_procedures.py keeps that needle
+        # out of the builder agent file (the moved lock-check loop rule), so a line says "3.2" without it.
+        line_in(self, agent(self, "laravel-builder"), r"\bPOSIX\b", r"\bbash\b", r"\b3\.2\b", r"\bmacOS\b",
+                r"\bmapfile\b", r"associative arrays?", r"\$\{\w+,,\}",
                 label="host shell scripts use POSIX sh or bash 3.2 features (no mapfile, associative arrays or "
                       "${var,,}), since macOS ships bash 3.2")
 
