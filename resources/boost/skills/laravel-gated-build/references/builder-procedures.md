@@ -75,6 +75,13 @@ Environment rules for a slice that changes the setup or meets a file the setup o
 - **Setup-owned files.** A setup-owned file that blocks or fails a gate is never hand-edited: change the profile, or take it over through its `.dist` file.
 - **Taking a file over.** After taking a setup-owned file over, run `claude-skills:setup --yes` and commit the manifest (`.ai/claude-skills-setup.json`) in the same change.
 
+## Post-write events
+
+Read when a database write is followed by an event, a mail, a dispatch or an HTTP call, and when a fix round adds a branch. These rules are new on this page (the agent file's Fail first list points here), not moved from the agent file.
+
+- **Defer to the commit.** An event or side effect that follows a database write is deferred to the commit when a transaction may be open, including one a caller or host app opened around your code: `ShouldDispatchAfterCommit` on the event, `$afterCommit = true` (or `afterCommit()`) on a queued listener, job, mail or notification, `DB::afterCommit()` for a synchronous call. Prove it with a rollback test: run the write inside `DB::transaction()` that then throws, and assert the event never fired (`Event::fake()` honours `ShouldDispatchAfterCommit`), next to a commit case that asserts it fired once. Without it, a rolled-back write leaves listeners that already acted (rows erased, mail sent) for a change that never happened.
+- **New branches in a fix round.** A new throw or refusal branch added in a fix round gets its own test, red without the branch: a fix round's guard is a new behavior, and the gate that sent you into the round rarely reaches it.
+
 ## Wrap-up after the last gate
 
 Read once all gates pass, before the simplification pass. It holds the simplification pass, the lenses of the agent file's Checker gate step 1 and its step 3, and the Manual checks rule.
