@@ -28,7 +28,7 @@ Every reference opens with a gap line. `Gap: not covered by Boost` means Boost's
 | [Package authoring](references/package-authoring.md) | You write a package: its `require`, provider, config checks, tagged services, a singleton or alias consumers swap, a reach into a framework internal, a Testbench script, a Prunable model, a CI framework matrix | Review only |
 | [Commands, paths and repository identity](references/command-trust.md) | Tooling approves, caches or hashes a command a repository runs, reads the repository's git identity, or checks that a path is inside a project | Review only |
 | [Testing notes](references/testing.md) | Naming and grouping tests, a Testbench suite, a test that needs parallel processes, several devices or cookies in one test, time travel, `queue:work` in the suite, a lagging read replica (a snapshot connection) | Review only |
-| [Docs claims](references/docs-claims.md) | A docblock, comment or README states a guarantee, lists what the code does, or says an integration is supported | Review only |
+| [Docs claims](references/docs-claims.md) | A docblock or README states a guarantee, lists what the code does or claims an integration; a listener on model delete events | Review only |
 
 ## Using the checks
 
