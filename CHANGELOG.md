@@ -6,6 +6,12 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ### Added
 
+- `laravel-gate-writer` now runs PHPStan and Pint on every gate file before it commits it, reports both results, and never commits a gate file that fails either.
+- `laravel-gate-writer` now reads the dependency's write path before it pins a whole-table comparison, and scopes the comparison to rows that carry data.
+- `laravel-builder`, `laravel-reviewer` and `laravel-reviewer-deep` now defer an event or side effect that follows a database write to the commit with `afterCommit`, proven by a rollback test.
+- `laravel-builder`, `laravel-reviewer` and `laravel-reviewer-deep` now require its own test for a throw or refusal branch added in a fix round.
+- `laravel-reviewer` and `laravel-reviewer-deep` now name each gate path literally in the working-tree lock check, never a directory such as `tests/`.
+- `laravel-pitfalls` (docs claims): which deletes fire Eloquent model events, and docs of a listener-driven feature name the deletes the listener does not see.
 - `laravel-builder` now greps the locked gate tests for reflection pins before it changes a public signature.
 - `laravel-builder` now anchors every text insert on a line unique to its section.
 - `laravel-builder` now counts a mutation run as red only when its `Tests:` line shows failures.
@@ -153,6 +159,7 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ### Changed
 
+- The project files guideline now puts a CHANGELOG entry under the changelog's unreleased section in the project's own register, and the builder does the same, instead of a hardcoded `## [Unreleased]` heading.
 - `claude-skills:setup` merges into a project's files and never replaces what the project has. An existing `.githooks/commit-msg` and `.gitleaks.toml` stay as they are; the setup reports a hook that accepts a message that is not a Conventional Commit and a gitleaks config that does not extend gitleaks' default rules, and `--check` fails on either. composer.json `scripts.test` keeps its steps in their order and gets only the missing gate steps. The PHPUnit file keeps its own test database pin, which the DDEV post-start hook and the CI database service now create (a kept name that is not a plain identifier is put into neither, and the setup says to create it yourself); a pin that names the development database is reported and changed, with `--yes` too. `--check` passes stricter project versions of these files. To judge a kept commit hook the setup runs the project's hook once on a test message, then once on a second probe message, in an environment with only `PATH`, `HOME` and `LANG`, killing the hook's whole process group when it runs past the time limit; a hook that accepts a conventional message with an AI-attribution trailer is reported as a warning that does not fail `--check`, and only a hook byte-equal to a version of the setup's own is left unjudged.
 - `--yes` never replaces a file the project changed or the setup has no record of writing: it shows the diff, leaves the file and names it, and still applies everything else. The new repeatable `--replace=<path>` replaces a named file under `--yes`. Under `--yes` the PHPUnit file keeps the values the project forced, and the unforced values that are not Laravel's stock skeleton values (`QUEUE_CONNECTION=database`, a sqlite file pin), and still gets the missing pins; a `testbench.yaml` that sets `APP_DEBUG` to anything but true, or a `laravel` path of its own, is left like any file of yours. `--replace` for `.githooks/commit-msg` or `.gitleaks.toml` says the setup never rewrites that file: delete it and rerun to get the setup's version. A `composer.json` `scripts.test` step counts as present by its tool, so `vendor/bin/pest --parallel` is the `pest` step.
 - The README's Install section starts with the two `/plugin` commands: the agents ship only as a Claude Code plugin, before the Composer and Boost steps that deliver the skills.
