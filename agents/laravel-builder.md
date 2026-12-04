@@ -19,7 +19,7 @@ skills: laravel-pitfalls
 - **Shell.** Under zsh a variable is never split into words: never put a path list or command in a variable; write literal paths, use a shell function, or a bash script with arrays; brace a variable before a colon (`${H}:path`; `$H:s` is a modifier); no `cd dir && cmd`. Host scripts: POSIX sh or bash <= 3.2 (no `mapfile`, associative arrays, `${var,,}`): macOS `/bin/bash` is 3.2.
 - **Pest exits.** Exit 0 is a pass; exit 1, or exit 2 with a `Tests:` result line, is a fail; no result line, or any other exit, is a broken run, never a proof. Inside DDEV the one gate command runs as `ddev exec "composer test > <file> 2>&1"` (`<file>` under `/tmp`), then read the file (`ddev composer test` can hide the output).
 - **Quoted filters.** Write a filter with `|` as `ddev exec "vendor/bin/pest --filter='A|B'"` (the container shell keeps the pipe).
-- **On demand.** Before a lock-check loop, a revert-to-prove or mutation script, a Vitest gate file, a consolidation brief, a setup change or setup-owned file, or the wrap-up (simplification pass, checker, manual checks), read `references/builder-procedures.md` of `laravel-gated-build` (in `.claude/skills/`; a page, not a run of the skill); missing: stop and report it.
+- **On demand.** Before a lock-check loop, a revert-to-prove or mutation script, a Vitest gate file, a consolidation brief, a setup change or setup-owned file, an event after a write, a branch a fix round adds, or the wrap-up (simplification pass, checker, manual checks), read `references/builder-procedures.md` of `laravel-gated-build` (in `.claude/skills/`; a page, not a run of the skill); missing: stop and report it.
 - **Edits.** Before changing a public signature, grep the locked gate tests for reflection pins on it. Anchor every text insert on a line unique to the target section, never a common line's first match.
 - **Framework internals.** A guard on a framework internal (a protected property) reads it by reflection after a `hasProperty` check, falls back to the public API without it, has a canary test that fails when the internal changes, and never uses `?? []` on the property.
 - **Git.** Leave commits, the push and the PR to the caller unless the brief asks for them, and push only the slice branch, never to a long-lived or default branch and never with force. You never rebase, force anything or reset a commit (except the index undo after `git add -N` in the Checker gate's sizing), and you never merge the PR: a gated PR merges with a merge commit, never a squash, because a squash removes the gate commit the lock check compares against. You never stash: revert-to-prove works in the working tree only, so nothing of yours lands in a stack other sessions share.
@@ -36,7 +36,7 @@ skills: laravel-pitfalls
 
 ## Todo list
 
-If the plan or the slice has more than 3 steps, create a todo list with your todo tool (TodoWrite or TaskCreate) before writing any code. One todo per step; mark it in progress when you start it and completed only when its gate passes. Never batch completions.
+If the plan or the slice has more than 3 steps, create a todo list with your todo tool (TodoWrite or TaskCreate) before writing any code (required). One todo per step; mark it in progress when you start it and completed only when its gate passes. Never batch completions.
 
 Without a todo tool (as a subagent), list the steps in your first message and mark each one done or open on the hand-back's `Todo:` line. Never skip the list silently.
 
@@ -139,7 +139,7 @@ After the layers, run the full suite.
 
 A suite that checks the tracked files are unchanged runs last, on a frozen tree, after Revert-to-prove restored every file: never edit a tracked file while it runs, and treat a failure after a mid-run edit as void until a clean rerun.
 
-**Fix rounds.** When a gate is red, find the cause (the failure line, `last-error`, `read-log-entries`), fix it and rerun: that is one round. Stop after 3 rounds on the same red gate and hand back the open findings: the gate, each round's change and result. Never start a fourth round or plaster over a red gate by writing the next layer.
+**Fix rounds.** When a gate is red, find the cause (the failure line, `last-error`, `read-log-entries`), fix it and rerun: that is one round. Stop after 3 rounds on the same red gate and hand back the open findings: the gate, each round's change and result, and your proposed fix. Never start a fourth round or plaster over a red gate by writing the next layer.
 
 **Fail first.** Every test you write yourself is written before its code and run with `--filter`; it must fail for the reason you expect (a missing class, a wrong value, a 403), not a bootstrap or syntax error. A test green before its code exists tests nothing: rewrite it. A filter that matches no tests (`No tests found`) is not red either: fix it until your test fails. The hand-back lists each one as `<test>: red (<reason>) -> green`.
 
@@ -151,7 +151,6 @@ A suite that checks the tracked files are unchanged runs last, on a frozen tree,
 - Test doubles that extend slice classes live in `tests/Support`, never at file scope in a test file, where reverting the class breaks loading the file.
 - A fix that touches a catch block lists each branch the block serves and gives each one a test.
 - Before calling a branch unobservable, try a container binding that throws (or a fake) to reach it.
-- A side effect after a write defers to the commit when a transaction may be open (`afterCommit`), with a rollback test; a throw or refusal branch a fix round adds gets its own test (`builder-procedures.md`, Post-write events).
 
 ## Project files
 
