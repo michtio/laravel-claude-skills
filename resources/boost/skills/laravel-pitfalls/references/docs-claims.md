@@ -65,6 +65,19 @@ Some behavior is deliberately inconsistent: kept for compatibility, or matching 
 
 Put a comment on the method that carries the oddity. It should say that the behavior is deliberate, give the reason, and name the test that pins it, addressed to whoever tries to change it.
 
+## Pitfall 5: a listener-driven feature that claims every delete
+
+A feature built on Eloquent model events (erase a member's data on `deleted`, clean up files, write an audit row) is documented as running "when a member is deleted". Model events fire only for some deletes:
+
+- `forceDelete()` on a model without `SoftDeletes` is a plain `delete()`: it fires `deleting` and `deleted` only, never `forceDeleting` or `forceDeleted`.
+- A force delete on a model with `SoftDeletes` fires `forceDeleting`, `deleting`, `deleted` and `forceDeleted`, so a listener on `deleted` also runs for it (check `isForceDeleting()` to tell the two apart).
+- A soft `delete()` on a model with `SoftDeletes` fires `deleting`, `trashed` and `deleted` while the row stays in the table, so a listener on `deleted` that erases data also runs on a soft delete.
+- Query builder deletes (`Member::where(...)->delete()`, `DB::table()->delete()`), `deleteQuietly()`, `forceDeleteQuietly()`, anything inside `withoutEvents()`, and rows removed by a database cascade (`cascadeOnDelete()`) fire none: no listener runs.
+
+### Fix
+
+Docs for a listener-driven feature name the deletes the listener does not see: query builder deletes, quiet deletes, `withoutEvents()` and database cascades. They also say whether the feature runs on a soft delete. Where one of those paths must run the feature too, call it explicitly or load the models and delete them one by one. Test each delete path the docs promise, and pin one path the docs exclude (a query builder delete leaves the rows the feature would have erased).
+
 ## How to test it
 
 The test named in each claim is the test. To audit an existing codebase, search docblocks, comments and READMEs for guarantee words (`idempotent`, `always`, `never`, `safe`, `atomic`, `supports`) and look for the named test. Then revert the behavior on a scratch branch and confirm the test goes red.
