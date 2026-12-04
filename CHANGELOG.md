@@ -8,10 +8,10 @@ All notable changes to this package are documented here. The format follows [Kee
 
 - `laravel-gate-writer` now runs PHPStan and Pint on every gate file before it commits it, reports both results, and never commits a gate file that fails either.
 - `laravel-gate-writer` now reads the dependency's write path before it pins a whole-table comparison, and scopes the comparison to rows that carry data.
-- `laravel-builder`, `laravel-reviewer` and `laravel-reviewer-deep` now defer an event or side effect that follows a database write to the commit with `afterCommit`, proven by a rollback test.
-- `laravel-builder`, `laravel-reviewer` and `laravel-reviewer-deep` now require its own test for a throw or refusal branch added in a fix round.
+- `laravel-builder` now defers an event or side effect that follows a database write to the commit with `afterCommit`, proven by a rollback test, and `laravel-reviewer` and `laravel-reviewer-deep` flag one that fires before the commit.
+- `laravel-builder`, `laravel-reviewer` and `laravel-reviewer-deep` now require a test of its own for each throw or refusal branch added in a fix round.
 - `laravel-reviewer` and `laravel-reviewer-deep` now name each gate path literally in the working-tree lock check, never a directory such as `tests/`.
-- `laravel-pitfalls` (docs claims): which deletes fire Eloquent model events, and docs of a listener-driven feature name the deletes the listener does not see.
+- `laravel-pitfalls` (docs claims) now names which deletes fire Eloquent model events, and says the docs of a listener-driven feature name the deletes the listener does not see.
 - `laravel-builder` now greps the locked gate tests for reflection pins before it changes a public signature.
 - `laravel-builder` now anchors every text insert on a line unique to its section.
 - `laravel-builder` now counts a mutation run as red only when its `Tests:` line shows failures.

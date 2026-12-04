@@ -42,7 +42,7 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
    A slice whose layers include `resources/js/**` gets its gate as Vitest tests (with `@vue/test-utils` for Vue components), each Vitest test run red for the right reason through the project's runner, and the Vitest tests are committed alone as the gate commit; a slice spanning back end and front end gets Pest and Vitest tests in one gate commit.
    For a slice whose layers include `resources/js/**`, read `references/front-end-testing.md` of `laravel-gated-build` (in `.claude/skills/`) first.
 7. Before `git add`, run the project's formatter on your own test files only (`ddev exec vendor/bin/pint <your test files>`, or the host form the brief names), never a bare or project-wide `pint` run: that rewrites files that are not yours, locked gate files of earlier slices included. Then rerun the tests to see each one still red for the same reason, and keep the check you ran (`pint --test <your test files>`) for the hand-back's `Format:` line. A project with no formatter (no Pint, no other in its composer scripts) gets `Format: none (<why>)`, for example `Format: none (no formatter in composer.json)`. Commit only your test files. Never stage anything outside `tests/`: no `git add .`, no `git add -A`, no `git commit -a`. Run `git add <your test files>`, then check `git diff --cached --name-only`: it must list exactly your own test files and nothing else. If anything else is staged (by someone before you), stop and report it, or commit only your files with `git commit -m "test(gate): <slice id>" -- <your test files>`, which leaves the rest of the index alone. Otherwise `git commit -m "test(gate): <slice id>"`. Then check with `git show --name-only --format= HEAD` that the commit holds only your files.
-   Before the commit, run PHPStan and Pint on every gate file (`ddev exec vendor/bin/phpstan analyze <your test files>`, `ddev exec vendor/bin/pint --test <your test files>`) at the project's own level and config, and put both results in the hand-back's `Format:` line: a gate file that fails either (beyond the missing-symbol errors of the slice's own API) is not committed, since no builder can pass `composer test` without editing a locked file.
+   Before the commit, run PHPStan and Pint on every gate file (`ddev exec vendor/bin/phpstan analyze <your test files>`, `ddev exec vendor/bin/pint --test <your test files>`) at the project's own level and config, and put both results in the hand-back's `Format:` line: a gate file that fails either (beyond the missing-symbol errors of the slice's own API) is not committed, since no builder can pass `composer test` without editing a locked file. No PHPStan in `composer.json`: `PHPStan: none (<why>)`.
 
 ## Reading the brief
 
@@ -200,7 +200,7 @@ The brief gives you the slice id, its R ids with their acceptance criteria verba
 
 ```
 Gate commit: <hash> test(gate): <slice id>
-Format: <the format check you ran on your files, e.g. ddev exec vendor/bin/pint --test <files>> -> <clean> | none (<why: the project has no formatter>); PHPStan: <phpstan analyze <files>> -> <clean | missing-symbol errors by identifier>
+Format: <the format check you ran on your files, e.g. ddev exec vendor/bin/pint --test <files>> -> <clean> | none (<why: the project has no formatter>); PHPStan: <phpstan analyze <files>> -> <clean | missing-symbol errors by identifier> | none (<why>)
 Files: <test paths>
 | AC | test | red reason |
 | AC1 | <test name> | <the failure line, e.g. missing app/Services/GreetingService.php> |

@@ -71,11 +71,12 @@ A feature built on Eloquent model events (erase a member's data on `deleted`, cl
 
 - `forceDelete()` on a model without `SoftDeletes` is a plain `delete()`: it fires `deleting` and `deleted` only, never `forceDeleting` or `forceDeleted`.
 - A force delete on a model with `SoftDeletes` fires `forceDeleting`, `deleting`, `deleted` and `forceDeleted`, so a listener on `deleted` also runs for it (check `isForceDeleting()` to tell the two apart).
+- A soft `delete()` on a model with `SoftDeletes` fires `deleting`, `trashed` and `deleted` while the row stays in the table, so a listener on `deleted` that erases data also runs on a soft delete.
 - Query builder deletes (`Member::where(...)->delete()`, `DB::table()->delete()`), `deleteQuietly()`, `forceDeleteQuietly()`, anything inside `withoutEvents()`, and rows removed by a database cascade (`cascadeOnDelete()`) fire none: no listener runs.
 
 ### Fix
 
-Docs for a listener-driven feature name the deletes the listener does not see: query builder deletes, quiet deletes, `withoutEvents()` and database cascades. Where one of those paths must run the feature too, call it explicitly or load the models and delete them one by one. Test each delete path the docs promise, and pin one path the docs exclude (a query builder delete leaves the rows the feature would have erased).
+Docs for a listener-driven feature name the deletes the listener does not see: query builder deletes, quiet deletes, `withoutEvents()` and database cascades. They also say whether the feature runs on a soft delete. Where one of those paths must run the feature too, call it explicitly or load the models and delete them one by one. Test each delete path the docs promise, and pin one path the docs exclude (a query builder delete leaves the rows the feature would have erased).
 
 ## How to test it
 

@@ -151,7 +151,7 @@ A suite that checks the tracked files are unchanged runs last, on a frozen tree,
 - Test doubles that extend slice classes live in `tests/Support`, never at file scope in a test file, where reverting the class breaks loading the file.
 - A fix that touches a catch block lists each branch the block serves and gives each one a test.
 - Before calling a branch unobservable, try a container binding that throws (or a fake) to reach it.
-- A side effect after a write defers to the commit when a transaction is open (`afterCommit`), with a rollback test; a throw or refusal branch a fix round adds gets its own test (reference: Post-write events).
+- A side effect after a write defers to the commit when a transaction may be open (`afterCommit`), with a rollback test; a throw or refusal branch a fix round adds gets its own test (`builder-procedures.md`, Post-write events).
 
 ## Project files
 
