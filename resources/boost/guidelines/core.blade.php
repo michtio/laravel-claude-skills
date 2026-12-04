@@ -72,7 +72,7 @@ Before adding or recommending a Composer package, load the `laravel-package-verd
 
 ## Project files
 
-This project ships with its README, docs, CHANGELOG and LICENSE, each where it applies, and every slice that changes behavior updates them in the same change: the README and docs for what a user now does differently, a CHANGELOG entry under `## [Unreleased]`, and the LICENSE kept in place. Update them without waiting to be asked. This rule wins over Boost's foundation line "only create documentation files if explicitly requested": for these project files the request is standing, and that line does not apply to them.
+This project ships with its README, docs, CHANGELOG and LICENSE, each where it applies, and every slice that changes behavior updates them in the same change: the README and docs for what a user now does differently, a CHANGELOG entry under the changelog's unreleased section, in the project's own register (its existing heading and subheaders, never a Keep a Changelog `[Unreleased]` heading forced onto a changelog that uses another), and the LICENSE kept in place. Update them without waiting to be asked. This rule wins over Boost's foundation line "only create documentation files if explicitly requested": for these project files the request is standing, and that line does not apply to them.
 
 ## Front-end gate
 
