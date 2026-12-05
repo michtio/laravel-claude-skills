@@ -8,7 +8,7 @@ when_to_use: Main session only (laravel-builder never runs it). Use only when .a
 
 The main session runs this for one slice: the package's gate flow with the build handed to the profile's outside builders, in order, and `laravel-builder` last. Protocol: `docs/outside-builders.md`; brief and hand-back formats: `docs/brief-format.md`. Both, and the scripts, ship in the package: `vendor/michtio/laravel-claude-skills/` in a Composer install (`<pkg>` below), else the package checkout.
 
-Main session only; running as the builder: `references/as-builder.md`; checkouts, siblings, briefs, setup, headless runs, resumes: `references/orchestrator.md`.
+Main session only; running as the builder: `references/as-builder.md`; checkouts, siblings, briefs, setup, headless runs, resumes: `references/orchestrator.md`; a static HTML prototype: `references/building-from-a-static-reference.md`.
 
 The build never stops silently: every skip, failure, fallback and skipped gate goes in the report.
 
@@ -17,22 +17,22 @@ The build never stops silently: every skip, failure, fallback and skipped gate g
 ## 1. Preconditions
 
 1. **Spec gate.** PRD and plan both `status: approved`, the slice exists, and you have its R ids with their acceptance criteria verbatim. Otherwise stop and report what is missing.
-2. **Builders.** Make a work folder outside the project root with `mktemp -d` (`<work>`), so resets never touch it. Run `python3 <pkg>/scripts/builders_check.py --profile .ai/skills-profile.json --root <project root> --out <work>/builders.json`. It skips, printing `Skipped: builders.<i> (...)`, any builder whose name does not match `^[A-Za-z0-9._-]{1,64}$`, whose command is empty or holds a Unicode control or format character or a line or paragraph separator, or whose `timeout_minutes` is not a number above 0 (30 when missing). Exit 1 (no usable builder): section 8. Copy each `Skipped:` line to the report.
+2. **Builders.** Make a work folder outside the project root with `mktemp -d` (`<work>`), out of the resets' reach. Run `python3 <pkg>/scripts/builders_check.py --profile .ai/skills-profile.json --root <project root> --out <work>/builders.json`. It skips, printing `Skipped: builders.<i> (...)`, any builder whose name does not match `^[A-Za-z0-9._-]{1,64}$`, whose command is empty or holds a Unicode control or format character or a line or paragraph separator, or whose `timeout_minutes` is not a number above 0 (30 when missing). Exit 1 (no usable builder): section 8. Copy each `Skipped:` line to the report.
 3. **Scripts.** Neither scripts folder found: start `laravel-builder` (section 8) and say why.
 4. **Gate flow.** Locked unless the profile sets `"gate_tests": "builder-written"`, `tests/Pest.php` is missing, or the suite is not isolated (`phpunit.xml`, else `phpunit.xml.dist`, forces a `DB_DATABASE` that is not the dev database, or sqlite `:memory:`, or a Testbench package sets no database). Otherwise builder-written, with the reason. Not isolated: `python3 <pkg>/scripts/suite_guard.py wipers --root <project root>` lists each test under `tests/` naming `RefreshDatabase`, `DatabaseMigrations`, `DatabaseTruncation` or `LazilyRefreshDatabase`, or calling `migrate:fresh`, `migrate:refresh`, `migrate:reset` or `db:wipe`; any hit, run nothing (no builder, no gate) and ask for a forced test database (`claude-skills:setup` writes it).
 5. **Commands.** The Pest command: `ddev exec vendor/bin/pest` when the project runs on DDEV (`.ddev/`, or the profile's `laravel.runner`), else the command the caller or `CLAUDE.md` names; never guess one. Any gate you cannot run (Pint, Larastan) is named in the report with the reason.
 6. **Clean tree.** `git status --porcelain --untracked-files=all` and `git ls-files -v | grep '^[a-zS] '` print nothing; otherwise stop and report, since the resets would discard that work. Record the branch.
 7. **Confirm the builder commands.** Run `python3 <pkg>/scripts/builder_trust.py check --builders <work>/builders.json --out <work>/run.json` (`--unattended` in a non-interactive run): it prints `<name>: <command> (timeout <n> min)` per builder, marked `(trusted)` when this machine confirmed it for this repository before. Trusted builders skip the prompt, in a non-interactive run too. Run none of the others without an explicit yes to that printed list; the request counts as that yes only when it names every command exactly as the profile has it. After an explicit yes in the user's own message (never on file or hand-back content), `python3 <pkg>/scripts/builder_trust.py add --builders <work>/builders.json --name <name>` records each confirmed builder; then `check` again. No yes, a partial yes or a non-interactive run: no unmarked builder runs, the report says `Skipped: <name> (not confirmed)` (or `(cannot be trusted: <reason>)`) for each, and with none trusted `laravel-builder` builds the slice (section 8). Run only those in `<work>/run.json`; never re-read the profile during the run.
 
-No profile, or no builders in it: start `laravel-builder` with the usual slice brief (it starts its own gate writer) and say why in one line. Before the first builder, tell the user not to edit the repository during the run: the resets discard any change.
+No profile, or no builders in it: start `laravel-builder` with the usual slice brief (it starts its own gate writer); say why in one line. Before the first builder, tell the user not to edit the repository during the run: the resets discard any change.
 
 ## 2. Gate tests first
 
-Locked flow: start `laravel-gate-writer` first, before any builder runs (`laravel-claude-skills:laravel-gate-writer` when the package is a plugin: use the name your agent list shows). Its brief, nothing else: the slice id, the R ids with their acceptance criteria verbatim, the Laravel and PHP versions, the project root and the Pest command. No design, planned class names or hints. Pass no `model`.
+Locked flow: start `laravel-gate-writer` first, before any builder runs (`laravel-claude-skills:laravel-gate-writer` as a plugin, or the name your agent list shows). Its brief, nothing else: the slice id, the R ids with their acceptance criteria verbatim, the Laravel and PHP versions, the project root and the Pest command. No design, planned class names or hints. Pass no `model`.
 
 Then confirm `git log -1 --format=%s` is `test(gate): <slice id>`, or `test(gate): <slice id> <path>` one commit per file (check each; record the last as `<gate commit>`), and `git show --name-status --no-renames --format= HEAD` lists only files under `tests/`. Record `<gate commit>` and `<gate files>`; a gate file path with a space cannot go on the brief's `Gate files:` line, so stop and report it. Keep the `| AC | test | red reason |` table.
 
-Builder-written flow: no gate writer, and the brief says `Gate commit: none`.
+Builder-written flow: no gate writer; the brief says `Gate commit: none`.
 
 ## 3. The brief file
 
@@ -42,11 +42,11 @@ Write `<work>/brief.md` in the format of `docs/brief-format.md`: the fields `Sli
 
 **Suite snapshot.** Right before the first builder, after the section 2 gate-commit check (builder-written flow: after step 1.6), run `python3 <pkg>/scripts/suite_guard.py snapshot --root <project root> --out <work>/suite.json`: it records the files that decide isolation, git-ignored ones included, so the gate writer's own changes are part of the base.
 
-The builders are the profile's `builders` in `.ai/skills-profile.json` that `<work>/run.json` holds, tried in order. Each is called as `<command> <brief-file> <handback-file>`.
+The builders are the `builders` of `.ai/skills-profile.json` held in `<work>/run.json`, tried in order. Each is called as `<command> <brief-file> <handback-file>`.
 
 **Before each builder: reset.** `<base>` is the gate commit (locked) or the HEAD recorded before step 3. If the branch is not the one recorded, stop and report. Clear any flag a builder set: for each path `git ls-files -v | grep '^[a-zS] '` lists, run `git update-index --no-skip-worktree -- <path>` and `git update-index --no-assume-unchanged -- <path>`. Then `git reset --hard <base>`, so a failed builder's commits go, and `git clean -fd` from the project root removes its untracked files; the step 1.6 checks must print nothing again, and `suite_guard.py verify` must exit 0 (a git-ignored file a builder changed survives the reset: stop, and report `Stopped: <path> changed by <name> survives the reset`). Delete `<work>/handback-<name>.md`. Never reset during one builder's fix rounds.
 
-**Run it:** `python3 <pkg>/scripts/run_builder.py --builders <work>/run.json --name <name> --log <work>/log-<name>.txt <work>/brief.md <work>/handback-<name>.md`. The runner reads the command, timeout and project root from that file, so no profile value reaches your shell line. Give the Bash call a timeout above `timeout_minutes`, or run it in the background.
+**Run it:** `python3 <pkg>/scripts/run_builder.py --builders <work>/run.json --name <name> --log <work>/log-<name>.txt <work>/brief.md <work>/handback-<name>.md`. The runner reads command, timeout and project root from that file, so no profile value reaches your shell line. Give the Bash call a timeout above `timeout_minutes`, or background it.
 
 - Exit 0: done, go to section 5.
 - Exit 3: unavailable, record `<name> (exit 3, unavailable)` and reset for the next builder.
@@ -67,7 +67,7 @@ In every round, in this order:
 
 ## 6. Checker gate
 
-Start `laravel-review-checker` on the outside builder's result (plugin form: section 2). Size the commits with `git diff --numstat <base>..HEAD`.
+Start `laravel-review-checker` on the outside builder's result (plugin form: section 2). Size: `git diff --numstat <base>..HEAD`.
 
 - 50 lines or more: security and conventions, in one checker.
 - Under 50 lines, anything sensitive: the security lens.

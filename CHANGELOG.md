@@ -6,6 +6,7 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ### Added
 
+- `laravel-gated-build` now has a reference for building from a static HTML prototype: where each screen, component, data shape, text and token goes in a Laravel app, with a copy-in marker helper for fidelity checks that prints nothing in production.
 - `laravel-gate-writer` now probes passability in `internal-docs/.gate-probe/` (or the project's own git-ignored scratch path), never under `/tmp`, and removes it before its hand-back; `laravel-builder` checks for a leftover probe at hand-back.
 - `laravel-gated-build` now says a headless run ends at its process exit, not at its first `result` event, and how to resume when the gate is committed and the gate writer stopped.
 - `laravel-gate-writer` and `laravel-pitfalls` (testing) now say `Event::fake()` honors `ShouldDispatchAfterCommit` while the Queue, Bus, Mail and Notification fakes ignore `afterCommit`, so a rollback gate never uses those fakes.
