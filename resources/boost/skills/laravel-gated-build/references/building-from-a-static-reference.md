@@ -9,9 +9,9 @@ A slice built from an approved static HTML prototype starts from an extraction o
 | Screens and states | Each screen becomes a route with its controller or page; each state of a screen (empty, loading, error, filled, signed out) becomes a case the route renders and a test asserts. |
 | Components and variants | Each component becomes one component as the project uses: a Blade component, a Livewire component, or an Inertia page or component in Vue; each variant becomes a prop or slot of that one component, never a second copy. |
 | Data shapes | Each `data-record` becomes a model with its migration and factory; each `data-field` becomes a column with the type and constraints the prototype shows. |
-| Sample data | The prototype's sample data becomes synthetic seed data: a seeder that builds records with the factories, with values that look like the samples but describe no real person or company. |
-| Texts | Every visible text, label and screen-reader text goes into the translation files, one key per text, per language, with the prototype's wording kept exactly. |
-| Tokens | Tokens per theme (colors, type, spacing, radii, shadows, motion) become the Tailwind theme: one CSS variable per token, set per theme, and the utilities read the variables. |
+| Sample data | The prototype's sample data becomes synthetic seed data: a seeder that builds records with the factories, with values that look like the samples but describe no real person or company; it runs for local and demo use only, never in production. |
+| Texts | Every visible text, label and screen-reader text goes into the translation files, one key per text, per language, with the prototype's wording kept exactly (publish `lang/` with `php artisan lang:publish` first; Inertia pages with Vue get the keys shared as props or through a Vue i18n layer, since they cannot read `lang/` themselves). |
+| Tokens | Tokens per theme (colors, type, spacing, radii, shadows, motion) become the Tailwind theme: one CSS variable per token, set per theme under its selector (`:root`, `[data-theme=dark]`), and mapped in `@theme inline { --color-surface: var(--surface); }` in `resources/css/app.css`, so the utilities follow the theme switch (a plain `@theme` bakes the values in). |
 | Prototype-only content | Prototype-only notes, callouts, proposed badges and walk tooling are read as notes for the spec and are never built. |
 
 ## Order of work
@@ -23,7 +23,7 @@ A slice built from an approved static HTML prototype starts from an extraction o
 
 ## Matching the prototype box for box
 
-A fidelity check compares each built screen with its prototype address. To match components box for box, a built component carries the same `data-component` and `data-variant` markers the prototype uses, outside production only. The package is a dev dependency, absent in production, so the marker helper is a file the app owns: copy it into `app/Providers/PrototypeMarkerServiceProvider.php` and register it in `bootstrap/providers.php`. It prints nothing in production.
+A fidelity check compares each built screen with its prototype address. To match components box for box, a built component carries the same `data-component` and `data-variant` markers the prototype uses, outside production only. The package is a dev dependency, absent in production, so the marker helper is a file the app owns: copy it into `app/Providers/PrototypeMarkerServiceProvider.php` and register it in `bootstrap/providers.php`. It prints nothing in production. `@marker` covers Blade and Livewire views; a Vue component binds the same attributes itself under a non-production flag, for example `v-bind="import.meta.env.PROD ? {} : { 'data-component': 'order-card', 'data-variant': variant }"`.
 
 ```php
 <?php
@@ -53,15 +53,18 @@ class PrototypeMarkerServiceProvider extends ServiceProvider
      * The marker attributes for one component, or nothing in production.
      * The environment is read when the view renders.
      */
-    public static function attributes(string $component, ?string $variant = null): string
+    public static function attributes(mixed $component = null, mixed $variant = null): string
     {
-        if (app()->environment('production')) {
+        $component = (string) $component;
+        $variant = (string) $variant;
+
+        if ($component === '' || app()->environment('production')) {
             return '';
         }
 
         $attributes = 'data-component="'.e($component).'"';
 
-        if ($variant !== null && $variant !== '') {
+        if ($variant !== '') {
             $attributes .= ' data-variant="'.e($variant).'"';
         }
 
@@ -70,7 +73,7 @@ class PrototypeMarkerServiceProvider extends ServiceProvider
 }
 ```
 
-Use it inside a component's opening tag: `<article @marker('order-card', $variant) class="...">`. The variant is optional: `@marker('order-card')` prints only `data-component`.
+Use it inside a component's opening tag: `<article @marker('order-card', $variant) class="...">`. The variant is optional: `@marker('order-card')` prints only `data-component`. A missing or empty component name prints nothing.
 
 ## What stays out
 
