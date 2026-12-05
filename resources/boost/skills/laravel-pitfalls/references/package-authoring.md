@@ -104,6 +104,14 @@ A PHP script that boots Testbench's `Application::create()` and then throws can 
 
 - A package's member-only route cannot take `auth:<guard>` for a guard the app configures without reading that guard at route registration, before the app's config may set it, and a package never calls `route('login')`: the app's `login` route may not exist (a package with its views off), and the framework's default guest redirect is that route. Throw `AuthenticationException` from the action (or a helper it calls) with its guards, read at request time, and a `redirectTo` of the package's own sign-in route only when that route exists (`Route::has()`): a JSON request gets a 401, a browser a redirect that keeps `url.intended`. Without that route the exception falls back to the app's `redirectGuestsTo()`, whose default is `route('login')` and needs an app `login` route: with neither, a browser request throws `RouteNotFoundException` (a 500), so the package answers the 401 itself in that case (`abort(401)` instead of the throw), or its test covers the missing-route case.
 
+## Pitfall 12: package CSS in a cascade layer against the app's CSS
+
+A package that ships its styles in a cascade layer (`@layer mypackage { ... }`) is easy to restyle only against one kind of app CSS. Unlayered styles beat layered ones, so the package's layered styles lose to unlayered app CSS whatever the specificity. Layers rank by the order they are first declared, the last declared winning, so a package layer printed later than an app's layered CSS (Tailwind v4 puts everything in `theme`, `base`, `components` and `utilities` layers) beats the app's utilities, even `p-4` against the package's padding.
+
+- The fix is the app's: it declares the layer order first, one `@layer theme, base, mypackage, components, utilities;` statement before any layered CSS (above `@import "tailwindcss"`), so the package layer ranks below the app's components and utilities wherever its stylesheet is printed, and still above Tailwind's `base` layer (Preflight), whose resets would otherwise undo the package's own button, list and heading styles.
+- The package docs claim says which of the two the package means: "app CSS beats these styles" holds as written for unlayered app CSS only; for a layered app (Tailwind v4) the docs give the `@layer` order statement, and the README never claims "any app rule wins" without it.
+- Test it in a browser run (a computed style), never in jsdom: a page with the package stylesheet printed after a layered app rule, once without the order statement (the package wins) and once with it (the app wins), plus one package style no app rule touches that still applies over Preflight.
+
 ## How to test it
 
 - Dependencies: a CI job that installs the package with `--prefer-lowest` against each supported Laravel major.

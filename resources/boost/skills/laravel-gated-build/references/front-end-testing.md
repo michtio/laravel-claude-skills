@@ -1,6 +1,6 @@
 # Front-end testing
 
-Read by the gate writer and the builder for a slice whose layers include `resources/js/**`, before the first front-end test is written or run. The Pest rules of the pack hold for the back end; this page covers the Vitest side.
+Read by the gate writer and the builder for a slice whose layers include `resources/js/**` or an accessibility check of a rendered page, before the first front-end test is written or run. The Pest rules of the pack hold for the back end; this page covers the Vitest side and an axe run in a browser.
 
 ## Tools
 
@@ -47,6 +47,18 @@ USER root
 
 The browser runs headless (`browser.headless`), since the container has no display. CI needs the browser too: with `"ci": true` the setup adds `npx playwright install --with-deps chromium` after `npm ci` when `package.json` lists `playwright`, `@playwright/test` or `@vitest/browser-playwright`. Sources: the Playwright browsers page (`https://playwright.dev/docs/browsers#install-system-dependencies`), the DDEV image customization page (`https://docs.ddev.com/en/stable/users/extend/customizing-images/`) and the Vitest browser mode guide (`https://vitest.dev/guide/browser/`).
 
+## Axe in a browser on DDEV
+
+For a server-rendered screen (Blade, Livewire) with no Vitest suite, an axe run in a headless browser inside DDEV checks the rendered page the way the Storybook addon checks a story.
+
+- Chromium comes from Debian through `webimage_extra_packages: [chromium]` in a `.ddev/config.<name>.yaml` (DDEV merges every `config.*.yaml`), then one `ddev restart` builds it into the web image, so it outlives later restarts; the runner (`@axe-core/playwright`, or Puppeteer with `axe-core`) launches that binary (`/usr/bin/chromium`) headless, with `--no-sandbox` when it refuses to start as the container's user.
+- A package has no app to serve: the runner serves its Testbench pages with `php -S` from the Testbench skeleton (`vendor/bin/testbench serve`, or `TESTBENCH_WORKING_PATH=$PWD php -S 127.0.0.1:8001 -t vendor/orchestra/testbench-core/laravel/public`: without that variable the skeleton loads no `vendor/autoload.php` and no `testbench.yaml`, so it serves no package page) on a throwaway SQLite file (`DB_DATABASE` set to a file under the probe or `storage/`, migrated before the run, deleted after), never the dev database.
+- A focus check that only asks whether the focused element has an outline passes on the browser's default focus ring; prove it with a mutation that sets `outline: none` on the focus style, and the check must go red.
+- A harness that serves real requests (the `php -S` server above) against a package whose dependency refuses the `sync` queue sets `QUEUE_CONNECTION=deferred` (when the installed framework has `Illuminate/Queue/DeferredQueue.php`): the job (a mail) runs after the response in the same process, with no worker to start.
+- Its exit rules are those below: 0 violations and a result line, else the run fails.
+
 ## Exit rules
+
+An axe run follows the same rules: it prints its violation count and exits non-zero on any violation; no result line is a broken run.
 
 A Vitest run that finds no test files (`No test files found`) exits 1: it is a failure, never a pass, and a gate that holds no Vitest test proves nothing. Only a run that prints its `Tests` result line and exits 0 is a pass; no result line is a broken run, never a proof.

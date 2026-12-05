@@ -144,10 +144,15 @@ The test client shares one application, so simulating several browsers leaks sta
 - Before each device's request run the four resets: `auth()->forgetGuards()`, `app('session')->forgetDrivers()`, `app()->forgetInstance('session.store')` and `app('cookie')->flushQueuedCookies()`.
 - Each device holds its own cookie jar (decrypted values), encrypts its cookies per request with `CookieValuePrefix::create()` like `prepareCookiesForRequest()`, and calls `$this->call()` with them, its own `REMOTE_ADDR` and user agent; read response cookies back with `decrypt($value, false)` and `CookieValuePrefix::remove()`.
 
+## Fakes and afterCommit
+
+- `Event::fake()` honors `ShouldDispatchAfterCommit` (Laravel 11 or later: the fake holds the event until the transaction commits and drops it on a rollback), but the Queue, Bus, Mail and Notification fakes record at push time and ignore `afterCommit`, so a rollback test written with them is red on correct code: never prove an `afterCommit` job, mail or notification through those fakes; assert its effect (a row, a message on a real driver) after the rollback and after the commit. The rollback case runs the write inside the test's own `DB::transaction()` that then throws: a bare write in a `RefreshDatabase` test runs the deferred callback at once and proves nothing.
+
 ## Queue workers in the suite
 
 - An in-suite `queue:work` passes `--memory` with a large value: the worker's memory check reads `memory_get_usage(true)` of the whole Pest process, so it exits 12 (`Worker::EXIT_MEMORY_LIMIT`) once the suite grows, and CI (where PHP starts higher) fails first.
 - An in-suite `queue:work` also passes `--stop-when-empty`; or process jobs with `Queue::fake()` or the sync connection instead.
+- A harness that serves real requests (a browser runner on `php -S`) against a package whose dependency refuses the `sync` queue uses the `deferred` queue connection (when the installed framework has `Illuminate/Queue/DeferredQueue.php`): the job (a mail) runs after the response, in the same process, with no worker.
 
 ## Rendering a Boost guideline
 
