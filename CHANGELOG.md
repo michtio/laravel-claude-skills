@@ -6,6 +6,11 @@ All notable changes to this package are documented here. The format follows [Kee
 
 ### Added
 
+- `laravel-gate-writer` now probes passability in `internal-docs/.gate-probe/` (or the project's own git-ignored scratch path), never under `/tmp`, and removes it before its hand-back; `laravel-builder` checks for a leftover probe at hand-back.
+- `laravel-gated-build` now says a headless run ends at its process exit, not at its first `result` event, and how to resume when the gate is committed and the gate writer stopped.
+- `laravel-gate-writer` and `laravel-pitfalls` (testing) now say `Event::fake()` honors `ShouldDispatchAfterCommit` while the Queue, Bus, Mail and Notification fakes ignore `afterCommit`, so a rollback gate never uses those fakes.
+- `laravel-pitfalls` (package authoring, docs claims): a package's styles in a cascade layer lose to unlayered app CSS but beat a layered app (Tailwind v4) when printed later, unless the app declares the layer order first.
+- Added a recipe to the `laravel-gated-build` front-end testing reference for running axe accessibility checks in a real browser on DDEV.
 - `laravel-gate-writer` now runs PHPStan and Pint on every gate file before it commits it, reports both results, and never commits a gate file that fails either.
 - `laravel-gate-writer` now reads the dependency's write path before it pins a whole-table comparison, and scopes the comparison to rows that carry data.
 - `laravel-builder` now defers an event or side effect that follows a database write to the commit with `afterCommit`, proven by a rollback test, and `laravel-reviewer` and `laravel-reviewer-deep` flag one that fires before the commit.

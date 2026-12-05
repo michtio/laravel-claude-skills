@@ -78,6 +78,10 @@ A feature built on Eloquent model events (erase a member's data on `deleted`, cl
 
 Docs for a listener-driven feature name the deletes the listener does not see: query builder deletes, quiet deletes, `withoutEvents()` and database cascades. They also say whether the feature runs on a soft delete. Where one of those paths must run the feature too, call it explicitly or load the models and delete them one by one. Test each delete path the docs promise, and pin one path the docs exclude (a query builder delete leaves the rows the feature would have erased).
 
+## Pitfall 6: a styling claim that holds for one kind of app CSS
+
+"App rules override the package's styles" is true for unlayered app CSS and false for an app whose CSS sits in cascade layers (Tailwind v4) when the package layer is printed later. The docs claim names which app CSS it holds for, and gives the `@layer` order statement for the other (package-authoring, Pitfall 12).
+
 ## How to test it
 
 The test named in each claim is the test. To audit an existing codebase, search docblocks, comments and READMEs for guarantee words (`idempotent`, `always`, `never`, `safe`, `atomic`, `supports`) and look for the named test. Then revert the behavior on a scratch branch and confirm the test goes red.

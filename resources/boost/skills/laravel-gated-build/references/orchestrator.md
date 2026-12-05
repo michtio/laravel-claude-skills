@@ -1,6 +1,6 @@
-# Gated build, the orchestrator's checkout, sibling builds, lane clones, briefs and setup runs
+# Gated build, the orchestrator's checkout, sibling builds, lane clones, briefs, setup runs and headless runs
 
-Rules for the main session that runs SKILL.md, beside the gate flow: where it reads other refs while a builder may continue, when a package tests against a sibling another builder is changing, how a lane clone keeps to its own DDEV services, which test commands a brief names, and when a setup run is a rerun.
+Rules for the main session that runs SKILL.md, beside the gate flow: where it reads other refs while a builder may continue, when a package tests against a sibling another builder is changing, how a lane clone keeps to its own DDEV services, which test commands a brief names, when a setup run is a rerun, when a headless run ends, and how a build whose gate writer stopped picks up again.
 
 ## The checkout
 
@@ -26,3 +26,9 @@ Rules for the main session that runs SKILL.md, beside the gate flow: where it re
 
 - A setup run is a rerun only when the repository has the setup manifest (`.ai/claude-skills-setup.json`): without one it is a first setup, which writes the agent files, Boost's files, `.ai/`, the hooks and the composer and PHPUnit edits, and needs its own decision before it runs, never a plan step that calls it a rerun.
 - A setup rerun that changes the workflow runs through the repository's local CI runner before it is committed: a runner that stops on an expression the workflow uses turns every gate job red locally (docs/profile.md, Local runs with act).
+
+## Headless runs and resumes
+
+- A headless run (`claude -p`, stream-json output) is finished only when its process exits, never at its first `result` event: a builder that waits on its own background jobs writes a `result` event each time it pauses and resumes on the job's notification, so the last `result` event before the exit is the hand-back; stopping the run at an earlier one kills its live test run.
+- When the gate is committed and the gate writer stopped before its hand-back (usage or time ran out), resume the build with no new gate writer: the committed gate is the gate, and a second gate writer would write a competing one.
+- That resume brief names the gate commit, and the builder reads every gate file first (the contract included, from `git show --name-status --no-renames` of the gate commit) before any code, since the gate writer's hand-back with its `Constraints:` line never arrived; the builder says so under Open.
