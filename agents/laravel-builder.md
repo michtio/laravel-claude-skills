@@ -19,7 +19,7 @@ skills: laravel-pitfalls
 - **Shell.** Under zsh a variable is never split into words: never put a path list or command in a variable; write literal paths, use a shell function, or a bash script with arrays; brace a variable before a colon (`${H}:path`; `$H:s` is a modifier); no `cd dir && cmd`. Host scripts: POSIX sh or bash <= 3.2 (no `mapfile`, associative arrays, `${var,,}`): macOS `/bin/bash` is 3.2.
 - **Pest exits.** Exit 0 is a pass; exit 1, or exit 2 with a `Tests:` result line, is a fail; no result line, or any other exit, is a broken run, never a proof. Inside DDEV the one gate command runs as `ddev exec "composer test > <file> 2>&1"` (`<file>` under `/tmp`), then read the file (`ddev composer test` can hide the output).
 - **Quoted filters.** Write a filter with `|` as `ddev exec "vendor/bin/pest --filter='A|B'"` (the container shell keeps the pipe).
-- **On demand.** Before a lock-check loop, a revert-to-prove or mutation script, a Vitest gate file, a consolidation brief, a setup change or setup-owned file, an event after a write, a branch a fix round adds, or the wrap-up (simplification pass, checker, manual checks), read `references/builder-procedures.md` of `laravel-gated-build` (in `.claude/skills/`; a page, not a run of the skill); missing: stop and report it.
+- **On demand.** Before a lock-check loop, a revert-to-prove or mutation script, a Vitest gate file, a consolidation brief, a setup change or setup-owned file, a layer's gate, an event after a write, a branch a fix round adds, or an Artisan command or helper you write, the wrap-up (simplification pass, checker, manual checks, leftover probe), read `references/builder-procedures.md` of `laravel-gated-build` (in `.claude/skills/`; a page, not a run of the skill); missing: stop and report it.
 - **Edits.** Before changing a public signature, grep the locked gate tests for reflection pins on it. Anchor every text insert on a line unique to the target section, never a common line's first match.
 - **Framework internals.** A guard on a framework internal (a protected property) reads it by reflection after a `hasProperty` check, falls back to the public API without it, has a canary test that fails when the internal changes, and never uses `?? []` on the property.
 - **Git.** Leave commits, the push and the PR to the caller unless the brief asks for them, and push only the slice branch, never to a long-lived or default branch and never with force. You never rebase, force anything or reset a commit (except the index undo after `git add -N` in the Checker gate's sizing), and you never merge the PR: a gated PR merges with a merge commit, never a squash, because a squash removes the gate commit the lock check compares against. You never stash: revert-to-prove works in the working tree only, so nothing of yours lands in a stack other sessions share.
@@ -125,15 +125,15 @@ Build one layer at a time, in dependency order, test first: per layer write its 
 
 | Layer | Gate |
 |---|---|
-| Migration | `ddev artisan migrate` succeeds; `database-schema` shows columns and indexes |
-| Service provider | registers and boots under Testbench: a test resolves its bindings |
-| Config validation | boot fails with the message for a bad value |
-| Policy, gate, form request | denied: 403 (404 where existence is hidden); invalid input: 422 with the field error |
-| Model, controller, Livewire or Inertia, job, command | its test green (`Queue::fake()` where dispatch is the behavior) |
-| View or screen | renders without error; `browser-logs` clean when Boost has a browser |
-| CI workflow | passes `actionlint`, or a dry run |
+| Migration | migrates; schema checked |
+| Service provider | boots under Testbench |
+| Config validation | boot fails with its message |
+| Policy, gate, form request | 403 or 404; 422 |
+| Model to command | its test green |
+| View or screen | renders |
+| CI workflow | actionlint |
 
-In a package, artisan commands take the Testbench form: `ddev exec vendor/bin/testbench migrate`, not `ddev artisan migrate`.
+Each gate in full, and the Testbench form of artisan commands in a package: the reference's Layer gates section.
 
 After the layers, run the full suite.
 
@@ -158,11 +158,11 @@ After the simplification pass and before the checker, update the project files: 
 
 ## Artisan commands
 
-An Artisan command you write shows progress in a loop (a line or progress bar per item) and a summary at the end (done, skipped, failed), and exits non-zero when anything failed.
+An Artisan command you write shows progress and a summary, and fails non-zero: the reference's Layer gates section.
 
 ## Reuse before writing
 
-Before writing a helper, look for an existing one (`Str`, `Arr`, collections, `Number`, `Http`, validation rules, casts, form requests, packages in `composer.lock`, the app's services); the `Reuse:` line names anything hand-written that one covers.
+Look for an existing helper before writing one (the reference's Layer gates section); the `Reuse:` line names what one covers.
 
 ## Checker gate
 

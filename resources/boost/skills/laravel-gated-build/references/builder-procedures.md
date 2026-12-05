@@ -75,12 +75,31 @@ Environment rules for a slice that changes the setup or meets a file the setup o
 - **Setup-owned files.** A setup-owned file that blocks or fails a gate is never hand-edited: change the profile, or take it over through its `.dist` file.
 - **Taking a file over.** After taking a setup-owned file over, run `claude-skills:setup --yes` and commit the manifest (`.ai/claude-skills-setup.json`) in the same change.
 
+## Layer gates
+
+Read before the first layer of the build, and before writing an Artisan command or a helper. Each layer of the agent file's Build step runs its gate before the next layer.
+
+| Layer | Gate |
+|---|---|
+| Migration | `ddev artisan migrate` succeeds; `database-schema` shows columns and indexes |
+| Service provider | registers and boots under Testbench: a test resolves its bindings |
+| Config validation | boot fails with the message for a bad value |
+| Policy, gate, form request | denied: 403 (404 where existence is hidden); invalid input: 422 with the field error |
+| Model, controller, Livewire or Inertia, job, command | its test green (`Queue::fake()` where dispatch is the behavior) |
+| View or screen | renders without error; `browser-logs` clean when Boost has a browser |
+| CI workflow | passes `actionlint`, or a dry run |
+
+In a package, artisan commands take the Testbench form: `ddev exec vendor/bin/testbench migrate`, not `ddev artisan migrate`.
+
+- **Artisan commands.** An Artisan command you write shows progress in a loop (a line or progress bar per item) and a summary at the end (done, skipped, failed), and exits non-zero when anything failed.
+- **Reuse before writing.** Before writing a helper, look for an existing one (`Str`, `Arr`, collections, `Number`, `Http`, validation rules, casts, form requests, packages in `composer.lock`, the app's services); the `Reuse:` line names anything hand-written that one covers.
+
 ## Post-write events
 
 Read when a database write is followed by an event, a mail, a dispatch or an HTTP call, and when a fix round adds a branch.
 
 - **Defer to the commit.** An event or side effect that follows a database write is deferred to the commit when a transaction may be open, including one a caller or host app opened around your code: `ShouldDispatchAfterCommit` on the event, `$afterCommit = true` (or `afterCommit()`) on a queued listener, job, mail or notification, `DB::afterCommit()` for a synchronous call. Prove it with a rollback test: run the write inside the test's own `DB::transaction()` that then throws (a bare write in a `RefreshDatabase` test runs the callback at once and proves nothing), next to a commit case that asserts the effect once. The rollback case is the one red without the fix. Without it, a rolled-back write leaves listeners that already acted (rows erased, mail sent) for a change that never happened.
-   - An event that implements `ShouldDispatchAfterCommit`: `Event::fake()` honours it on Laravel 11 or later (on older versions read the installed `EventFake::fakeEvent` first), so assert `assertNotDispatched` after the rollback and `assertDispatchedTimes(..., 1)` after the commit.
+   - An event that implements `ShouldDispatchAfterCommit`: `Event::fake()` honors it on Laravel 11 or later (on older versions read the installed `EventFake::fakeEvent` first), so assert `assertNotDispatched` after the rollback and `assertDispatchedTimes(..., 1)` after the commit.
    - A queued listener, job, mail or notification with `afterCommit`: never fake it. `Queue::fake()`, `Bus::fake()`, `Mail::fake()` and `Notification::fake()` record at push time and ignore `afterCommit`, and `Event::fake()` never reaches a listener, so a rollback test there is red on correct code. Run the real dispatcher on the `database` queue (or the listener's own side effect) and assert on the stored rows.
    - A synchronous side effect deferred with `DB::afterCommit()`: assert the effect itself (a flag, a row) after the rollback and after the commit.
 - **New branches in a fix round.** A new throw or refusal branch added in a fix round gets its own test, red without the branch: a fix round's guard is a new behavior, and the gate that sent you into the round rarely reaches it.
@@ -95,4 +114,5 @@ Read once all gates pass, before the simplification pass. It holds the simplific
    - Under 50 lines, anything sensitive: the security lens only.
    - 50 lines or more: security and conventions, in one checker.
 - **Act on the checker's findings** (Checker gate step 3): Critical: fix, rerun the affected gates, start one re-check on the fix. Hand back the open findings after the second re-check. Important: fix, or list it with the reason. Suggestion: list only.
+- **Leftover probe.** At hand-back, check for a leftover gate probe: `internal-docs/.gate-probe/` (or the project's ignored scratch path the gate writer named) must be gone, with no worktree registered in it (`git worktree list`). A leftover probe directory is removed (`git worktree remove`, then the directory) and named under Open, since it means the gate writer stopped before its cleanup.
 - **Manual checks.** Acceptance criteria that cannot be automated are listed as required or optional manual checks (examples in the `report` reference of `laravel-gated-build`, if installed) and stay PENDING in the per-R-id table for the owner.
