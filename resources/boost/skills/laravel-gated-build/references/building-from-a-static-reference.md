@@ -23,7 +23,7 @@ A slice built from an approved static HTML prototype starts from an extraction o
 
 ## Matching the prototype box for box
 
-A fidelity check compares each built screen with its prototype address. To match components box for box, a built component carries the same `data-component` and `data-variant` markers the prototype uses, outside production only. The package is a dev dependency, absent in production, so the marker helper is a file the app owns: copy it into `app/Providers/PrototypeMarkerServiceProvider.php` and register it in `bootstrap/providers.php`. It prints nothing in production. `@marker` covers Blade and Livewire views; a Vue component binds the same attributes itself under a non-production flag, for example `v-bind="import.meta.env.PROD ? {} : { 'data-component': 'order-card', 'data-variant': variant }"`.
+A fidelity check compares each built screen with its prototype address. To match components box for box, a built component carries the same `data-component` and `data-variant` markers the prototype uses, outside production only. The package is a dev dependency, absent in production, so the marker helper is a file the app owns: copy it into `app/Providers/PrototypeMarkerServiceProvider.php` and register it in `bootstrap/providers.php`. It prints nothing in production. `@marker` covers Blade and Livewire views; a Vue component binds the same attributes itself under a non-production flag: in `<script setup>`, `const markers = import.meta.env.PROD ? {} : { 'data-component': 'order-card', 'data-variant': props.variant }`, then `v-bind="markers"` on its root element (a template expression cannot read `import.meta`).
 
 ```php
 <?php
