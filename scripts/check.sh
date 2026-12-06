@@ -27,6 +27,8 @@
 #                  valid `### Highlights` block; entries in the Unreleased section and from 1.0.0
 #                  follow the changelog rules: domain subheaders, one past-tense sentence ending in
 #                  a period, no bold lead-in, no dash, at most 200 characters)
+#   issue forms    scripts/forms_check.py (every .github/ISSUE_TEMPLATE dropdown whose label names a
+#                  skill lists exactly resources/boost/skills/*/, agents/*.md and other; learning.yml exists)
 #   lexical        scripts/lexical_route.py (BM25 of evals/trigger-sets against the skill
 #                  listings, checked against evals/routing-baseline.json)
 #   facts          scripts/facts_check.py (every behaviour case in evals/behavior-sets pins
@@ -154,6 +156,11 @@ gate      "changelog (Highlights blocks and entry rules in CHANGELOG.md)" python
 gate      "changelog rules pass on tests/gate/fixtures/ll1/changelog-valid.md" python3 scripts/highlights_check.py --entries tests/gate/fixtures/ll1/changelog-valid.md
 must_fail "changelog self-test (five Highlights bullets)" "5 bullets (1 to 4 allowed)" python3 scripts/highlights_check.py tests/gate/fixtures/ll1/changelog-invalid-highlights.md
 must_fail "changelog self-test (verb subheader, bold lead-in, no final period)" "1.0.0: verb-subheader:" python3 scripts/highlights_check.py --entries tests/gate/fixtures/ll1/changelog-invalid-entries.md
+# Issue forms (R6): every skill and agent dropdown lists exactly the pack, and its self-test.
+gate      "issue forms (every skill and agent dropdown lists exactly the pack, plus other)" python3 scripts/forms_check.py
+must_fail "forms self-test (a skill missing from the dropdown)" "missing zz-unlisted-skill" python3 scripts/forms_check.py --root evals/fixtures/forms-stale
+# Learning queue scrub and roadmap matching beyond the locked gate's shapes (evals/selftests).
+gate      "learning queue and roadmap self-tests (evals/selftests)" python3 -m unittest discover -s evals/selftests
 gate      "agent rules pass on evals/fixtures/valid" python3 scripts/agent_budget.py --root evals/fixtures/valid
 gate      "skill rules pass on evals/fixtures/valid" bash scripts/validate-skills.sh --root evals/fixtures/valid
 

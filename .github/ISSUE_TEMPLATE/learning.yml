@@ -1,0 +1,88 @@
+name: Learning Report
+description: Report something a skill or agent got wrong in a real session, in the shape the pack's learning loop reads
+title: "[Learning] "
+labels: ["learning"]
+body:
+  - type: input
+    id: pack-version
+    attributes:
+      label: Pack version
+      description: The laravel-claude-skills version in use (composer.lock, or the update notice).
+      placeholder: "e.g., 1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: laravel-version
+    attributes:
+      label: Laravel version
+      description: The laravel/framework version of the project the session ran against (composer.lock).
+      placeholder: "e.g., 12.34.1"
+    validations:
+      required: true
+
+  - type: input
+    id: boost-version
+    attributes:
+      label: Boost version
+      description: The laravel/boost version of the project (composer.lock).
+      placeholder: "e.g., 2.5.3"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: skill-or-agent
+    attributes:
+      label: Skill or agent
+      description: The skill or agent involved. Pick other when none fits.
+      options:
+        - laravel-gated-build
+        - laravel-package-verdicts
+        - laravel-pitfalls
+        - laravel-project-setup
+        - laravel-builder
+        - laravel-debugger
+        - laravel-gate-writer
+        - laravel-planner
+        - laravel-review-checker
+        - laravel-reviewer
+        - laravel-reviewer-deep
+        - other
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What Claude did or said, in a few sentences. Quote the prompt or the output that matters.
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-was-expected
+    attributes:
+      label: What was expected
+      description: What the skill or agent should have done instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: A documentation URL, a source path at a version, a probe you ran, or a failing test that shows the expected behavior is right.
+      placeholder: |
+        - https://laravel.com/docs/12.x/...
+        - vendor/laravel/framework/src/Illuminate/Queue/Worker.php at 12.34.1
+    validations:
+      required: true
+
+  - type: textarea
+    id: scrub-note
+    attributes:
+      label: Scrub note
+      description: Confirm what you removed. No secrets, tokens, absolute paths, hostnames or client names anywhere in this report.
+      placeholder: "e.g., Removed the client name and local paths. No credentials were in the session."
+    validations:
+      required: true
