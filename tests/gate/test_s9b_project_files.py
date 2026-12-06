@@ -142,20 +142,26 @@ class PackChangelog(unittest.TestCase):
     def test_it_exists_with_a_title(self):
         self.assertRegex(self.need(), r"\A# Changelog\b")
 
-    def test_it_has_an_unreleased_section_with_entries(self):
+    # Amended (LL1, R19): a release dates the Unreleased section, so the pack's entries may sit in the
+    # Unreleased section or in a dated release; the format is the R19 one (domain subheaders, no Keep a
+    # Changelog verb headings), checked by test_ll1_changelog_entries.py; the first release is 1.0.0.
+    def sections(self):
         t = self.need()
-        m = re.search(r"^## \[Unreleased\]\s*\n(.*?)(?=^## |\Z)", t, re.S | re.M)
-        self.assertIsNotNone(m, "no '## [Unreleased]' section")
-        self.assertRegex(m.group(1), r"(?m)^- \S", "the Unreleased section lists what the pack ships so far")
+        found = re.findall(r"^## \[?Unreleased\]?\s*\n(.*?)(?=^## |\Z)", t, re.S | re.M)
+        found += re.findall(r"^## \d+\.\d+\.\d+(?:-[\w.]+)? - \d{4}-\d\d-\d\d\s*\n(.*?)(?=^## |\Z)", t, re.S | re.M)
+        return found
+
+    def test_it_has_an_unreleased_section_with_entries(self):
+        self.assertTrue(any(re.search(r"(?m)^- \S", body) for body in self.sections()),
+                        "neither the Unreleased section nor a dated release lists what the pack ships")
 
     def test_it_is_ready_for_the_first_release(self):
-        self.assertIn("1.0.0-beta.1", self.need())
+        self.assertTrue(any(re.search(r"(?m)^### Highlights\s*$", body) for body in self.sections()),
+                        "no section carries the Highlights block the 1.0.0 release needs")
 
     def test_it_follows_keep_a_changelog_headings(self):
-        t = self.need()
-        m = re.search(r"^## \[Unreleased\]\s*\n(.*?)(?=^## |\Z)", t, re.S | re.M)
-        self.assertIsNotNone(m)
-        self.assertRegex(m.group(1), r"(?m)^### (Added|Changed|Fixed)\b")
+        self.assertTrue(any(re.search(r"(?m)^### (Skills|Agents|Setup|Installation and updates)\b", body) for body in self.sections()),
+                        "no section uses the R19 domain subheaders")
 
     def test_license_ships_too(self):
         self.assertTrue((REPO / "LICENSE").is_file())
