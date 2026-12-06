@@ -69,7 +69,7 @@ All notable changes to this package are documented here, and the package uses [S
 - The builder refuses a brief that points at a draft plan block, and stages deletes and renames only at commit time.
 - The builder reports `Checker: not run (caller forbids agents)` when the brief forbids agents, and names the diff range for the caller's review.
 - The builder reads the `testing` reference of `laravel-pitfalls` before it writes or runs tests.
-- The builder's startup dropped to 42.6 KB: its longer procedures moved word for word into a `laravel-gated-build` reference it reads on demand.
+- The builder's longer procedures moved word for word into a `laravel-gated-build` reference it reads on demand.
 - The builder runs a suite that compares the checkout last, on a frozen tree, after revert-to-prove has restored every file.
 - The builder's mutation script counts the pattern's matches before substituting and reads a red run from the `Tests:` line or laravel/pao's JSON.
 - The builder checks each reverted file against its saved copy with `cmp` in revert-to-prove, never with `git status`.
@@ -106,7 +106,7 @@ All notable changes to this package are documented here, and the package uses [S
 - Added a house PHP style guideline (strict types, PHPDocs on every class and method, `@author`, section headers), on by default.
 - The house style is switched off with `"laravel": {"house_style": false}` in the profile.
 - The house style never mixes single-line and multi-line chaining, and names events by tense and listeners by their action.
-- The house style's naming rules apply to new names; a name a spec fixes or a release ships is renamed only through the spec.
+- The house style's naming rules apply to new names; a name the project's spec or a past release fixes is renamed only through that spec.
 - Added a project files guideline: README, docs, CHANGELOG and LICENSE ship where they apply and are updated in every slice that changes behavior.
 - The project files guideline wins over Boost's "only create documentation files if explicitly requested" line.
 - The project files guideline puts a CHANGELOG entry under the changelog's unreleased section, in the project's own register.
