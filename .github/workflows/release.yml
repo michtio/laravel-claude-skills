@@ -1,0 +1,94 @@
+name: Release
+
+# Fires on every version tag push (`v1.2.3`, `v1.2.3-beta.1`). Publishes the
+# GitHub release for the tag: its notes are the matching CHANGELOG.md section,
+# read from the tagged commit, and always end with the sponsorship line (R18).
+# Run `bash scripts/release.sh <version>` before tagging: it refuses a version
+# whose section has no valid `### Highlights` block.
+#
+# Ported from craftcms-claude-skills (.github/workflows/release-validation.yml).
+# Proved by tests/gate/test_ll1_release_notes_sponsorship.py (the sponsorship
+# line is the last write to the notes file).
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  publish-release:
+    name: Publish GitHub release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Every tag: the Latest flag compares this tag with all version tags.
+          fetch-depth: 0
+
+      - name: Check the Highlights block
+        run: python3 scripts/highlights_check.py --version "${GITHUB_REF_NAME#v}" CHANGELOG.md
+
+      - name: Decide the Latest flag and the prerelease flag
+        id: flags
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A prerelease is never Latest. A stable tag is Latest only when it is
+          # the highest stable version tag, whichever branch carries it (the pack
+          # tags on its release line, v<major>), so a later maintenance release of
+          # an older line never takes the badge.
+          case "${GITHUB_REF_NAME}" in
+            *-*)
+              echo "prerelease=true" >> "${GITHUB_OUTPUT}"
+              echo "latest=false" >> "${GITHUB_OUTPUT}"
+              ;;
+            *)
+              echo "prerelease=false" >> "${GITHUB_OUTPUT}"
+              highest="$(git tag --list 'v[0-9]*' | grep -v -F -e '-' | sort -V | tail -n 1)"
+              if [ "${highest}" = "${GITHUB_REF_NAME}" ]; then
+                echo "latest=true" >> "${GITHUB_OUTPUT}"
+              else
+                echo "latest=false" >> "${GITHUB_OUTPUT}"
+              fi
+              ;;
+          esac
+
+      - name: Write the release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+
+          # Everything between the `## <version>` heading and the next `## ` heading.
+          awk -v ver="$VERSION" '
+            index($0, "## " ver) == 1 && (length($0) == length("## " ver) || substr($0, length("## " ver) + 1, 1) ~ /[ \t]/) { capture = 1; next }
+            capture && /^## / { exit }
+            capture { print }
+          ' CHANGELOG.md > "${RUNNER_TEMP}/release-notes.md"
+
+          if [ -z "$(tr -d '[:space:]' < "${RUNNER_TEMP}/release-notes.md")" ]; then
+            echo "::error file=CHANGELOG.md::No '## ${VERSION}' section found. Add it and tag again."
+            exit 1
+          fi
+
+          # Every release ends with the sponsorship line (R18): the last write to the notes.
+          printf '\n---\n\nIf these skills save you time, consider supporting their development: https://github.com/sponsors/michtio or https://buymeacoffee.com/michtio\n' >> "${RUNNER_TEMP}/release-notes.md"
+
+          echo "Release notes (first 20 lines):"
+          head -20 "${RUNNER_TEMP}/release-notes.md"
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.flags.outputs.latest }}
+          PRERELEASE: ${{ steps.flags.outputs.prerelease }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file "${RUNNER_TEMP}/release-notes.md" \
+            --latest="${LATEST}" \
+            --prerelease="${PRERELEASE}"

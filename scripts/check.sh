@@ -22,7 +22,11 @@
 #                  pinned laravel/framework; index in scripts/data/, refreshed with network
 #                  by scripts/refresh-laravel-data.sh, read here without it)
 #   hand-back      scripts/handback_check.py (an outside builder's hand-back has every
-#                  required line; docs/brief-format.md)
+#                  required line, the last one `Learnings:`; docs/brief-format.md)
+#   changelog      scripts/highlights_check.py --entries (every section from 1.0.0 opens with a
+#                  valid `### Highlights` block; entries in the Unreleased section and from 1.0.0
+#                  follow the changelog rules: domain subheaders, one past-tense sentence ending in
+#                  a period, no bold lead-in, no dash, at most 200 characters)
 #   lexical        scripts/lexical_route.py (BM25 of evals/trigger-sets against the skill
 #                  listings, checked against evals/routing-baseline.json)
 #   facts          scripts/facts_check.py (every behaviour case in evals/behavior-sets pins
@@ -142,6 +146,14 @@ printf 'Built for Placeholder-Client-Name.\n' > "$deny_fixture/README.md"
 must_fail "deny-list self-test (published file names a deny-listed term)" "names a deny-listed term" python3 scripts/check_deny_list.py --root "$deny_fixture" --list "$deny_fixture/deny-list.txt"
 gate      "hand-back checker passes on evals/fixtures/handback/complete.md" python3 scripts/handback_check.py --brief evals/fixtures/handback/brief.md evals/fixtures/handback/complete.md
 must_fail "hand-back self-test (no working-tree lock line)" "missing line: Lock check (working tree)" python3 scripts/handback_check.py --brief evals/fixtures/handback/brief.md evals/fixtures/handback/missing-lock-line.md
+grep -v '^Learnings:' evals/fixtures/handback/complete.md > "$deny_fixture/no-learnings.md"
+must_fail "hand-back self-test (no Learnings line)" "missing line: Learnings" python3 scripts/handback_check.py --brief evals/fixtures/handback/brief.md "$deny_fixture/no-learnings.md"
+
+# Changelog (R17, R19): Highlights blocks and entry rules, and their self-tests on the LL1 fixtures.
+gate      "changelog (Highlights blocks and entry rules in CHANGELOG.md)" python3 scripts/highlights_check.py --entries CHANGELOG.md
+gate      "changelog rules pass on tests/gate/fixtures/ll1/changelog-valid.md" python3 scripts/highlights_check.py --entries tests/gate/fixtures/ll1/changelog-valid.md
+must_fail "changelog self-test (five Highlights bullets)" "5 bullets (1 to 4 allowed)" python3 scripts/highlights_check.py tests/gate/fixtures/ll1/changelog-invalid-highlights.md
+must_fail "changelog self-test (verb subheader, bold lead-in, no final period)" "1.0.0: verb-subheader:" python3 scripts/highlights_check.py --entries tests/gate/fixtures/ll1/changelog-invalid-entries.md
 gate      "agent rules pass on evals/fixtures/valid" python3 scripts/agent_budget.py --root evals/fixtures/valid
 gate      "skill rules pass on evals/fixtures/valid" bash scripts/validate-skills.sh --root evals/fixtures/valid
 

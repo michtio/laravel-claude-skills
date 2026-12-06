@@ -61,7 +61,7 @@ gate_status() {
     if [ -n "$pest" ] && sh -c "$pest" >/dev/null 2>&1; then echo PASS; else echo FAIL; fi
 }
 
-# write_handback STATUS COMMITTED TREE: the five kinds of line, lock codes as given.
+# write_handback STATUS COMMITTED TREE: the six kinds of line, lock codes as given.
 write_handback() {
     {
         echo "Gate flow: locked ($gate)"
@@ -71,6 +71,7 @@ write_handback() {
             echo "R$n: $1"
         done
         echo "Builder: $mode"
+        echo "Learnings: none"
     } > "$handback"
 }
 
@@ -123,6 +124,7 @@ case $mode in
                 echo "R$n: PASS"
             done
             echo "Builder: $mode"
+            echo "Learnings: none"
         } > "$handback"
         ;;
     stub-uncommitted)

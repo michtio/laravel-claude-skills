@@ -142,20 +142,30 @@ class PackChangelog(unittest.TestCase):
     def test_it_exists_with_a_title(self):
         self.assertRegex(self.need(), r"\A# Changelog\b")
 
-    def test_it_has_an_unreleased_section_with_entries(self):
+    # Amended (LL1, R19; decisions log 2026-12-06): a release dates the Unreleased section, so the pack's
+    # entries sit in the Unreleased section or, after a release, in the newest dated release. That one
+    # section (never "any" section) must list entries, carry a Highlights block and use the R19 domain
+    # subheaders, with no Keep a Changelog verb headings; the first release is 1.0.0.
+    def current(self):
         t = self.need()
-        m = re.search(r"^## \[Unreleased\]\s*\n(.*?)(?=^## |\Z)", t, re.S | re.M)
-        self.assertIsNotNone(m, "no '## [Unreleased]' section")
-        self.assertRegex(m.group(1), r"(?m)^- \S", "the Unreleased section lists what the pack ships so far")
+        m = re.search(r"^## \[?Unreleased\]?\s*\n(.*?)(?=^## |\Z)", t, re.S | re.M)
+        if m and re.search(r"(?m)^- \S", m.group(1)):
+            return m.group(1)
+        m = re.search(r"^## (\d+\.\d+\.\d+)(?:-[\w.]+)? - \d{4}-\d\d-\d\d\s*\n(.*?)(?=^## |\Z)", t, re.S | re.M)
+        self.assertIsNotNone(m, "neither an Unreleased section with entries nor a dated release")
+        self.assertGreaterEqual(tuple(int(x) for x in m.group(1).split(".")), (1, 0, 0), "the first release is 1.0.0")
+        return m.group(2)
+
+    def test_it_has_an_unreleased_section_with_entries(self):
+        self.assertRegex(self.current(), r"(?m)^- \S", "the current section lists what the pack ships")
 
     def test_it_is_ready_for_the_first_release(self):
-        self.assertIn("1.0.0-beta.1", self.need())
+        self.assertRegex(self.current(), r"(?m)^### Highlights\s*$", "the current section carries no Highlights block")
 
     def test_it_follows_keep_a_changelog_headings(self):
-        t = self.need()
-        m = re.search(r"^## \[Unreleased\]\s*\n(.*?)(?=^## |\Z)", t, re.S | re.M)
-        self.assertIsNotNone(m)
-        self.assertRegex(m.group(1), r"(?m)^### (Added|Changed|Fixed)\b")
+        body = self.current()
+        self.assertRegex(body, r"(?m)^### (Skills|Agents|Setup|Installation and updates)\b", "the current section uses no R19 domain subheader")
+        self.assertNotRegex(body, r"(?m)^### (Added|Changed|Fixed)\b", "R19 forbids Keep a Changelog verb headings")
 
     def test_license_ships_too(self):
         self.assertTrue((REPO / "LICENSE").is_file())

@@ -57,11 +57,12 @@ Regression test: <path and test name> red before the fix (<reason: the failure l
 Verification: <each command and its result, e.g. vendor/bin/pest -> Tests: 2 passed; gates not run and why; rounds used>
 Lock check: <one line per gate commit, both forms with exit codes, or no gate commit>
 Project files: <README, CHANGELOG and docs the fix touched> | none (<why>)
-Learnings: <gaps in the agent or skill rules; stack learnings with evidence> | none
 
 | hypothesis | check | result | kept/rejected |
 |---|---|---|---|
 | <explanation> | <the deciding check you ran> | <what it showed: file:line, log line, query result or test output> | kept |
+
+Learnings: <gaps in the agent or skill rules; stack learnings with evidence> | none
 ```
 
 One row per hypothesis, kept and rejected alike, with the evidence in the result cell: a rejected hypothesis carries the evidence against it, not just the word rejected. Every conclusion carries its evidence (file:line, log line, query result or test output). When you stopped early (cannot reproduce, 3 rounds, a ruling needed), the hand-back says so first and lists the open findings instead of a root cause.

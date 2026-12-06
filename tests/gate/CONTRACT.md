@@ -118,3 +118,80 @@ The unit test is skipped when `internal-docs/` is absent (public clones, CI).
 ## 6. Layout
 
 Tooling lives in `scripts/`, never `bin/`: a root `bin/` goes on the Bash PATH while the plugin is enabled and claude.ai and Cowork refuse such a plugin (https://code.claude.com/docs/en/plugins/manifest-reference, Standard layout). A unit test asserts the repo root has no `bin/` directory.
+
+## LL1. Learnings line enforced, changelog rules and Highlights
+
+Requirements: R1, R17, R18, R19. Acceptance criteria: AC1, AC16, AC17, AC18. Architecture: AD1 and AD2 in `internal-docs/specs/2026-12-03-learning-loop-and-updates/plan.md`. Ported from `craftcms-claude-skills` (`scripts/handback_check.py`, `scripts/highlights_check.py`, `scripts/release.sh`, `.github/workflows/release-validation.yml`). Gate files: `tests/gate/test_ll1_*.py`, `tests/gate/ll1_support.py`, `tests/gate/fixtures/ll1/`. Run: `python3 -m unittest discover -s tests/gate -p 'test_ll1_*.py'`.
+
+### 1. `Learnings:` line (AC1, R1)
+
+`python3 scripts/handback_check.py --brief <brief> <handback>` gains one rule, same exit codes as before (0, 1, 2), one message per problem on stdout:
+
+| Problem | Message substring |
+|---|---|
+| no `Learnings:` line at column 0 outside code fences | `missing line: Learnings` |
+| two or more | `duplicate line: Learnings` |
+| nothing after the colon (`Learnings:` or `Learnings: `) | `bad line: Learnings` |
+| the line is not the last non-empty line | `bad line: Learnings` |
+
+`Learnings: none` and `Learnings: <text>` pass. A `Learnings:` line inside a fence does not count (fence handling is the existing one). `docs/brief-format.md` defines the line (its name, `<text> | none`, exactly once, last). Craft's checker applies the same four rules.
+
+Amendment this forces (not in the gate files): `evals/fixtures/handback/complete.md`, `complete-bom.md` and `complete-builder-written.md` (accepted by the locked `test_handback_check.py`), the sample in `docs/brief-format.md` and any hand-back the outside-builder stubs print each need a final `Learnings: none`. The rejected fixtures stay as they are (their tests only assert one needle).
+
+### 2. `scripts/highlights_check.py` (AC16, AC18; R17, R19)
+
+One standard-library file (no sibling import), Python 3.9+. Section headings are `## X.Y.Z` optionally followed by whitespace and anything (` - 2026-12-10`), prerelease suffix allowed (`1.0.0-beta.1`). `## Unreleased` and `## [Unreleased]` are the unreleased section (a difference from the Craft pack, which skips it). First checked version: 1.0.0 (compared numerically, prerelease suffix dropped); older sections are never checked.
+
+```
+python3 scripts/highlights_check.py [CHANGELOG ...]              Highlights of every section >= 1.0.0 (default CHANGELOG.md)
+python3 scripts/highlights_check.py --entries [CHANGELOG ...]    the above, then the entry rules, on every section >= 1.0.0 and on Unreleased
+python3 scripts/highlights_check.py --version X.Y.Z [CHANGELOG]  that version's Highlights only; a missing section fails; below 1.0.0 passes
+```
+
+Exit 0 valid, 1 findings (printed on stdout as `<file>: <version>: <detail>`, `<version>` is `Unreleased` for that section), 2 usage error or unreadable file (a bad version after `--version`, an unknown option, a missing file).
+
+Highlights block: the first `###` subsection of a released section is `### Highlights` (prose before it allowed). It runs to the next heading or the first blank line after its first line. Every line is `- New: <sentence>`, `- Improved: <sentence>` or `- Fixed: <sentence>`; 1 to 4 bullets. A sentence is at most 100 characters (counted in characters, final period included), ends with a period, has no backtick, no control or invisible character, no file name (a word ending in `.md`, `.sh`, `.py`, `.json`, `.yml`) and no path or URL (a token holding `/`, except `and/or`). Unreleased needs no block. Message substrings:
+
+| Fault | Substring |
+|---|---|
+| no block as first subsection | ``no `### Highlights` block`` |
+| empty block | `0 bullets (1 to 4 allowed)` |
+| five bullets | `5 bullets (1 to 4 allowed)` |
+| sentence over 100 characters | `over 100 characters` |
+| bullet without a valid prefix | ``not a `- New: ` `` (the Craft message) |
+| no final period | `does not end with a period` |
+| backtick | `backtick` |
+| file or path | `names a file or path` |
+
+Entry rules (`--entries`), on the lines after the Highlights block, printed `<file>: <version>: <rule>: <detail>`:
+
+| Rule | Fault |
+|---|---|
+| `verb-subheader` | `### Added`, `### Changed` or `### Fixed` (any case) |
+| `unknown-subheader` | another `###` heading that is not a known domain |
+| `bold-lead-in` | entry text starts with `**` |
+| `two-line-entry` | a non-blank line directly under an entry that is not an entry or heading |
+| `no-final-period` | the sentence does not end with a period |
+| `dash` | an em dash or an en dash on the entry line |
+| `too-long` | the sentence is over 200 characters, counted in characters, before an optional link |
+| `link-not-last` | a parenthesized PR or issue link that is not the last thing on the line, after one space |
+| `imperative-verb` | the entry starts with `Add`, `Fix`, `Update`, `Remove`, `Improve`, `Change`, `Rename`, `Deprecate` (or the `s` form) |
+
+An entry is a `- ` line at column 0: a sentence, optionally one space and one link `([<text>](<url>))` whose url holds `/pull/<n>` or `/issues/<n>`. Known domains: `Skills`, `Agents`, `Setup`, `Installation and updates`, plus each `- ` line between `<!-- changelog-domains -->` and `<!-- /changelog-domains -->` in `docs/contributing.md` (next to the script's own `scripts/` directory). A patch section may follow its Highlights block with a flat list of entries (no subheader).
+
+### 3. `scripts/check.sh` wiring (AC16, AC18)
+
+`gate` and `must_fail` lines running the checker, each running as written from the repo root with the exit code its kind demands (the unit tests execute them):
+
+- `gate` on `python3 scripts/highlights_check.py --entries CHANGELOG.md`
+- `gate` on `python3 scripts/highlights_check.py --entries tests/gate/fixtures/ll1/changelog-valid.md`
+- `must_fail` on `python3 scripts/highlights_check.py tests/gate/fixtures/ll1/changelog-invalid-highlights.md`
+- `must_fail` on `python3 scripts/highlights_check.py --entries tests/gate/fixtures/ll1/changelog-invalid-entries.md`
+
+### 4. `scripts/release.sh <version>` (AC16, R17)
+
+New (the Laravel pack has none). `bash scripts/release.sh <version>`; run in a temp tree holding only `.claude-plugin/`, `agents/`, `docs/`, `scripts/` (without `scripts/data`), `composer.json`, `README.md` and `CHANGELOG.md`, git-initialised, with `scripts/check.sh` replaced by a stub that exits 0. No test-only switch. Order: semver shape (refuse otherwise, Craft exit 64), a working `python3` (refuse naming `python3`, exit 69, before any edit and without blaming the Highlights block), `highlights_check.py --version` (refuse, exit 65), `scripts/check.sh`, then the edits. Every refusal leaves every file byte-identical. On success exit 0 and stamp the version's heading as `## <version> - <YYYY-MM-DD>` (today). It never commits, tags or pushes. Which manifest sites it bumps is the builder's choice, not gated.
+
+### 5. Release workflow (AC17, R18)
+
+Some workflow under `.github/workflows/` runs `gh release create` with `--notes-file <file>`. Between the last `> <file>` write (the changelog extraction) and `gh release create`, at least one `>> <file>` append holds `github.com/sponsors/michtio` and `buymeacoffee.com/michtio`, and nothing is written to `<file>` after it, so the release body ends with the sponsorship line. The file name is not pinned (Craft: `release-validation.yml`).

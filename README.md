@@ -232,8 +232,14 @@ The commands come from the repository, so the gated build prints each one as `<n
 
 The protocol is in [docs/outside-builders.md](docs/outside-builders.md) and the brief and hand-back formats in [docs/brief-format.md](docs/brief-format.md), written for any builder, not only Claude.
 
+A builder's hand-back ends with exactly one `Learnings: <text> | none` line, what it learned that the brief or the rules did not say, or `none`; the hand-back check refuses a hand-back without it, with two, or with the line anywhere but last.
+
 ## Evals and the benchmark
 
 `sh scripts/check.sh` is the package's deterministic gate, with no model calls: besides the skill, agent and symbol checks it holds a lexical routing baseline for the skill listings and checks the facts every behavior case pins. The AI evals run only at release time: `python3 scripts/release_evals.py --dry-run` shows which behavior cases and trigger queries depend on what changed since the last tag, and a run without `--dry-run` spends your Claude Code seat on exactly those, stopping at the first usage-limit message as an error (exit 3) rather than scoring it as a failure.
 
 `evals/benchmark/run --builder <command>` runs six fixed Laravel 13 tasks on the fixture app with any builder that follows the outside-builder protocol, and reports per task whether it passed, the rounds it used and the time it took, so a change to a builder or an agent can be compared before and after. How to run each tier, and what the output means, is in [docs/evals.md](docs/evals.md).
+
+## Contributing and releases
+
+How to write a changelog entry, the domain subheaders and the release steps are in [docs/contributing.md](docs/contributing.md). `bash scripts/release.sh <version>` prepares a release: it refuses a version whose changelog section has no valid `### Highlights` block or whose checks fail, and otherwise dates the section's heading; it never commits, tags or pushes. Pushing the `v<version>` tag publishes the GitHub release from that section, ending with a line on how to sponsor the pack.
