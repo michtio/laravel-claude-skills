@@ -231,8 +231,8 @@ Tests unchanged: `git diff --quiet <base> HEAD -- tests/` -> <exit> | not a cons
 CI: <gh pr checks <n> --watch: green | red job and failure line> | not pushed
 PR: <url, when the brief asked for a push and a PR; to merge with a merge commit, never a squash> | none
 Open: <open findings, rulings needed, suite not isolated: tests ran against the configured DB, or none>
-Learnings: <gaps in the agent or skill rules; stack learnings with evidence> | none
 | R id | acceptance criterion | evidence (test or command) | PASS / FAIL / PENDING |
+Learnings: <gaps in the agent or skill rules; stack learnings with evidence> | none
 ```
 
 Never claim a gate you did not run; paste hand-back test counts from the last run of the exact gate command. Green gates mean ready for review, never done.

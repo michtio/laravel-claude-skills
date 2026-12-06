@@ -11,6 +11,7 @@ at column 0 and outside code fences:
     Lock check (working tree): exit <n>   (locked flow only; must be exit 0)
     R<n>: PASS|FAIL|PENDING               (one per "## R<n>" heading of the brief)
     Builder: <name>
+    Learnings: <text> | none              (exactly once, the last non-empty line)
 
 Exit 0: well formed. Exit 1: a required line is missing, bad, duplicated or
 unknown, one message per problem (`missing line: ...`, `bad line: ...`,
@@ -161,6 +162,23 @@ def check_builder(lines: list) -> list:
     return []
 
 
+def check_learnings(lines: list) -> list:
+    """Problems with the Learnings line: exactly one, with text or `none` after the colon, and the last non-empty
+    line (tests/gate/test_ll1_learnings_line.py)."""
+    learnings = [line for line in lines if line.startswith("Learnings:")]
+    if not learnings:
+        return ["missing line: Learnings"]
+    problems = []
+    if len(learnings) > 1:
+        problems.append("duplicate line: Learnings")
+    elif not re.match(r"^Learnings:[ \t]+\S", learnings[0]):
+        problems.append("bad line: Learnings (needs text or none after the colon)")
+    last = next((line for line in reversed(lines) if line.strip()), "")
+    if not last.startswith("Learnings:"):
+        problems.append("bad line: Learnings (must be the last non-empty line)")
+    return problems
+
+
 def main(argv: list) -> int:
     args = argv[1:]
     if len(args) != 3 or args[0] != "--brief":
@@ -183,6 +201,7 @@ def main(argv: list) -> int:
         problems += check_locks(lines)
     problems += check_requirements(lines, ids)
     problems += check_builder(lines)
+    problems += check_learnings(lines)
 
     for problem in problems:
         print(problem)

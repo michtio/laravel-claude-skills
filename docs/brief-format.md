@@ -50,7 +50,7 @@ A later round appends a `## Findings (round <n>)` section with what sent the sli
 
 ## The hand-back
 
-After the work, write the hand-back file. It has exactly these five kinds of line. Each starts at the beginning of its line, in plain text, with no list marker, no bold and no code fence in the real file:
+After the work, write the hand-back file. It has exactly these six kinds of line. Each starts at the beginning of its line, in plain text, with no list marker, no bold and no code fence in the real file:
 
 ```
 Gate flow: locked (<sha>)
@@ -58,6 +58,7 @@ Lock check (committed): exit <n>
 Lock check (working tree): exit <n>
 R<n>: PASS|FAIL|PENDING
 Builder: <name>
+Learnings: <text> | none
 ```
 
 - `Gate flow:` is `locked (<sha>)` when the brief has a gate commit (`<sha>` is 7 to 40 hex characters and must match the brief's `Gate commit:`; one may be a prefix of the other). It is `builder-written (<reason>)` when the brief says `Gate commit: none`, for example `Gate flow: builder-written (no gate tests for this slice)`.
@@ -67,6 +68,7 @@ Builder: <name>
 - Both lock lines are required when the flow is `locked`. Each must be `exit 0`. A nonzero code means a gate file changed, and the slice does not pass. With `builder-written` they are not required.
 - One `R<n>:` line per `## R<n>` heading in the brief, with exactly one status. An `R<n>:` line for an id that is not in the brief is rejected.
 - `Builder:` is your name, on one line.
+- `Learnings:` is what you learned that the rules or the brief did not tell you (a gap in the instructions, a stack fact you had to find out), or `none`. It appears exactly once and is the last non-empty line of the hand-back; `Learnings:` with nothing after the colon is rejected.
 
 Status meanings:
 
@@ -92,6 +94,7 @@ Lock check (working tree): exit 0
 R2: PASS
 R5: PASS
 Builder: sample-builder
+Learnings: none
 ```
 
 ## Check
