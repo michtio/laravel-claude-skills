@@ -188,6 +188,17 @@ Every agent declares a `tools:` line; read-only agents never get Boost's `tinker
 
 Claude Code drops a `tools:` entry naming a tool it does not register silently, with no warning: version 2.1.332 registers no `Grep`, `Glob` or `TodoWrite`, so on that version those entries are dropped and an agent that names them searches through `Bash` (grep, find) instead; they stay in the lists for versions that register them. A list made only of such names would leave the agent with no tools, so the agent check fails any agent whose `tools:` list keeps no built-in the running version registers (`Read`, `Bash`, `Write`, `Edit`, `Skill` and the like), naming the agent. MCP entries do not count toward that, since a server that is not connected drops them the same way.
 
+## Learning loop
+
+When an agent hits a gap in the pack's rules, its hand-back says so on its `Learnings:` line. The pack can collect those lines in your project and offer them back to the pack as GitHub issues, so the next release fixes the gap. You decide what leaves your machine:
+
+- The `laravel-project-setup` skill asks once: "Report learnings to the pack? I'll ask before anything is posted. (Y/n)". It passes your answer to the setup, `claude-skills:setup --pack-learnings=report` (or `off`), which writes `"pack_learnings"` under `laravel` in `.ai/skills-profile.json` and adds the local queue, `.ai/pack-learnings.jsonl`, to `.gitignore` (see [Pack learnings](docs/profile.md#pack-learnings)).
+- During a gated build, each non-empty `Learnings:` line is queued by `scripts/learnings.py`, which removes paths, domains, email addresses and token-like strings first. With `off`, nothing is queued.
+- At the end of a build, with learnings queued, Claude asks "<n> learnings collected. Report them to the pack?", searches the open issues for a match, and shows the full text of every issue and comment before posting. It posts only on your yes, under your own GitHub account (through `gh`, or a prefilled link you submit yourself). A non-interactive run posts nothing. "never" sets `pack_learnings` to `off`.
+- Reports use the [learning issue form](https://github.com/michtio/laravel-claude-skills/issues/new?template=learning.yml): pack, Laravel and Boost versions, the skill or agent, what happened, what was expected, evidence and a scrub note.
+
+What leaves your machine, to whom, and how to have a posted report removed is in [PRIVACY.md](PRIVACY.md). The pack has no telemetry.
+
 ## Skills inventory
 
 `scripts/skills_inventory.py` lists what Claude Code loads into a project's context, so you can see what costs tokens and what shadows what. Run it from the project (Python 3, standard library only, no install):
@@ -242,4 +253,4 @@ A builder's hand-back ends with exactly one `Learnings: <text> | none` line, wha
 
 ## Contributing and releases
 
-How to write a changelog entry, the domain subheaders and the release steps are in [docs/contributing.md](docs/contributing.md). `bash scripts/release.sh <version>` prepares a release: it refuses a version whose changelog section has no valid `### Highlights` block or whose checks fail, and otherwise dates the section's heading; it never commits, tags or pushes. Pushing the `v<version>` tag publishes the GitHub release from that section, ending with a line on how to sponsor the pack.
+How to write a changelog entry, the domain subheaders and the release steps are in [docs/contributing.md](docs/contributing.md). `bash scripts/release.sh <version>` prepares a release: it refuses a version whose changelog section has no valid `### Highlights` block or whose checks fail, and otherwise dates the section's heading; it never commits, tags or pushes. The same run moves every unbuilt Should requirement to `ROADMAP.md`, under `## Unbuilt Shoulds` with its `future-feature` issue: pass `--shoulds FILE` (one `R<n> | <title> | <issue url>` per line), or let it scan the specs for Shoulds marked `(not built in <version>: #<n>)`; a Should whose issue is already listed is skipped. `--dry-run` prints what it would move and changes no file. Pushing the `v<version>` tag publishes the GitHub release from that section, ending with a line on how to sponsor the pack.
