@@ -157,6 +157,15 @@ final class ProfileValidator
     public const MONITORING = ['none', 'sentry', 'nightwatch'];
 
     /**
+     * Allowed values of `laravel.pack_learnings`: whether hand-back learnings are queued
+     * and offered for reporting to the pack (`report`) or not (`off`). It has no default
+     * here: the setup reads it from the file only and writes it only through
+     * `--pack-learnings` (tests/Profile/PackLearningsSetupTest.php), so it is no option of
+     * Profile::laravel() or effective().
+     */
+    public const PACK_LEARNINGS = ['report', 'off'];
+
+    /**
      * Allowed values of `gate_tests`.
      */
     public const GATE_TESTS = ['locked', 'builder-written'];
@@ -229,7 +238,8 @@ final class ProfileValidator
     }
 
     /**
-     * The keys under `laravel` that are not one of the twelve options (LARAVEL_DEFAULTS, OPTIONAL_DEFAULTS and SEPARATE_OPTIONS), in file order.
+     * The keys under `laravel` that are not one of the twelve options (LARAVEL_DEFAULTS, OPTIONAL_DEFAULTS and SEPARATE_OPTIONS)
+     * nor `pack_learnings` (PACK_LEARNINGS), in file order.
      *
      * @return list<string>
      * @author michtio
@@ -244,7 +254,8 @@ final class ProfileValidator
             array_map('strval', array_keys(get_object_vars($profile->laravel))),
             static fn (string $key): bool => ! array_key_exists($key, self::LARAVEL_DEFAULTS)
                 && ! array_key_exists($key, self::OPTIONAL_DEFAULTS)
-                && ! array_key_exists($key, self::SEPARATE_OPTIONS),
+                && ! array_key_exists($key, self::SEPARATE_OPTIONS)
+                && $key !== 'pack_learnings',
         ));
     }
 
@@ -499,6 +510,10 @@ final class ProfileValidator
 
         if (property_exists($laravel, 'ci_composer_auth') && ! is_bool($laravel->ci_composer_auth)) {
             throw ProfileException::field('laravel.ci_composer_auth', 'must be true or false');
+        }
+
+        if (property_exists($laravel, 'pack_learnings') && ! in_array($laravel->pack_learnings, self::PACK_LEARNINGS, true)) {
+            throw ProfileException::field('laravel.pack_learnings', 'must be one of '.implode(', ', self::PACK_LEARNINGS));
         }
     }
 

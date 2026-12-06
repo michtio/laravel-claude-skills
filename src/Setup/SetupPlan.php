@@ -241,6 +241,26 @@ final class SetupPlan
     }
 
     /**
+     * This plan with extra file changes shown and applied before the state file change.
+     * They carry no fingerprint, so the state never records them: they are merges into
+     * files the project owns (PackLearnings), planned only by the run that asks for them.
+     *
+     * @param list<FileChange> $extra
+     * @author michtio
+     */
+    public function withChanges(array $extra): self
+    {
+        if ($extra === []) {
+            return $this;
+        }
+
+        $files = array_values(array_filter($this->changes, static fn (FileChange $change): bool => $change->path !== SetupState::PATH));
+        $state = array_values(array_filter($this->changes, static fn (FileChange $change): bool => $change->path === SetupState::PATH));
+
+        return new self([...$files, ...$extra, ...$state], $this->notices, $this->settled, $this->previous, $this->actions, $this->steps, $this->keptSteps, $this->profileSteps, $this->keepStepOrder);
+    }
+
+    /**
      * Whether the plan changes anything on disk.
      *
      * @author michtio
