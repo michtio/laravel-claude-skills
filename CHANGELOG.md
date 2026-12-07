@@ -22,6 +22,7 @@ All notable changes to this package are documented here, and the package uses [S
 - The read-only agents forbid the same file writes and the same git commands that change the working tree or the index.
 - The debugger asks or stops rather than guess a host command, and counts `LazilyRefreshDatabase` among the database-wiping traits.
 - The debugger writes one `Regression test:` line per test and marks each hypothesis exactly `kept` or `rejected`.
+- The builder's hand-back opens with its `Gate flow:` line, with any summary below it.
 - The planner fixes each slice's public names and states what an endpoint does with a field of the wrong type.
 - The planner pairs a development service with a slice that installs it, and adds a `Not here` line for rulings built in another slice.
 - The planner runs a package's route gate with `route:list --json` and scopes a grep that must find nothing to the code.
