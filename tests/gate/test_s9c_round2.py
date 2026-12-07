@@ -42,15 +42,14 @@ def block_with(test: unittest.TestCase, stem: str, *markers: str) -> str:
 
 
 
-# Amended (release 1.0.0; decisions log 2026-12-07): a release dates the Unreleased section, so these
-# entries sit in the Unreleased section or, after a release, in the newest dated release (as
-# test_s9b_project_files.py reads it).
-def current_changelog_section(changelog: str) -> str:
-    m = re.search(r"^## \[?Unreleased\]?\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
-    if m and re.search(r"(?m)^- \S", m.group(1)):
-        return m.group(1)
-    m = re.search(r"^## \d+\.\d+\.\d+(?:-[\w.]+)? - \d{4}-\d\d-\d\d\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
-    return m.group(1) if m else ""
+# Amended (S12z; decisions log 2026-12-07): the entries these tests pin shipped in the 1.0.0 release, and
+# entries added after it go under Unreleased (a release renames Unreleased; docs/contributing.md), so the
+# tests read the `## 1.0.0` section, never the Unreleased section.
+def shipped_changelog_section(changelog: str) -> str:
+    m = re.search(r"^## 1\.0\.0 - \d{4}-\d\d-\d\d\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
+    if not m:
+        raise AssertionError("CHANGELOG has no `## 1.0.0 - <date>` section, the release that shipped these entries")
+    return m.group(1)
 
 class F1PestExit(unittest.TestCase):
     """Exit 0 pass; exit 1, or exit 2 with a `Tests:` line, fail; no result line or any other exit, broken."""
@@ -155,7 +154,7 @@ class F6Merge(unittest.TestCase):
 
     def test_changelog_states_the_merge_rule(self):
         changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
-        unreleased = current_changelog_section(changelog)
+        unreleased = shipped_changelog_section(changelog)
         line = one_line(self, unreleased, r"Merge:", r"(Critical|Important)",
                         label="CHANGELOG: the Merge: line reads blocked on a Critical or Important finding or an unmet MUST")
         self.assertRegex(line, r"MUST")

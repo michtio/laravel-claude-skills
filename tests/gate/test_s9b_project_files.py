@@ -159,8 +159,16 @@ class PackChangelog(unittest.TestCase):
     def test_it_has_an_unreleased_section_with_entries(self):
         self.assertRegex(self.current(), r"(?m)^- \S", "the current section lists what the pack ships")
 
+    # Amended (S12z; decisions log 2026-12-07): entries added after a release go under Unreleased, and a
+    # release's Highlights block is written last, at release time (docs/contributing.md). So the Highlights
+    # check reads the newest dated release, which always opens with Highlights, never an Unreleased section.
+    def newest_release(self):
+        m = re.search(r"^## \d+\.\d+\.\d+(?:-[\w.]+)? - \d{4}-\d\d-\d\d\s*\n(.*?)(?=^## |\Z)", self.need(), re.S | re.M)
+        self.assertIsNotNone(m, "the changelog has no dated release section")
+        return m.group(1)
+
     def test_it_is_ready_for_the_first_release(self):
-        self.assertRegex(self.current(), r"(?m)^### Highlights\s*$", "the current section carries no Highlights block")
+        self.assertRegex(self.newest_release(), r"(?m)^### Highlights\s*$", "the newest dated release carries no Highlights block")
 
     def test_it_follows_keep_a_changelog_headings(self):
         body = self.current()
