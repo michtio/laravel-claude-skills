@@ -1,0 +1,78 @@
+name: Skill Improvement
+description: Fix wrong information, add a missing pattern, or update outdated content in a skill, reference or agent
+title: "[Improvement] "
+labels: ["improvement"]
+body:
+  - type: input
+    id: file
+    attributes:
+      label: File
+      description: Path to the skill, reference or agent file that needs updating.
+      placeholder: "e.g., resources/boost/skills/laravel-pitfalls/references/sessions.md"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: skill
+    attributes:
+      label: Skill or agent
+      description: Which skill or agent does this file belong to?
+      options:
+        - laravel-gated-build
+        - laravel-package-verdicts
+        - laravel-pitfalls
+        - laravel-project-setup
+        - laravel-builder
+        - laravel-debugger
+        - laravel-gate-writer
+        - laravel-planner
+        - laravel-review-checker
+        - laravel-reviewer
+        - laravel-reviewer-deep
+        - other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: issue-type
+    attributes:
+      label: Issue type
+      description: What kind of problem is this?
+      options:
+        - incorrect information
+        - missing pattern
+        - outdated for the current Laravel release
+        - code example error
+        - missing pitfall
+        - cross-reference issue
+    validations:
+      required: true
+
+  - type: textarea
+    id: current-content
+    attributes:
+      label: Current content
+      description: What does the file say now? Paste the relevant section.
+      render: markdown
+    validations:
+      required: false
+
+  - type: textarea
+    id: suggested-change
+    attributes:
+      label: Suggested change
+      description: What should it say instead? Be specific, with the corrected text, the extra pattern or the missing information.
+      render: markdown
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Laravel source, the official docs or a changelog entry that supports the change.
+      placeholder: |
+        - https://github.com/laravel/framework/blob/12.x/src/...
+        - https://laravel.com/docs/12.x/...
+    validations:
+      required: true

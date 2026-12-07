@@ -8,24 +8,24 @@ use Illuminate\Console\Command;
 use Michtio\LaravelClaudeSkills\Profile\Profile;
 use Michtio\LaravelClaudeSkills\Profile\ProfileException;
 use Michtio\LaravelClaudeSkills\Setup\Advisories;
+use Michtio\LaravelClaudeSkills\Setup\BoostCommandsSource;
 use Michtio\LaravelClaudeSkills\Setup\ContextLines;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
 use Michtio\LaravelClaudeSkills\Setup\DdevDatabaseSource;
-use Michtio\LaravelClaudeSkills\Setup\BoostCommandsSource;
 use Michtio\LaravelClaudeSkills\Setup\FileChange;
+use Michtio\LaravelClaudeSkills\Setup\FileWriter;
+use Michtio\LaravelClaudeSkills\Setup\GitFiles;
 use Michtio\LaravelClaudeSkills\Setup\InstalledPack;
 use Michtio\LaravelClaudeSkills\Setup\InstalledSkills;
 use Michtio\LaravelClaudeSkills\Setup\KeptFileChecks;
-use Michtio\LaravelClaudeSkills\Setup\WorkbenchImports;
-use Michtio\LaravelClaudeSkills\Setup\FileWriter;
-use Michtio\LaravelClaudeSkills\Setup\GitFiles;
+use Michtio\LaravelClaudeSkills\Setup\PackLearnings;
 use Michtio\LaravelClaudeSkills\Setup\PathGuard;
 use Michtio\LaravelClaudeSkills\Setup\PlannedFile;
+use Michtio\LaravelClaudeSkills\Setup\Planners\BoostUpdatePlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\ComposerScriptPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\CoreOverridePlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\CreatedOnceFilePlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\DdevDatabasePlanner;
-use Michtio\LaravelClaudeSkills\Setup\Planners\BoostUpdatePlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\HooksPathPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\LarastanPlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\McpPlanner;
@@ -42,10 +42,11 @@ use Michtio\LaravelClaudeSkills\Setup\Project;
 use Michtio\LaravelClaudeSkills\Setup\ReleaseLine;
 use Michtio\LaravelClaudeSkills\Setup\Runner;
 use Michtio\LaravelClaudeSkills\Setup\SetupException;
-use Michtio\LaravelClaudeSkills\Setup\SetupPlan;
 use Michtio\LaravelClaudeSkills\Setup\SetupOutput;
+use Michtio\LaravelClaudeSkills\Setup\SetupPlan;
 use Michtio\LaravelClaudeSkills\Setup\SetupState;
 use Michtio\LaravelClaudeSkills\Setup\Streamed;
+use Michtio\LaravelClaudeSkills\Setup\WorkbenchImports;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 
 /**
@@ -66,7 +67,9 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  * makes a Testbench package its own skeleton so Boost reads the package's files.
  * Every change, the git setting included, is shown first and confirmed once.
  *
- * It reads the optional profile `.ai/skills-profile.json` (never writes it): the
+ * It reads the optional profile `.ai/skills-profile.json` (and writes only
+ * `laravel.pack_learnings`, when `--pack-learnings=report|off` asks for it, listing the
+ * learning queue in `.gitignore` too: PackLearnings): the
  * Laravel options (runner, monitoring, ci and the rest, over their documented
  * defaults, which it states when there is no profile), and the extra setup steps,
  * shown last in the plan and run last, each once (a rerun runs only a new or
@@ -156,6 +159,7 @@ final class SetupCommand extends Command
         {--check : Exit 1 when anything would change; never asks, never writes}
         {--yes : Apply without asking; never replaces a project file}
         {--replace=* : With --yes, a path the setup may replace although the project changed it (repeatable)}
+        {--pack-learnings= : report or off: the answer to "Report learnings to the pack?", written as laravel.pack_learnings in .ai/skills-profile.json, with .ai/pack-learnings.jsonl added to .gitignore}
         {--path= : Project root (default: the application base path, or the package root under Testbench)}';
 
     /**
@@ -185,6 +189,14 @@ final class SetupCommand extends Command
             return self::FAILURE;
         }
 
+        $packLearnings = $this->option('pack-learnings');
+
+        if ($packLearnings !== null && ! PackLearnings::accepts($packLearnings)) {
+            $this->error(OutputFormatter::escape('--pack-learnings takes report or off, not "'.$packLearnings.'". Nothing was written.'));
+
+            return self::FAILURE;
+        }
+
         try {
             $profile = Profile::load($root);
         } catch (ProfileException $exception) {
@@ -205,6 +217,11 @@ final class SetupCommand extends Command
         $this->line('Detected: '.$project->kind->value);
         $this->line('Runner: '.$project->runner->value);
         $printout->profile($profile);
+        $packLearningsValue = is_string($packLearnings) ? $packLearnings : $profile->packLearnings();
+
+        if ($packLearningsValue !== null) {
+            $this->line('Pack learnings: '.$packLearningsValue);
+        }
 
         if ($ddevTestDatabase && ! $project->usesDdev()) {
             $this->error('laravel.test_database is ddev, but this project does not run on DDEV (no .ddev/ directory, or laravel.runner is host): there is no DDEV database to test on. Set it to auto, or run the project on DDEV. Nothing was written.');
@@ -256,6 +273,12 @@ final class SetupCommand extends Command
                 [new HooksPathPlanner(), new MonitoringPlanner((string) $options['monitoring']), new LarastanPlanner($phpstan), new BoostUpdatePlanner()],
                 $profile->steps(),
             );
+
+            if (is_string($packLearnings)) {
+                PathGuard::assertAllSafe($root, PackLearnings::PATHS);
+                $plan = $plan->withChanges(PackLearnings::changes($root, $packLearnings));
+            }
+
             $phpstanNotice = $phpstan->notice($project);
             $pestNotice = $phpstan->pestNotice($project);
             $shadowNotice = $phpstan->shadowNotice($project);

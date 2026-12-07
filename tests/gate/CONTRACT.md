@@ -195,3 +195,82 @@ New (the Laravel pack has none). `bash scripts/release.sh <version>`; run in a t
 ### 5. Release workflow (AC17, R18)
 
 Some workflow under `.github/workflows/` runs `gh release create` with `--notes-file <file>`. Between the last `> <file>` write (the changelog extraction) and `gh release create`, at least one `>> <file>` append holds `github.com/sponsors/michtio` and `buymeacoffee.com/michtio`, and nothing is written to `<file>` after it, so the release body ends with the sponsorship line. The file name is not pinned (Craft: `release-validation.yml`).
+
+## LL3. Learning queue, setup question, end-of-build ask, issue forms and PR template
+
+Requirements: R2, R3, R4, R5, R6. Acceptance criteria: AC2, AC3, AC4, AC5, AC6. Architecture: AD1 and AD3 in `internal-docs/specs/2026-12-03-learning-loop-and-updates/plan.md`. Ported from the Craft pack (`scripts/learnings.py`, `scripts/forms_check.py`, `.github/ISSUE_TEMPLATE/`, its PR template and setup question), adapted: the choice lives in `.ai/skills-profile.json`, the skills are `resources/boost/skills/*/`, the report has a Boost version. Gate files: `tests/gate/test_ll3_*.py`, `tests/gate/ll3_support.py`, `tests/Profile/PackLearningsSetupTest.php`. Run: `python3 -m unittest discover -s tests/gate -p 'test_ll3_*.py'` and `ddev exec vendor/bin/pest tests/Profile/PackLearningsSetupTest.php`. Nothing here uses the network: posting goes through a stub `gh` first on PATH.
+
+### 1. `scripts/learnings.py` (standard library, Python 3.9+)
+
+`python3 scripts/learnings.py [--project DIR] <command>`; `--project` defaults to the current directory and goes before the command. The queue is `<project>/.ai/pack-learnings.jsonl`, one JSON object per line with at least `id` (string), `text` (the scrubbed text) and `agent` (string or null). The setting is `laravel.pack_learnings` (`report` or `off`) in `<project>/.ai/skills-profile.json`. The script never reads outside the project and this pack, and never touches the network except through `gh` in `post`.
+
+| Command | Behaviour |
+|---|---|
+| `add "<text>" [--agent NAME]` | Exit 0. Strips a leading `Learnings:`. Queues nothing (still exit 0) for `none`, empty or blank text, and when the setting is `off`. Otherwise scrubs the text (below) and appends one entry. |
+| `list` | One line per entry (id, time, agent, text), then `<n> learning(s) queued`. |
+| `render [ID ...]` | For each entry (only the given ids when any), in the queue order: a line `<!-- entry ID -->`, a line `Title: [Learning] <first 70 characters of the text>`, a blank line, then one `### <heading>` section per heading of 2 below. Entries are separated by a `---` line. An empty queue prints a line saying so, no heading, exit 0. |
+| `clear [ID ...]` | Removes the given ids, every entry when none are given; prints `cleared <n> learning(s); <m> left`. |
+| `post [--yes] [--comment ID=NUMBER ...] [ID ...]` | See 3. |
+| `setting [report\|off]` | No argument: prints the current value alone on a line. With a value: writes `laravel.pack_learnings`, keeping every other key; creates `{"version": 1, "laravel": {"pack_learnings": <value>}}` when there is no profile, adds the `laravel` object when the profile has none. Any other value (`never`, `Report`, empty) exits non-zero naming `report` and `off`, and changes nothing. A profile that is not valid JSON exits non-zero naming `skills-profile.json` and is left byte for byte. |
+
+Scrubbing, before anything is stored: absolute, home (`~/`) and Windows paths become the pack-relative tail (`resources/boost/skills/laravel-pitfalls/SKILL.md` survives) or `<path>`; email addresses go; domains and URLs go except the public documentation hosts (`laravel.com`, `github.com/laravel/`, `github.com/michtio/laravel-claude-skills`, `php.net`, `packagist.org`, `pestphp.com`, `getcomposer.org`, `ddev.readthedocs.io`, `ddev.com`, `docs.anthropic.com`, `code.claude.com`), with or without a scheme; another GitHub repository is removed; secrets go (`ghp_`, `github_pat_`, `sk-` keys, `Authorization: Bearer ...`, `NAME_PASSWORD=value` and `api_key: value` pairs, hex strings of 32 or more characters, long mixed-case alphanumeric strings). The entry records the kinds removed, which the report's scrub note names.
+
+### 2. The report shape (R5)
+
+Headings, in this order, in `render` and as the `label:` of each field of `.github/ISSUE_TEMPLATE/learning.yml`: `Pack version`, `Laravel version`, `Boost version`, `Skill or agent`, `What happened`, `What was expected`, `Evidence`, `Scrub note`. `What happened` holds the text; `Skill or agent` holds the agent name or `other`; `Laravel version` and `Boost version` hold the `laravel/framework` and `laravel/boost` versions from the project's `composer.lock` (`packages` or `packages-dev`), a leading `v` removed (`12.34.1`), or a `<fill in ...>` marker without one; `Scrub note` names what was removed (`absolute paths`, `email addresses`, `domains`, `token-like strings`, `URLs`).
+
+### 3. `post` (R4)
+
+The session shows `render`, asks, searches the pack's open issues and decides which learning matches which issue; the script does the deterministic rest. Repository: `michtio/laravel-claude-skills`.
+
+- Without `--yes`: prints, for every entry it would post, its full text exactly as it would be posted (an issue's title and body, a comment's body), posts nothing, changes no queue entry, exits 2. This is also what a non-interactive run does.
+- With `--yes`: for each selected entry, in queue order (all entries when no ids are given): `gh issue create --repo michtio/laravel-claude-skills --title <the render Title value> --body <or --body-file>` with a body equal, line for line without blank lines, to the render output of that entry minus its `<!--` and `Title:` lines; or, for an id named in `--comment ID=NUMBER`, `gh issue comment NUMBER --repo michtio/laravel-claude-skills` with a body that holds the entry text. A posted entry leaves the queue. A failed `gh` call keeps its entry, exits non-zero, and posted entries stay cleared.
+- Before posting it runs `gh auth status`. When that fails it posts nothing and prints `https://github.com/michtio/laravel-claude-skills/issues/new?template=learning.yml` (title and body may be appended as query parameters).
+- With the setting `off`, `post --yes` posts nothing and exits non-zero. A `--comment` naming an id that is not queued exits non-zero before any call.
+- "never" at the ask is `learnings.py setting off`: the value becomes `off` and later `add` queues nothing.
+
+### 4. Issue forms, PR template and `scripts/check.sh` (R6)
+
+- `python3 scripts/forms_check.py [--root DIR]` (standard library; default root the repo). Every `.github/ISSUE_TEMPLATE/*.yml` except `config.yml` whose dropdown label mentions `skill` must list exactly `resources/boost/skills/*/` names, `agents/*.md` stems and `other`, one bare name per `- ` line. Exit 0 and one summary line when all agree; exit 1 printing `<form> (<label>): missing <name>`, `unknown <name>` or `duplicate entries`, and `learning.yml: form is missing` when that form is absent; exit 2 naming `ISSUE_TEMPLATE` when the root has no `.github/ISSUE_TEMPLATE` directory.
+- `.github/ISSUE_TEMPLATE/learning.yml` exists with the dropdown of the pack and the eight fields of 2; every other form with a skill dropdown lists the pack too.
+- `.github/pull_request_template.md` names the spec, the slice, the R ids, `gate tests` and `sh scripts/check.sh`.
+- No file under `.github/` holds an em dash.
+- `scripts/check.sh` has a `gate` line `python3 scripts/forms_check.py` and at least one `must_fail` self-test `python3 scripts/forms_check.py --root evals/fixtures/<name>` (the fixture directory exists, the pattern is printed by the checker, exit 1), each runnable as written.
+
+### 5. Setup text and the reference (R3, R4, AD3)
+
+- `resources/boost/skills/laravel-project-setup/` (any Markdown file in it) holds the question `Report learnings to the pack? I'll ask before anything is posted. (Y/n)`, says yes is the default, says a non-interactive run passes `--pack-learnings=report` (a no passes `--pack-learnings=off`), that a rerun shows the current value instead of asking, and names `.ai/pack-learnings.jsonl` with `.gitignore`.
+- `docs/profile.md` documents `pack_learnings` and `--pack-learnings`.
+- `resources/boost/skills/laravel-gated-build/references/pack-learnings.md` holds: the ask `<n> learnings collected. Report them to the pack?`; `gh issue list` or `gh search issues` first and a comment or reaction on a match; the full text shown before posting; a yes in the user's own message; the `scripts/learnings.py` commands `render`, `post` (`--yes`, `--comment`) and `setting`; `issues/new?template=learning.yml`; "never" setting the value to `off`; a non-interactive run posting nothing; clearing posted entries only; the report's Boost version; `michtio/laravel-claude-skills`. Another file of `laravel-gated-build` points at `pack-learnings.md` (it loads at the end of a build). No file under `agents/` holds the ask or `pack_learnings`.
+
+### 6. `claude-skills:setup --pack-learnings=<report|off>` (R2, R3)
+
+A new option of the command. Only a run that passes it writes anything about learnings, so every earlier run behaves as before.
+
+- It writes `laravel.pack_learnings` in `.ai/skills-profile.json` (creating `{"version": 1, "laravel": {"pack_learnings": <value>}}` when there is no profile, merging into an existing one and keeping every other key, unknown ones too) and lists `.ai/pack-learnings.jsonl` as one line of the project's `.gitignore` (creating the file, or appending once to an existing one and keeping its lines), for `report` and for `off`, in an app and a package.
+- Both changes are planned like any file (`+++ b/.ai/skills-profile.json`, `+++ b/.gitignore`), applied with `--yes` and never with `--check`, which exits 1 while either is pending and 0 with `No changes` once both are written.
+- A value other than `report` or `off` (`maybe`, `never`, `Report`, empty) exits 1 with the output naming `--pack-learnings`, and writes nothing.
+- A profile whose `laravel.pack_learnings` is not the string `report` or `off` is refused like any invalid profile: exit 1, `Invalid profile .ai/skills-profile.json: laravel.pack_learnings: <reason>`.
+- Every run whose profile holds a value prints a line `Pack learnings: <value>` (a rerun shows the current value). Without the option the profile and `.gitignore` are left as they are.
+- The profile's `laravel` defaults (`Profile::laravel()`) are unchanged: the value is read from the file only.
+
+## LL5. PRIVACY.md and the GDPR check
+
+Requirements: R10, R11. Acceptance criterion: AC10. Gate file: `tests/gate/test_ll5_privacy.py`. Ported from the Craft pack's `PRIVACY.md` and its GDPR record.
+
+- `PRIVACY.md` at the repo root, plain words, no em dash, names: the update check (`api.github.com/repos/michtio/laravel-claude-skills/releases/latest`, no user or project data, the Composer half a local read of `vendor/composer/installed.json` with no further request); learning reports (only after the user's explicit yes, public, under the user's own GitHub account, GitHub's privacy statement applies; a no answer or a non-interactive run posts nothing; answering "never" or `pack_learnings` `off` in `.ai/skills-profile.json` turns reporting off); the local queue `.ai/pack-learnings.jsonl` (never sent without a yes, git-ignored); no telemetry; and a `Removal` heading whose section names how to have a posted report removed (an issue, or the maintainer at `github.com/michtio`).
+- The README links `PRIVACY.md`.
+- The GDPR record is `internal-docs/gdpr-check.md` (git-ignored; its test runs wherever `internal-docs/` exists). It names Regulation (EU) 2016/679, the date of the check, and the flows checked (`PRIVACY.md`, `scripts/learnings.py`, `.ai/pack-learnings.jsonl`), and holds exactly one line per article that starts `- <Article>: pass` or `- <Article>: fail`, for `Art. 4`, `Art. 5`, `Art. 6`, `Art. 7`, `Recital 32`, `Art. 12`, `Art. 13`, `Art. 17`, `Art. 25` (Art. 4 covers 4(1) and 4(11); Art. 5 covers 5(1)(b), (c) and (e); Art. 6 covers 6(1)(a)).
+
+## LL6. Unbuilt Shoulds to ROADMAP.md at release
+
+Requirement: R20. Acceptance criterion: AC19. Gate file: `tests/gate/test_ll6_shoulds.py` (every run in a temporary git copy of the files `release.sh` touches, with `scripts/check.sh` a stub that exits 0). Ported from the team's release script (`--shoulds FILE` and the scan step); extends the LL1 `scripts/release.sh`.
+
+`bash scripts/release.sh <version> [--shoulds FILE] [--dry-run]`; options in any order, one version. Order of refusals is the LL1 one (64, 69, 65 Highlights, 65 heading, 65 check.sh), then the Shoulds are read and validated, then every edit, so a refusal leaves every file byte-identical.
+
+- Shoulds come from `--shoulds FILE`: one per line `R<n> | <title> | <issue url>` (the url `http(s)://...`), blank lines and `#` lines ignored. A malformed line exits 65 printing the file path and the line number; an unreadable file exits 66; `--shoulds` without a file exits 64.
+- Without `--shoulds`, a scan of `internal-docs/specs/*/prd.md`: a requirement `- **R<n>** <text>` (continuation lines indented) whose text holds `(SHOULD)` and a back-link `(not built in <x>: #<n>)` or `(not built in <x>: <full issue url>)` is a Should; `#<n>` resolves to `https://github.com/<owner>/<repo>/issues/<n>` from the `origin` remote, which must be a GitHub remote (otherwise exit 65 and no change); a `(MUST)` or a Should without a back-link is not moved. The title is the requirement's first sentence. A `--shoulds` file replaces the scan.
+- A Should whose issue url already occurs in `ROADMAP.md` is skipped, and so is a repeat within the run. Each other Should becomes one line `| <R id> | <title> | <issue url> | <version> |` (the row of the existing table when `## Unbuilt Shoulds` has one, cell count fitted; a new table otherwise) under `## Unbuilt Shoulds`; the section is added at the end when `ROADMAP.md` lacks it, and `ROADMAP.md` is created (starting `# Roadmap`) when absent. Every earlier `ROADMAP.md` line stays, in place.
+- Nothing else changes beyond the LL1 edits: the changelog heading stamp and the manifest versions.
+- `--dry-run`: exit 0, prints the version, then one line `would move: <R id> | <title> | <issue url>` per Should it would add (none for a skipped one), and changes no file (the changelog and manifests included).
+- With no Shoulds (no file, no specs, no back-link), `ROADMAP.md` is left alone.

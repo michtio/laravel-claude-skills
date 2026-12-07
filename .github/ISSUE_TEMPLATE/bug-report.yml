@@ -1,0 +1,102 @@
+name: Bug Report
+description: A skill, agent or the setup command led Claude to wrong code or bad guidance
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: skill
+    attributes:
+      label: Skill or agent
+      description: Which skill or agent is affected? Pick other for the setup command or a script.
+      options:
+        - laravel-gated-build
+        - laravel-package-verdicts
+        - laravel-pitfalls
+        - laravel-project-setup
+        - laravel-builder
+        - laravel-debugger
+        - laravel-gate-writer
+        - laravel-planner
+        - laravel-review-checker
+        - laravel-reviewer
+        - laravel-reviewer-deep
+        - other
+    validations:
+      required: true
+
+  - type: textarea
+    id: prompt
+    attributes:
+      label: Your prompt
+      description: What did you ask Claude? Paste the exact prompt or a close paraphrase.
+      placeholder: "e.g., 'Add a queued job that retries a failed payment three times'"
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should Claude have generated or recommended?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What did Claude actually generate? Include the wrong code, pattern or guidance.
+      placeholder: |
+        Paste Claude's response, the generated code, or describe what went wrong.
+        Use code fences (```) for code blocks.
+    validations:
+      required: true
+
+  - type: input
+    id: reference-file
+    attributes:
+      label: Reference file
+      description: If you know which skill or reference file holds the wrong information, give its path.
+      placeholder: "e.g., resources/boost/skills/laravel-pitfalls/references/queues.md"
+    validations:
+      required: false
+
+  - type: input
+    id: pack-version
+    attributes:
+      label: Pack version
+      placeholder: "e.g., 1.0.0"
+    validations:
+      required: false
+
+  - type: input
+    id: laravel-version
+    attributes:
+      label: Laravel version
+      placeholder: "e.g., 12.34.1"
+    validations:
+      required: false
+
+  - type: input
+    id: boost-version
+    attributes:
+      label: Boost version
+      placeholder: "e.g., 2.5.3"
+    validations:
+      required: false
+
+  - type: input
+    id: claude-version
+    attributes:
+      label: Claude Code version
+      placeholder: "e.g., 2.1.0"
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Error messages, or links to Laravel source or docs that contradict the skill content. No secrets, absolute paths, hostnames or client names.
+    validations:
+      required: false

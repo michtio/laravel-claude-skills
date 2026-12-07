@@ -9,7 +9,8 @@ use stdClass;
 
 /**
  * The project profile, `.ai/skills-profile.json`: optional, committed, written by
- * people or by a team tool, and only ever read here.
+ * people or by a team tool, and only read here (the setup writes one key of it,
+ * `laravel.pack_learnings`, through PackLearnings when `--pack-learnings` is given).
  *
  * It uses the schema shared with the Craft pack (`schema/skills-profile.schema.json`).
  * The setup reads `setup.steps`, `verdicts` and the Laravel options under `laravel`;
@@ -43,6 +44,7 @@ final class Profile
      * @param list<string> $explicit The options the profile sets itself.
      * @param list<string>|null $defaultBranches The `branches` default for this project, when the setup computed one.
      * @param list<string> $ciExtensions The PHP extensions of `laravel.ci_extensions`, in profile order.
+     * @param string|null $packLearnings The validated `laravel.pack_learnings` (`report` or `off`), null when the profile sets none.
      * @author michtio
      */
     private function __construct(
@@ -54,6 +56,7 @@ final class Profile
         private readonly array $explicit = [],
         private readonly ?array $defaultBranches = null,
         private readonly array $ciExtensions = [],
+        private readonly ?string $packLearnings = null,
     ) {
     }
 
@@ -99,6 +102,7 @@ final class Profile
             self::explicitOptions($decoded),
             null,
             self::readCiExtensions($decoded),
+            self::readPackLearnings($decoded),
         );
     }
 
@@ -111,7 +115,7 @@ final class Profile
      */
     public function withDefaultBranches(array $branches): self
     {
-        return new self($this->exists, $this->laravel, $this->steps, $this->verdicts, $this->unknownLaravelKeys, $this->explicit, $branches, $this->ciExtensions);
+        return new self($this->exists, $this->laravel, $this->steps, $this->verdicts, $this->unknownLaravelKeys, $this->explicit, $branches, $this->ciExtensions, $this->packLearnings);
     }
 
     /**
@@ -240,6 +244,18 @@ final class Profile
     }
 
     /**
+     * The profile's `laravel.pack_learnings`, `report` or `off`, or null when it sets none.
+     * Read from the file only: it has no default and is no option of laravel() or effective().
+     * Proven by tests/Profile/PackLearningsSetupTest.php.
+     *
+     * @author michtio
+     */
+    public function packLearnings(): ?string
+    {
+        return $this->packLearnings;
+    }
+
+    /**
      * Keys under `laravel` that are not options (kept and ignored).
      *
      * @return list<string>
@@ -315,6 +331,20 @@ final class Profile
         }
 
         return array_values(array_map('strval', $profile->laravel->ci_extensions));
+    }
+
+    /**
+     * The validated `laravel.pack_learnings`, or null when the profile does not set it.
+     *
+     * @author michtio
+     */
+    private static function readPackLearnings(stdClass $profile): ?string
+    {
+        if (! property_exists($profile, 'laravel') || ! $profile->laravel instanceof stdClass || ! is_string($profile->laravel->pack_learnings ?? null)) {
+            return null;
+        }
+
+        return $profile->laravel->pack_learnings;
     }
 
     /**

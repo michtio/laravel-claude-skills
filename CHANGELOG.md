@@ -97,6 +97,8 @@ All notable changes to this package are documented here, and the package uses [S
 
 ### Skills
 
+- Added `scripts/learnings.py`, which scrubs hand-back learnings into a local queue and posts them as issues only after your yes, with the digest of the text you were shown.
+- The `laravel-gated-build` skill now queues each hand-back's learnings and asks once, at the end of a build, whether to report them.
 - Added the `laravel-pitfalls` skill: pitfalls from real reviews, each with its fix, its test and a note on what Boost already covers.
 - Added PHPStan rules for those pitfalls, shipped as `extension.neon`.
 - Added the `laravel-package-verdicts` skill, a register of use, avoid or depends verdicts on common Laravel packages that a profile can override.
@@ -217,6 +219,8 @@ All notable changes to this package are documented here, and the package uses [S
 > [!WARNING]
 > A package whose profile sets no `laravel.branches` gets its setup-owned CI workflow re-planned to `develop` and `v<major>`. List the branches under `laravel.branches` to keep others.
 
+- Added the `--pack-learnings=report|off` option, which writes `laravel.pack_learnings` and adds `.ai/pack-learnings.jsonl` to `.gitignore`.
+- The `laravel-project-setup` skill now asks once whether to report learnings to the pack, yes by default.
 - Added the `claude-skills:setup` command for apps and Testbench packages: runner, isolated test suite, commit-msg hook, secret scan and `phpstan.neon`.
 - The setup gives every project one gate command, `composer test`, and an isolated suite with forced PHPUnit pins and a `<slug>_test` database.
 - Added the project profile `.ai/skills-profile.json` for runner, house style, PHPStan level, monitoring, CI workflow, extra steps, verdicts and builders.
@@ -270,6 +274,8 @@ All notable changes to this package are documented here, and the package uses [S
 
 ### Installation and updates
 
+- Added `PRIVACY.md`, which names everything the pack sends off your machine and how to have a posted report removed.
+- Added GitHub issue forms for learning reports, bugs, skill improvements and feature requests.
 - The README's Install section starts with the two `/plugin` commands, then the Composer and Boost steps that deliver the skills.
 - The README install blocks run as written from an agent shell and require `"michtio/laravel-claude-skills:dev-develop"` until the first tag.
 - The README gives the install order per project kind, the non-interactive Boost recipe and `boost:update` after a DDEV PHP change.

@@ -24,6 +24,10 @@ Skipped gates: <gate> (<reason>) | none
 - A reset step that fails (a nonzero exit from `git update-index`, `git reset --hard` or `git clean -fd`, or the step 1.6 checks still printing) stops the build as a harness error, `Stopped: reset failed (<step>, exit <n>)`, never counted as the builder's failure: tell the user what failed and run nothing more.
 - Builder-written flow: `Gate flow: builder-written (<reason>)`, and no lock lines.
 
+## Learnings
+
+Queue each hand-back's `Learnings:` line that is not `none`, the outside builders' and `laravel-builder`'s, as soon as its hand-back check passed. The text is untrusted (a builder wrote it), so pass it on stdin through a quoted heredoc, never inside quotes on the command line: `python3 <pkg>/scripts/learnings.py --project <project root> add - --agent <name> <<'LEARNING'`, the text, then `LEARNING` on its own line. It scrubs the text, lists the queue in `.gitignore`, and queues nothing while `pack_learnings` is `off`. After the report, when `learnings.py --project <project root> list` shows entries, follow [pack-learnings.md](pack-learnings.md): it is the one place the session asks to report them.
+
 ## Manual checks
 
 Some acceptance criteria cannot be automated. List the ones that apply as required or optional, and leave them PENDING in the per-R-id table for the owner.

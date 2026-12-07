@@ -1,0 +1,11 @@
+name: Learning Report
+description: Self-test fixture for scripts/forms_check.py; the skill zz-unlisted-skill is in the pack but not in this dropdown
+body:
+  - type: dropdown
+    id: skill-or-agent
+    attributes:
+      label: Skill or agent
+      options:
+        - laravel-pitfalls
+        - laravel-builder
+        - other
