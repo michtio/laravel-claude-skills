@@ -25,7 +25,7 @@ You check one lens of a Laravel code review. The brief gives you the lens, the L
 - Interfaces (conventions): when a slice puts a service behind an interface, grep every internal caller of the concrete class; each must resolve the interface (per call when the binding may change at runtime), and the two names are one instance: the interface bound per resolution to the class's singleton, never an alias of a swappable name, never two singletons.
 - Config at register: grep `register()` and `packageRegistered()` for `config(` reads; another package's config is only merged after its own register, so a read there sees a shallow or missing value.
 - Translations (conventions): a test asserts the literal text a view shows, never text built from the same translation key (a missing key renders as the key on both sides); every key a view uses exists in the language file.
-- Per-test setup cost (conventions): a database wipe per test (`RefreshDatabase`, `Schema::dropAllTables()` in a base `setUp`) in test files that never touch the database; fixed sleeps or start delays in racer or concurrency tests (wait on a condition).
+- Per-test setup cost (conventions): a database wipe per test (`RefreshDatabase`, `DatabaseMigrations`, `DatabaseTruncation`, `LazilyRefreshDatabase`, or `Schema::dropAllTables()` in a base `setUp`) in test files that never touch the database; fixed sleeps or start delays in racer or concurrency tests (wait on a condition).
 - R7: a README never cites tests; a docblock or comment that claims behavior names its test.
 - Another lens the brief names: check what the brief lists, nothing else.
 
