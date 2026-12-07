@@ -21,6 +21,7 @@ All notable changes to this package are documented here, and the package uses [S
 - Every agent treats a forced `<env>` pin alone as not isolated, since a `DB_DATABASE` in the shell or DDEV's `web_environment` beats it.
 - The read-only agents forbid the same file writes and the same git commands that change the working tree or the index.
 - The debugger asks or stops rather than guess a host command, and counts `LazilyRefreshDatabase` among the database-wiping traits.
+- The debugger writes one `Regression test:` line per test and marks each hypothesis exactly `kept` or `rejected`.
 - The planner fixes each slice's public names and states what an endpoint does with a field of the wrong type.
 - The planner pairs a development service with a slice that installs it, and adds a `Not here` line for rulings built in another slice.
 - The planner runs a package's route gate with `route:list --json` and scopes a grep that must find nothing to the code.
@@ -311,6 +312,8 @@ All notable changes to this package are documented here, and the package uses [S
 - A trusted command that runs a repository file is keyed on that file's sha256, and a task runner is marked `(runs repo code)`.
 - A command with shell syntax, `$` variables, inline code or `env -C` is never trusted and never runs through the gated build.
 - `builder_trust.py list` and `builder_trust.py remove` show and revoke trusted builders.
+- A partial yes to the builder commands runs none of them and records none as trusted.
+- The gated build's report lists each builder allowed to run, with its trust mark, on a `Confirmed:` line.
 - The gated build's report treats a failed reset as a harness error, never as the builder's failure.
 - `docs/outside-builders.md` says the builder command runs through `sh -c` and is shell source.
 - Added a benchmark, `evals/benchmark/run --builder <command>`, that runs six Laravel 13 tasks with any outside builder and reports each task's result.
