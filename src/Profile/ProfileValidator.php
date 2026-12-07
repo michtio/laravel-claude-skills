@@ -105,11 +105,12 @@ final class ProfileValidator
     public const SIBLING_REPOSITORY = '#^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/(?!\.\.?\z)[A-Za-z0-9._-]{1,100}\z#';
 
     /**
-     * A sibling's `path`, matched in full: one or more leading `../` and then segments of
-     * letters, digits, `.`, `_` and `-` that never start with `.` (so no `..` climbs back
-     * in and no hidden directory is named). Written into the clone step's script.
+     * A sibling's `path`, matched in full: `../<dir>`, one `../` and one directory of
+     * letters, digits, `.`, `_` and `-` that does not start with `.` (so no `..` climbs
+     * back in, no hidden directory is named and no path nests inside another). Written
+     * into the clone step's script.
      */
-    public const SIBLING_PATH = '#^(?:\.\./)+[A-Za-z0-9_][A-Za-z0-9._-]{0,99}(?:/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}){0,9}\z#';
+    public const SIBLING_PATH = '#^\.\./[A-Za-z0-9_][A-Za-z0-9._-]{0,99}\z#';
 
     /**
      * A sibling's `token_secret`, matched in full: a GitHub Actions secret name (letters,
@@ -664,7 +665,7 @@ final class ProfileValidator
      * Check `laravel.ci_siblings`: a list of objects, each with `repository`
      * (SIBLING_REPOSITORY) and `path` (SIBLING_PATH), an optional `ref` (BRANCH_NAME, a
      * branch or tag) and an optional `token_secret` (SECRET_NAME, not `GITHUB_`), no other
-     * field, and no path twice or inside another (compared ignoring case). Proven by
+     * field, and no path twice (compared ignoring case). Proven by
      * tests/Profile/CiSiblingsValidationTest.php.
      *
      * @throws ProfileException On the first invalid value.
@@ -702,7 +703,7 @@ final class ProfileValidator
             }
 
             if (! is_string($sibling->path) || preg_match(self::SIBLING_PATH, $sibling->path) !== 1) {
-                throw ProfileException::field($at.'.path', 'must be a relative path that leaves the checkout, such as ../name (letters, digits, ".", "_" and "-")');
+                throw ProfileException::field($at.'.path', 'must be ../<dir>, one directory next to the checkout (letters, digits, ".", "_" and "-")');
             }
 
             if (property_exists($sibling, 'ref') && (! is_string($sibling->ref) || preg_match(self::BRANCH_NAME, $sibling->ref) !== 1)) {
@@ -713,16 +714,10 @@ final class ProfileValidator
                 throw ProfileException::field($at.'.token_secret', 'must be the name of a repository secret (letters, digits and _, not starting with a digit or GITHUB_)');
             }
 
-            $path = strtolower(rtrim($sibling->path, '/'));
+            $path = strtolower($sibling->path);
 
             if (in_array($path, $seen, true)) {
                 throw ProfileException::field($at, 'lists the path '.$sibling->path.' twice');
-            }
-
-            foreach ($seen as $other) {
-                if (str_starts_with($path, $other.'/') || str_starts_with($other, $path.'/')) {
-                    throw ProfileException::field($at.'.path', 'nests '.$sibling->path.' with another sibling path; each sibling needs its own directory');
-                }
             }
 
             $seen[] = $path;

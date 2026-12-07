@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Edge cases of `laravel.ci_siblings` and `laravel.suite_budget` the gate leaves open: a lowercase `github_` secret
- * name and a path with a shell character are refused, an empty token secret (a pull request from a fork) clones
+ * name, a path with a shell character and a path deeper than `../<dir>` are refused, an empty token secret (a pull request from a fork) clones
  * without the header, a partial `suite_budget` keeps the default of the field it leaves out, and both keys are printed
  * among the options. R127, R130.
  */
@@ -41,21 +41,34 @@ it('refuses a path with a shell character', function (string $path) {
     'a hidden directory' => ['../.sibling'],
 ])->group('R127');
 
-it('refuses a sibling path inside another listed sibling path, in either order', function (array $paths) {
+it('refuses a path deeper than one directory next to the checkout', function (string $path) {
     $dir = $this->project('app');
     $this->writeProfile($dir, ['version' => 1, 'laravel' => ['ci' => true, 'ci_siblings' => [
-        ['repository' => 'example/sibling-package', 'path' => $paths[0]],
-        ['repository' => 'example/other-sibling', 'path' => $paths[1]],
+        ['repository' => 'example/sibling-package', 'path' => $path],
     ]]]);
 
     [$code, $output] = $this->setupRun($dir, ['--check' => true]);
 
     expect($code)->toBe(1)
-        ->and($output)->toContain('laravel.ci_siblings.1.path');
+        ->and($output)->toContain('laravel.ci_siblings.0.path');
 })->with([
-    'the outer path first' => [['../shared', '../shared/package']],
-    'the inner path first' => [['../shared/package', '../Shared']],
+    'two parents' => ['../../sibling-package'],
+    'a nested directory' => ['../shared/package'],
+    'two parents and a nested directory' => ['../../a/b'],
 ])->group('R127');
+
+it('refuses the same sibling path twice in another case', function () {
+    $dir = $this->project('app');
+    $this->writeProfile($dir, ['version' => 1, 'laravel' => ['ci' => true, 'ci_siblings' => [
+        ['repository' => 'example/sibling-package', 'path' => '../shared'],
+        ['repository' => 'example/other-sibling', 'path' => '../Shared'],
+    ]]]);
+
+    [$code, $output] = $this->setupRun($dir, ['--check' => true]);
+
+    expect($code)->toBe(1)
+        ->and($output)->toContain('laravel.ci_siblings.1');
+})->group('R127');
 
 it('clones without the token header when the secret is empty, and names the secret when that clone fails', function () {
     $dir = $this->project('app');

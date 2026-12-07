@@ -458,8 +458,11 @@ final class WorkflowPlanner implements Planner
      * single-quoted all the same. The token, when the sibling names a secret, is masked
      * in its encoded form and reaches git as a header through `GIT_CONFIG_*` env for the
      * rest of that step only (never on git's argv or in the clone's config); an empty
-     * secret (a pull request from a fork) clones without it, and a failed clone then names
-     * the secret.
+     * secret (a pull request from a fork) clones without it. A failed clone names the
+     * repository and the secret, and says when the secret is empty. A path that already
+     * exists is skipped only when it is a git checkout, echoing the ref it holds (with a
+     * warning when that is not the sibling's `ref`, or its origin is another repository);
+     * anything else there fails the step.
      *
      * @return list<string>
      * @author michtio
@@ -472,6 +475,8 @@ final class WorkflowPlanner implements Planner
             $path = "'".$sibling['path']."'";
             $url = "'https://github.com/".$sibling['repository'].".git'";
             $options = '--depth 1'.($sibling['ref'] !== null ? " --branch '".$sibling['ref']."'" : '');
+            $failed = '::error::clone of '.$sibling['repository'].' failed'
+                .($sibling['token_secret'] !== null ? ' (token_secret '.$sibling['token_secret'].': check its repository access)' : '');
             array_push($steps, '      - name: Clone '.$sibling['repository'].' into '.$sibling['path']);
 
             if ($sibling['token_secret'] !== null) {
@@ -482,13 +487,28 @@ final class WorkflowPlanner implements Planner
                 $steps,
                 '        run: |',
                 '          if [ -e '.$path.' ]; then',
-                '            echo '.$path.' is already there, not cloned',
+                '            if [ ! -d '.$path.' ] || [ "$(git -C '.$path.' rev-parse --show-toplevel 2>/dev/null)" != "$(cd '.$path.' && pwd -P)" ]; then',
+                "              echo '::error::".$sibling['path']." exists but is not a git checkout: remove it so the workflow clones it'",
+                '              exit 1',
+                '            fi',
+                '            found="$(git -C '.$path.' symbolic-ref -q --short HEAD || git -C '.$path.' describe --tags --exact-match 2>/dev/null || git -C '.$path.' rev-parse --short HEAD)"',
+            );
+
+            $steps[] = '            if [ "$(git -C '.$path.' remote get-url origin 2>/dev/null || true)" != '.$url." ]; then echo '::warning::".$sibling['path'].' is not a clone of https://github.com/'.$sibling['repository'].".git'; fi";
+
+            if ($sibling['ref'] !== null) {
+                $steps[] = "            if [ \"\$found\" != '".$sibling['ref']."' ]; then echo '::warning::".$sibling['path'].' is not at '.$sibling['ref']."'; fi";
+            }
+
+            array_push(
+                $steps,
+                '            echo '.$path.' is already there at "$found", not cloned',
                 '            exit 0',
                 '          fi',
             );
 
             if ($sibling['token_secret'] === null) {
-                $steps[] = '          git clone '.$options.' '.$url.' '.$path;
+                $steps[] = '          git clone '.$options.' '.$url.' '.$path." || { echo '".$failed."'; exit 1; }";
                 $steps[] = '';
 
                 continue;
@@ -504,6 +524,7 @@ final class WorkflowPlanner implements Planner
                 '          fi',
                 '          git clone '.$options.' '.$url.' '.$path.' || {',
                 '            if [ -z "$SIBLING_TOKEN" ]; then echo "::error::the secret '.$sibling['token_secret'].' is empty or not set: check token_secret in .ai/skills-profile.json"; fi',
+                "            echo '".$failed."'",
                 '            exit 1',
                 '          }',
             );
