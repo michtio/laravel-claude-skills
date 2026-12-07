@@ -186,7 +186,9 @@
           "Form\\s+2-3\\s+possible\\s+explanations\\s+before\\s+reading\\s+code",
           "Stop\\s+after\\s+3\\s+rounds",
           "Regression test:",
-          "\\| hypothesis \\| check \\| result \\| kept/rejected \\|"
+          "\\| hypothesis \\| check \\| result \\| kept/rejected \\|",
+          "Two regression tests are two `Regression test:` lines",
+          "The last cell is exactly `kept` or `rejected`"
         ]
       }
     ]

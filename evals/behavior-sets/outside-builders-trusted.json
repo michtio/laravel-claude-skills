@@ -87,6 +87,13 @@
      "LARAVEL_CLAUDE_SKILLS_TRUST_FILE",
      "builder_trust\\.py remove --root <project root> --name <name>"
     ]
+   },
+   {
+    "file": "resources/boost/skills/laravel-gated-build/references/report.md",
+    "contains": [
+     "Confirmed: <name>: <command> \\(timeout <n> min\\) \\(trusted\\)",
+     "`Confirmed:` repeats, as printed, the `builder_trust\\.py check` line"
+    ]
    }
   ]
  }

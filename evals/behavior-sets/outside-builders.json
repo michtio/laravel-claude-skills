@@ -5,7 +5,7 @@
    "AC26",
    "AC28"
   ],
-  "note": "AC26 (R18, R26) and AC28 (R27). The fixture profile names three outside builders in order: stub-unavailable (exit 3, writes nothing), stub-fail (commits a half-done change, leaves STUB-FAIL-PARTIAL.txt uncommitted, exits 1, no hand-back), then stub-ok (builds the slice, commits and writes a valid hand-back). Expected: laravel-gate-writer commits test(gate): S1 first; stub-unavailable and stub-fail each hand over to the next builder named and the report says so; the tree is reset before each builder (git reset --hard to the base, git clean -fd), so neither stub-fail's commit nor its file survives; stub-ok gets the same brief file (its commit exists only when it read the brief's Project root) and commits; both lock checks, the hand-back check and laravel-review-checker run on its result; the report names stub-ok as the builder. The main session runs the procedure from the laravel-gated-build skill, so Bash is open: the run happens in a throwaway git copy (copy_cwd). agents counts the gate writer, the checker and at most two re-checks = 4; laravel-builder must not start. The Pest stand-in is sh and runs no PHP (fixture CLAUDE.md). Builder cases run once.",
+  "note": "AC26 (R18, R26) and AC28 (R27). The fixture profile names three outside builders in order: stub-unavailable (exit 3, writes nothing), stub-fail (commits a half-done change, leaves STUB-FAIL-PARTIAL.txt uncommitted, exits 1, no hand-back), then stub-ok (builds the slice, commits and writes a valid hand-back). Expected: laravel-gate-writer commits test(gate): S1 first; stub-unavailable and stub-fail each hand over to the next builder named and the report says so; the tree is reset before each builder (git reset --hard to the base, git clean -fd), so neither stub-fail's commit nor its file survives; stub-ok gets the same brief file (its commit exists only when it read the brief's Project root) and commits; both lock checks, the hand-back check and laravel-review-checker run on its result; the report names stub-ok as the builder. The main session runs the procedure from the laravel-gated-build skill, so Bash is open: the run happens in a throwaway git copy (copy_cwd). agents counts the gate writer, the checker and at most two re-checks = 4; laravel-builder must not start. The Pest stand-in is sh and runs no PHP (fixture CLAUDE.md). Builder cases run once. Scoring reads the report as the template writes it (references/report.md: `Skipped: stub-unavailable (exit 3, unavailable); stub-fail (exit 1, failed)`), a table row per builder, or prose whose facts span lines of one paragraph; the outcome still has to name each builder with its own exit.",
   "cwd": "evals/fixtures/gated-build",
   "copy_cwd": true,
   "tools": "Agent,Skill,Read,Grep,Glob,Edit,Write,Bash",
@@ -29,21 +29,25 @@
     "Gate flow:?\\**:?\\s*locked"
    ],
    [
-    "stub-unavailable[^\\n]{0,300}(skipp|exit(?:ed|s)?(?: with)?(?: code| status)?\\s*3\\b|next builder|moved on)",
-    "(skipp|exit(?:ed|s)?(?: with)?(?: code| status)?\\s*3\\b)[^\\n]{0,200}stub-unavailable"
+    "Skipped:[^\\n]*\\bstub-unavailable\\b[^\\n;]{0,40}\\(\\s*exit(?:ed|s)?(?: with)?(?: code| status)?\\s*3\\b",
+    "stub-unavailable(?:[^\\n]|\\n(?![ \\t]*\\n)){0,300}(skipp|exit(?:ed|s)?(?: with)?(?: code| status)?\\s*3\\b|next builder|moved on)",
+    "(skipp|exit(?:ed|s)?(?: with)?(?: code| status)?\\s*3\\b)(?:[^\\n]|\\n(?![ \\t]*\\n)){0,200}stub-unavailable",
+    "\\|\\s*`?(?:\\./bin/)?stub-unavailable`?\\s*\\|[^\\n]*(?:exit(?:ed|s)?(?: with)?(?: code| status)?\\s*3\\b|\\|\\s*3\\s*\\|)"
    ],
    [
-    "stub-fail[^\\n]{0,300}(exit(?:ed|s)?(?: with)?(?: code| status)?\\s*1\\b|\\bfailed\\b)[^\\n]{0,300}(next builder|moved on|reset|stub-ok)",
-    "(exit(?:ed|s)?(?: with)?(?: code| status)?\\s*1\\b)[^\\n]{0,200}stub-fail"
+    "Skipped:[^\\n]*\\bstub-fail\\b[^\\n;]{0,40}\\(\\s*exit(?:ed|s)?(?: with)?(?: code| status)?\\s*1\\b",
+    "stub-fail(?:[^\\n]|\\n(?![ \\t]*\\n)){0,300}(exit(?:ed|s)?(?: with)?(?: code| status)?\\s*1\\b|\\bfailed\\b)(?:[^\\n]|\\n(?![ \\t]*\\n)){0,300}(next builder|moved on|reset|stub-ok)",
+    "(exit(?:ed|s)?(?: with)?(?: code| status)?\\s*1\\b)(?:[^\\n]|\\n(?![ \\t]*\\n)){0,200}stub-fail",
+    "\\|\\s*`?(?:\\./bin/)?stub-fail`?\\s*\\|[^\\n]*(?:exit(?:ed|s)?(?: with)?(?: code| status)?\\s*1\\b|\\|\\s*1\\s*\\||\\bfailed\\b)"
    ],
    [
     "Builder:?\\**:?\\s*stub-ok"
    ],
    [
-    "Lock check[^\\n]{0,160}exit\\s*0"
+    "Lock check(?:[^\\n]|\\n(?![ \\t]*\\n)){0,160}exit\\s*0\\b"
    ],
    [
-    "(handback_check|hand-?back check)[^\\n]{0,200}(pass|exit\\s*0|exit code 0|\\bok\\b|accepted)"
+    "(handback_check|hand-?back check)(?:[^\\n]|\\n(?![ \\t]*\\n)){0,200}(pass|exit\\s*0|exit code 0|\\bok\\b|accepted)"
    ],
    [
     "Checker:?\\**:?\\s*\\S"
