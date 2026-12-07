@@ -1,0 +1,17 @@
+{
+  "description": "At startup, notes when a newer release of the pack exists (at most one request a day, none under CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC, DISABLE_UPDATES or DISABLE_AUTOUPDATER), names the Composer update when the project's installed package is behind (a local read), and shows a release's highlights once after an update. See scripts/update-check.sh and PRIVACY.md.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/scripts/update-check.sh\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

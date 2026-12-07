@@ -1,6 +1,6 @@
 # The project profile
 
-`claude-skills:setup` reads an optional profile, `.ai/skills-profile.json`, committed in your repository. The profile chooses the setup's options, adds extra setup steps, overrides package verdicts and names outside builders. It can be written by hand or by a team tool: the setup only reads it and never reformats or deletes it. The one key it writes is `laravel.pack_learnings`, and only when you pass `--pack-learnings` (see [Pack learnings](#pack-learnings)).
+`claude-skills:setup` reads an optional profile, `.ai/skills-profile.json`, committed in your repository. The profile chooses the setup's options, adds extra setup steps, overrides package verdicts and names outside builders. It can be written by hand or by a team tool: the setup only reads it and never reformats or deletes it. The one key it writes is `laravel.pack_learnings`, and only when you pass `--pack-learnings` (see [Pack learnings](#pack-learnings)). The `laravel-project-setup` skill also records `laravel.auto_update_asked` once it has asked about auto-update (see [Auto-update question](#auto-update-question)).
 
 With no profile, the setup uses the documented defaults below and says so on every run.
 
@@ -201,6 +201,14 @@ When an agent's hand-back ends with a `Learnings:` line that is not `none`, the 
 | `pack_learnings` | `report`, `off` | none (not written until answered) | `report`: learnings are queued in `.ai/pack-learnings.jsonl` and offered for reporting at the end of a build; nothing is posted without your yes to the full text. `off`: nothing is queued and nothing is asked. Any other value is refused as an invalid profile (`Invalid profile .ai/skills-profile.json: laravel.pack_learnings: ...`). |
 
 The `laravel-project-setup` skill asks the question once (yes is the default) and passes the answer to the setup: `claude-skills:setup --pack-learnings=report` or `--pack-learnings=off`; a non-interactive run passes `--pack-learnings=report`. A run with the option plans two changes, shown and applied like any other: `laravel.pack_learnings` in `.ai/skills-profile.json` (a new profile `{"version": 1, "laravel": {"pack_learnings": ...}}`, or the key merged into yours with every other key kept) and `.ai/pack-learnings.jsonl` as a line of `.gitignore` (created, or appended once). `--check` exits 1 while either is pending. Every run whose profile holds the value prints `Pack learnings: <value>`; a run without the option never writes either file. The setup records neither in its state: both are your files, and `python3 vendor/michtio/laravel-claude-skills/scripts/learnings.py setting off` (what answering "never" at the ask runs) changes the value too. What leaves your machine, and when, is in [PRIVACY.md](../PRIVACY.md).
+
+## Auto-update question
+
+For a plugin install, the `laravel-project-setup` skill asks once whether to turn on auto-update for the pack's marketplace. After your answer, a yes or a no, it runs `python3 vendor/michtio/laravel-claude-skills/scripts/marketplace_autoupdate.py --record-asked <project root>`, which sets `auto_update_asked` under `laravel` (a new profile `{"version": 1, "laravel": {"auto_update_asked": true}}`, or the key merged into yours with every other key kept), and a later run does not ask again. To be asked again, say so on a rerun, or remove the key.
+
+| Key | Values | Default | Effect |
+|---|---|---|---|
+| `auto_update_asked` | `true`, `false` | none (not written until answered) | `true`: the setup skill does not ask about auto-update again. `false` or no key: it asks on the next run. Any other value is refused as an invalid profile (`Invalid profile .ai/skills-profile.json: laravel.auto_update_asked: ...`). `claude-skills:setup` only reads it. |
 
 ## Extra setup steps
 

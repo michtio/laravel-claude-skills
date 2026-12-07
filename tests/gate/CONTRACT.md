@@ -274,3 +274,46 @@ Requirement: R20. Acceptance criterion: AC19. Gate file: `tests/gate/test_ll6_sh
 - Nothing else changes beyond the LL1 edits: the changelog heading stamp and the manifest versions.
 - `--dry-run`: exit 0, prints the version, then one line `would move: <R id> | <title> | <issue url>` per Should it would add (none for a skipped one), and changes no file (the changelog and manifests included).
 - With no Shoulds (no file, no specs, no back-link), `ROADMAP.md` is left alone.
+
+## LL2. Update notice, "just updated" message and auto-update
+
+Requirements: R12, R13, R14, R15, R16. Acceptance criteria: AC11 to AC15. Gate files: `tests/gate/test_ll2_update_notice.py` (AC11, the manifests, the hook entry), `test_ll2_notice_content.py` (AC14), `test_ll2_just_updated.py` (AC15), `test_ll2_autoupdate.py` (AC12), `test_ll2_readme_updates.py` (AC13); shared helpers in `tests/gate/ll2_support.py`. Ported from the Craft pack (`hooks/hooks.json`, `scripts/update-check.sh`, `scripts/marketplace_autoupdate.py`, `scripts/settings_io.py`); the held text is `PRIVACY.md`. Python standard library only, no network: a local release stub on `127.0.0.1`, a temporary `CLAUDE_PLUGIN_DATA`, a temporary `CLAUDE_CONFIG_DIR`.
+
+### 1. Files and names
+
+- `hooks/hooks.json`: valid JSON; `hooks.SessionStart` holds an entry whose `matcher` matches `startup` and whose command hook (`type` `command`) runs `scripts/update-check.sh` through `${CLAUDE_PLUGIN_ROOT}` with an integer `timeout` of at most 5 seconds.
+- `scripts/update-check.sh`: `#!/bin/sh`, POSIX (run as `sh`, `/bin/bash` 3.2 and `dash` with identical output); reads `${CLAUDE_PLUGIN_ROOT}/.claude-plugin/plugin.json` for the installed version, `${CLAUDE_PLUGIN_ROOT}/CHANGELOG.md` for the installed highlights, `${CLAUDE_PLUGIN_ROOT}/scripts/highlights_check.py` for highlight extraction; writes only inside `${CLAUDE_PLUGIN_DATA}`, never inside the plugin root.
+- `scripts/marketplace_autoupdate.py`: `python3 scripts/marketplace_autoupdate.py`, no arguments; the settings file is `$CLAUDE_CONFIG_DIR/settings.json` (default `~/.claude/settings.json`). Exit 0 on success, non-zero on a refusal.
+- `.claude-plugin/plugin.json` and the `laravel-claude-skills` entry of `.claude-plugin/marketplace.json` carry the same `version` (semver `X.Y.Z`, optional `-prerelease`), equal to the top dated `## X.Y.Z - YYYY-MM-DD` CHANGELOG section once one exists.
+
+### 2. Environment names
+
+- `LARAVEL_SKILLS_UPDATE_URL`: overrides the release lookup URL, for tests only; the default is `https://api.github.com/repos/michtio/laravel-claude-skills/releases/latest` (the script text holds it, as `PRIVACY.md` does).
+- Opt-outs (any non-empty value): `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_UPDATES`, `DISABLE_AUTOUPDATER`. They stop the lookup and the update notice only; the "just updated" message still shows.
+- `NO_COLOR` (non-empty): no escape character in the message. `CLAUDE_PROJECT_DIR`: the project whose `vendor/composer/installed.json` is read; when unset, the current directory.
+- Time comes from `date +%s` (a test puts a `date` stub first on `PATH`); the lookup is a plain GET by `curl` with a 3 second limit.
+
+### 3. State files in `${CLAUDE_PLUGIN_DATA}`
+
+- `installed-version`: line 1 is the last seen installed version. Written on the first start (no record: nothing shown) and after the "just updated" message.
+- The lookup cache has a file name the script chooses; the tests use only behavior (request counts at faked times): after a successful lookup no request for 24 hours (a request at 24 hours and one minute), after a failed one none for an hour (a request after an hour and a minute).
+
+### 4. Output (SessionStart, stdout, exit 0 always)
+
+Nothing, or one JSON object. Update notice: `{"systemMessage": <text>, "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": <one line>}}`. "Just updated" alone: `{"systemMessage": <text>}` (no `hookSpecificOutput`: nothing for Claude).
+
+- The context line is exactly `laravel-claude-skills <latest> is available (installed: <installed>). Update with: claude plugin update laravel-claude-skills@laravel-claude-skills`, one line, also when the Composer package is behind.
+- The notice text: one line holding both versions (the title bar); the update command; the release's `### Highlights` bullets (their sentences, from the lookup's `body`); the link `https://github.com/michtio/laravel-claude-skills/releases/tag/v<latest>`; the sponsorship line with `https://github.com/sponsors/michtio` and `https://buymeacoffee.com/michtio`. Nothing from the release body outside the Highlights block. Without a block: the link and the sponsorship line only.
+- When `<project>/vendor/composer/installed.json` (Composer 2 `{"packages": [...]}` or Composer 1 list) holds `michtio/laravel-claude-skills` at a numeric version (a leading `v` allowed) below the latest release, the notice text also holds `composer update michtio/laravel-claude-skills` and `boost:update`. An equal or newer package, a `dev-` version or no file adds nothing.
+- Layout: the text starts on a new line; at least two rule lines made only of `═`, all of one width; escape sequences present without `NO_COLOR` and absent with it; every control and format character of the release body dropped (an escape, U+202E).
+- "Just updated" text: a title line with the installed version, the highlights of the installed CHANGELOG.md section `## <installed> - ...` (its `### Highlights` bullets only), the link `.../releases/tag/v<installed>`, the sponsorship line; the title bar uses Laravel red, 24-bit color `255;45;32` (`38;2;255;45;32` or `48;2;255;45;32`). It shows when `installed-version` holds a version below the installed one, once per version, with no request.
+- Silent and exit 0, inside the hook timeout: no network, a server error, a body that is not JSON, a tag that is no version, a lookup that hangs; an equal or newer installed version; a data folder that cannot be created or written.
+
+### 5. `marketplace_autoupdate.py` (R13)
+
+On a settings file that is a JSON object: sets `extraKnownMarketplaces["laravel-claude-skills"]["autoUpdate"] = true`, keeps an existing `source` of that entry and otherwise adds `{"source": "github", "repo": "michtio/laravel-claude-skills"}`, keeps every other key (other marketplaces and entries, unknown keys, nesting) equal, saves the original bytes first to a file `settings.json.bak*` in the same folder (an earlier backup is never overwritten), writes the new file, exit 0. A missing file is created with the entry (no backup). A file that is not valid JSON or whose top level is not an object: exit non-zero, the output names the file, the file is byte-identical, no backup. An entry that already has `autoUpdate: true` and a `source`: exit 0, file and backups untouched.
+
+### 6. Texts
+
+- `laravel-project-setup` (any Markdown file of the skill): for a plugin install, asks once whether to turn on auto-update for the `laravel-claude-skills` marketplace; on a yes runs `scripts/marketplace_autoupdate.py` (only then); on a no, a manual install or a refusal (invalid JSON) changes nothing and the report gives the `/plugin` steps; names `extraKnownMarketplaces` and `autoUpdate`.
+- README: the update section names each route and what it lacks (section 3 of the test file `test_ll2_readme_updates.py`): plugin (auto-update, the notice at session start, `claude plugin update laravel-claude-skills@laravel-claude-skills`, the opt-out variables) and Composer (`composer update michtio/laravel-claude-skills` then `boost:update`, no notice of its own).

@@ -151,7 +151,11 @@ Add `-a claude-code` to install for Claude Code only (into `.claude/skills/`), a
 
 ## Upgrading
 
-Update the package, rerun the setup, refresh Boost's copies of the skills and guidelines, then check that nothing is left. On DDEV:
+The pack has two halves, and each updates on its own route.
+
+**The plugin (the agents).** Third-party marketplaces have auto-update off by default: the `laravel-project-setup` skill asks once per project whether to turn auto-update on for this marketplace (and records that it asked in `.ai/skills-profile.json`), or turn it on yourself in `/plugin` under Marketplaces. Without auto-update, update with `claude plugin update laravel-claude-skills@laravel-claude-skills`. At session start the plugin checks the latest GitHub release at most once a day (once an hour after a failed check) and, when your plugin is behind, shows a notice with the release's highlights, its link and the update command; after an update it shows the new version's highlights once. The check stays silent without a network and is off when `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_UPDATES` or `DISABLE_AUTOUPDATER` is set (the highlights after an update still show). Only a plugin install gets the notice. What the check sends is in [PRIVACY.md](PRIVACY.md).
+
+**The Composer package (the skills and guidelines).** Composer has no notice of its own: `composer update michtio/laravel-claude-skills` runs when you run it. The plugin's notice also names that update, and `boost:update`, when the project's `vendor/composer/installed.json` holds an older package (a local read, no request), even when the plugin itself is current; without the plugin, nothing tells you a release is out. Update the package, rerun the setup, refresh Boost's copies of the skills and guidelines, then check that nothing is left. On DDEV:
 
 ```sh
 ddev composer update michtio/laravel-claude-skills

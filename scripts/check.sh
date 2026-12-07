@@ -159,8 +159,8 @@ must_fail "changelog self-test (verb subheader, bold lead-in, no final period)" 
 # Issue forms (R6): every skill and agent dropdown lists exactly the pack, and its self-test.
 gate      "issue forms (every skill and agent dropdown lists exactly the pack, plus other)" python3 scripts/forms_check.py
 must_fail "forms self-test (a skill missing from the dropdown)" "missing zz-unlisted-skill" python3 scripts/forms_check.py --root evals/fixtures/forms-stale
-# Learning queue scrub and roadmap matching beyond the locked gate's shapes (evals/selftests).
-gate      "learning queue and roadmap self-tests (evals/selftests)" python3 -m unittest discover -s evals/selftests
+# Learning queue scrub, roadmap matching and the update notice's runner, prerelease and asked-once cases beyond the locked gate's shapes (evals/selftests).
+gate      "learning queue, roadmap and update notice self-tests (evals/selftests)" python3 -m unittest discover -s evals/selftests
 gate      "agent rules pass on evals/fixtures/valid" python3 scripts/agent_budget.py --root evals/fixtures/valid
 gate      "skill rules pass on evals/fixtures/valid" bash scripts/validate-skills.sh --root evals/fixtures/valid
 
