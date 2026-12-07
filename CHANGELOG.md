@@ -97,7 +97,7 @@ All notable changes to this package are documented here, and the package uses [S
 
 ### Skills
 
-- Added `scripts/learnings.py`, which scrubs hand-back learnings into a local queue and posts them as issues only after your yes.
+- Added `scripts/learnings.py`, which scrubs hand-back learnings into a local queue and posts them as issues only after your yes, with the digest of the text you were shown.
 - The `laravel-gated-build` skill now queues each hand-back's learnings and asks once, at the end of a build, whether to report them.
 - Added the `laravel-pitfalls` skill: pitfalls from real reviews, each with its fix, its test and a note on what Boost already covers.
 - Added PHPStan rules for those pitfalls, shipped as `extension.neon`.

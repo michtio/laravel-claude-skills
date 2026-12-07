@@ -1,5 +1,5 @@
 """scripts/release_shoulds.py: an issue url counts as listed in ROADMAP.md only as a whole url (`issues/1` is not
-listed by `issues/12`), a CRLF ROADMAP.md keeps its line endings, and a symlinked ROADMAP.md is refused.
+listed by `issues/12`) and one followed by a full stop that ends a sentence is listed, a CRLF ROADMAP.md keeps its line endings, and a symlinked ROADMAP.md is refused.
 
 Each case was red against the first version of the script. It runs the script directly in a temporary root.
 
@@ -49,6 +49,18 @@ class RoadmapIssueMatching(unittest.TestCase):
         proc = self.plan(ROADMAP.encode())
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(self.out.read_text(), "")
+
+    def test_a_url_that_ends_a_sentence_counts_as_listed(self):
+        self.shoulds.write_text(f"R5 | Old | {ISSUES}/12\n")
+        proc = self.plan(f"# Roadmap\n\nTracked in {ISSUES}/12.\n".encode())
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.out.read_text(), "")
+
+    def test_a_full_stop_that_continues_the_url_is_another_url(self):
+        self.shoulds.write_text(f"R5 | Old | {ISSUES}/12\n")
+        proc = self.plan(f"# Roadmap\n\nTracked in {ISSUES}/12.5 only.\n".encode())
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn(f"{ISSUES}/12 | 1.0.0 |", self.out.read_text())
 
     def test_a_crlf_roadmap_keeps_crlf_on_every_line(self):
         proc = self.plan(ROADMAP.replace("\n", "\r\n").encode())

@@ -11,7 +11,8 @@ this pack, and touches the network only through `gh` in `post --yes`.
     python3 scripts/learnings.py [--project DIR] list
     python3 scripts/learnings.py [--project DIR] render [ID ...]
     python3 scripts/learnings.py [--project DIR] clear [ID ...]
-    python3 scripts/learnings.py [--project DIR] post [--yes] [--comment ID=NUMBER ...] [ID ...]
+    python3 scripts/learnings.py [--project DIR] post [--yes --confirm DIGEST] [--comment ID=NUMBER ...]
+                                                     [--fill 'ID:HEADING=TEXT' ...] [ID ...]
     python3 scripts/learnings.py [--project DIR] setting [report|off]
 
 add      Reads the text (from stdin when it is `-`), scrubs it (absolute, home and Windows paths, domains, URLs outside
@@ -24,11 +25,18 @@ list     One line per queued entry (id, time, agent, text), then a count.
 render   Each entry (or only the given ids) as an issue, with the field labels
          of .github/ISSUE_TEMPLATE/learning.yml as headings, in its order.
 post     Without --yes: prints the full text of every issue and comment it
-         would post, posts nothing and exits 2. With --yes, after `gh auth
-         status`: one issue per entry, or a comment on the issue NUMBER that
-         --comment names for it, in michtio/laravel-claude-skills; each posted
-         entry leaves the queue. Without an authenticated gh it posts nothing
-         and prints a prefilled issue link instead.
+         would post and the digest of that text, posts nothing and exits 2.
+         While a `<fill in: ...>` placeholder remains it says so; --fill sets
+         a field (Pack version, Laravel version, Boost version, What was
+         expected, Evidence) for an entry, or for every entry with `*` as the
+         ID; the text is scrubbed like a queued learning.
+         --yes needs --confirm DIGEST: it posts only when DIGEST is the digest
+         of the text it would post now, else it refuses and posts nothing.
+         Then, after `gh auth status`: one issue per entry, or a comment on
+         the issue NUMBER that --comment names for it, in
+         michtio/laravel-claude-skills; each posted entry leaves the queue.
+         Without an authenticated gh it posts nothing and prints a prefilled
+         issue link instead.
 clear    Removes the given ids, every entry when none are given.
 setting  Prints `laravel.pack_learnings` from .ai/skills-profile.json, or
          writes `report` or `off` there, keeping every other key.
@@ -58,6 +66,9 @@ PROFILE_REL = Path(".ai") / "skills-profile.json"
 SETTINGS = ("report", "off")
 HEADINGS = ["Pack version", "Laravel version", "Boost version", "Skill or agent", "What happened",
             "What was expected", "Evidence", "Scrub note"]
+# The fields a `<fill in: ...>` placeholder can stand in, which `post --fill` sets.
+FILLABLE = ("Pack version", "Laravel version", "Boost version", "What was expected", "Evidence")
+PLACEHOLDER = "<fill in:"
 NEW_ISSUE = f"https://github.com/{PACK_REPO}/issues/new?template=learning.yml"
 MAX_TEXT = 1500
 MAX_LINK = 2000
@@ -87,7 +98,18 @@ SECRET_PATTERNS = [
     (re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}\b"), "<secret>"),
     (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"), "<secret>"),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"), "<secret>"),
-    (re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"), "<secret>"),
+    # provider prefixes: Stripe-style (sk_, pk_, rk_, with live or test), webhook secrets, GitLab, npm, Shopify,
+    # Google, SendGrid, Hugging Face, DigitalOcean
+    (re.compile(r"\b(?:sk|pk|rk)_(?:live_|test_)?[A-Za-z0-9]{12,}"), "<secret>"),
+    (re.compile(r"\bwhsec_[A-Za-z0-9+/=]{12,}"), "<secret>"),
+    (re.compile(r"\bglpat-[A-Za-z0-9_-]{16,}"), "<secret>"),
+    (re.compile(r"\bnpm_[A-Za-z0-9]{20,}"), "<secret>"),
+    (re.compile(r"\bshp(?:at|ss|ca|pa)_[A-Za-z0-9]{16,}"), "<secret>"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"), "<secret>"),
+    (re.compile(r"\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}"), "<secret>"),
+    (re.compile(r"\bhf_[A-Za-z0-9]{20,}"), "<secret>"),
+    (re.compile(r"\bdop_v1_[a-f0-9]{32,}"), "<secret>"),
+    (re.compile(r"\bxox[abprse]-[A-Za-z0-9-]{10,}"), "<secret>"),
     (re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"), "<secret>"),
     (re.compile(r"\bbase64:[A-Za-z0-9+/]{20,}={0,2}"), "<secret>"),
     (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), "<secret>"),
@@ -96,6 +118,11 @@ SECRET_PATTERNS = [
     # long mixed strings of letters and digits (base64 keys, signed tokens)
     (re.compile(r"\b(?=[A-Za-z0-9+/_-]*[0-9])(?=[A-Za-z0-9+/_-]*[A-Z])(?=[A-Za-z0-9+/_-]*[a-z])"
                 r"[A-Za-z0-9+/_-]{32,}={0,2}"), "<secret>"),
+    # a short key-like prefix (`key-`, `live_`, `tok_`) before a run of 20+ letters and digits with a digit in it
+    (re.compile(r"\b[A-Za-z]{2,10}[_-](?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{20,}\b"), "<secret>"),
+    # any other run of 32+ letters, digits, `_` and `-` with at least 4 digits (a lowercase key, a UUID); pack
+    # file and test names have fewer digits, so they stay
+    (re.compile(r"(?<![\w-])(?=(?:[A-Za-z_-]*[0-9]){4})[A-Za-z0-9_-]{32,}(?![\w-])"), "<secret>"),
 ]
 
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
@@ -104,7 +131,17 @@ URL = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s<>'\"`)\]]*", re.I)
 SCP_REMOTE = re.compile(r"\b[\w.-]+@[\w.-]+:[^\s'\"`<>]+")
 IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?![\w.])")
 DOMAIN = re.compile(r"(?<![\w@./-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+(?:" + TLDS + r")(?!\.?[\w-])", re.I)
-WIN_PATH = re.compile(r"(?<![\w])[A-Za-z]:\\(?:Users\\[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+){0,3}\\)?[^\s'\"`<>|]*")
+# A Windows drive path, with backslashes or forward slashes (C:\\Users\\x, C:/Users/x).
+WIN_PATH = re.compile(r"(?<![\w])[A-Za-z]:[\\/](?:Users[\\/][A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+){0,3}[\\/])?"
+                      r"[^\s'\"`<>|]*")
+# A UNC path (\\\\server\\share\\file) or its forward-slash form (//server/share/file): the host goes with it.
+UNC_PATH = re.compile(r"(?<![\w\\/:])(?:\\\\[A-Za-z0-9._$-]+\\|//[A-Za-z0-9._$-]+/)[^\s'\"`<>|]*")
+# IPv6: eight groups, or a compressed form with `::` (link-local fe80::1%eth0, ::1, ::ffff:10.0.0.1).
+# A match must hold a digit, so `Bad::add` (a PHP static call on hex-like names) stays.
+_H = r"[0-9A-Fa-f]{1,4}"
+IPV6 = re.compile(r"(?<![\w:.])(?:(?:" + _H + r":){7}" + _H + r"|(?:" + _H + r":){1,7}:(?:" + _H + r"(?::" + _H +
+                  r"){0,6})?|::" + _H + r"(?::" + _H + r"){0,6})(?:(?<=:)\d{1,3}(?:\.\d{1,3}){3}|\.\d{1,3}(?:\.\d{1,3}){2})?"
+                  r"(?:%[\w.]+)?(?![\w:])")
 # A home directory whose user name holds spaces: the name and the path after it go together.
 HOME_SPACED = re.compile(r"(?<![\w.:/<>-])/(?:Users|home)/[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+){1,3}/[^\s'\"`<>|,;)]*")
 HOME_PATH = re.compile(r"(?<![\w/])~/[^\s'\"`<>|,;)]*")
@@ -191,10 +228,18 @@ def scrub(text: str) -> tuple:
     if EMAIL.search(out):
         note("email addresses")
         out = EMAIL.sub("<email>", out)
-    for pat in (HOME_SPACED, WIN_PATH, HOME_PATH, ABS_PATH):
+    for pat in (HOME_SPACED, UNC_PATH, WIN_PATH, HOME_PATH, ABS_PATH):
         if pat.search(out):
             note("absolute paths")
             out = pat.sub(lambda m: _path_tail(m.group(0)), out)
+
+    def ipv6(m: re.Match) -> str:
+        if not re.search(r"\d", m.group(0)):
+            return m.group(0)
+        note("IP addresses")
+        return "<ip>"
+
+    out = IPV6.sub(ipv6, out)
     if IPV4.search(out):
         note("IP addresses")
         out = IPV4.sub("<ip>", out)
@@ -430,7 +475,24 @@ def title_of(e: dict) -> str:
     return "[Learning] " + (text[:70].rstrip() + ("..." if len(text) > 70 else ""))
 
 
-def body_of(e: dict, known: dict) -> str:
+def pack_names() -> set:
+    """The names the `Skill or agent` field may carry: the pack's skills and agents, and `other`."""
+    agents = PACK / "agents"
+    names = {p.stem for p in agents.glob("*.md")} if agents.is_dir() else set()
+    return pack_skills() | names | {"other"}
+
+
+def agent_of(e: dict) -> str:
+    """The entry's skill or agent when it is one of the pack's (a plugin prefix dropped), else `other`.
+
+    A queue line edited by hand can hold anything there; only a pack name reaches a posted body.
+    """
+    agent = str(e.get("agent") or "")
+    agent = agent.split(":", 1)[1] if agent.startswith("laravel-claude-skills:") else agent
+    return agent if agent in pack_names() else "other"
+
+
+def body_of(e: dict, known: dict, fills: dict = None) -> str:
     """The issue body: one `### <heading>` section per field of learning.yml, in its order."""
     text = e.get("text", "")
     removed = e.get("scrubbed") or []
@@ -442,12 +504,13 @@ def body_of(e: dict, known: dict) -> str:
         "<fill in: a documentation URL, a source path at a version, a probe or a failing test>"
     fields = dict(known)
     fields.update({
-        "Skill or agent": e.get("agent") or "other",
+        "Skill or agent": agent_of(e),
         "What happened": text,
         "What was expected": "<fill in: what the skill or agent should have done>",
         "Evidence": evidence,
         "Scrub note": note,
     })
+    fields.update(fills or {})
     lines = []
     for heading in HEADINGS:
         lines += [f"### {heading}", "", fields[heading], ""]
@@ -474,8 +537,57 @@ def cmd_render(project: Path, ids: list) -> int:
 # posting
 # ----------------------------------------------------------------------------
 
-def comment_body(e: dict, known: dict) -> str:
-    return "Another report of this, from a session's learning:\n\n" + body_of(e, known)
+def comment_body(e: dict, known: dict, fills: dict = None) -> str:
+    return "Another report of this, from a session's learning:\n\n" + body_of(e, known, fills)
+
+
+def parse_fills(items: list, queued: set) -> dict:
+    """`ID:HEADING=TEXT` items as {id or `*`: {heading: scrubbed text}}, and the kinds the scrub removed."""
+    fills: dict = {}
+    removed: list = []
+    for item in items:
+        m = re.fullmatch(r"([^:=\s]+):([^=]+)=(.*)", item, re.S)
+        if not m:
+            raise Refusal(f"--fill takes 'ID:HEADING=TEXT', not {item!r}. Nothing was posted.")
+        eid, heading, text = m.group(1), m.group(2).strip(), m.group(3)
+        if eid != "*" and eid not in queued:
+            raise Refusal(f"--fill names {eid}, which is not queued. Nothing was posted.")
+        if heading not in FILLABLE:
+            raise Refusal(f"--fill can set {', '.join(FILLABLE)}, not {heading!r}. Nothing was posted.")
+        clean, kinds = scrub(text)
+        if not clean or PLACEHOLDER in clean:
+            raise Refusal(f"--fill for {eid} {heading} is empty after the scrub. Nothing was posted.")
+        fills.setdefault(eid, {})[heading] = clean
+        removed += [k for k in kinds if k not in removed]
+    return fills, removed
+
+
+def planned(selected: list, targets: dict, known: dict, fills: dict) -> list:
+    """What `post` would send, in order: (id, kind, target, title, body)."""
+    plan = []
+    for e in selected:
+        eid = e.get("id")
+        own = {**fills.get("*", {}), **fills.get(eid, {})}
+        if eid in targets:
+            plan.append((eid, "comment", targets[eid], "", comment_body(e, known, own)))
+        else:
+            plan.append((eid, "issue", "", title_of(e), body_of(e, known, own)))
+    return plan
+
+
+def digest_of(plan: list) -> str:
+    """The digest of the exact text to be posted: any change to an id, a target, a title or a body changes it."""
+    return hashlib.sha256(json.dumps(plan, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+
+
+def placeholders(plan: list) -> list:
+    """`<id> <heading>` for each field still holding a `<fill in: ...>` placeholder."""
+    found = []
+    for eid, _kind, _target, _title, body in plan:
+        for heading, value in re.findall(r"(?ms)^### (.+?)\n\n(.*?)(?=^### |\Z)", body):
+            if PLACEHOLDER in value:
+                found.append(f"{eid} {heading}")
+    return found
 
 
 def run_gh(args: list):
@@ -491,7 +603,7 @@ def prefilled_link(e: dict) -> str:
     return longer if len(longer) <= MAX_LINK else link
 
 
-def cmd_post(project: Path, ids: list, comments: list, yes: bool) -> int:
+def cmd_post(project: Path, ids: list, comments: list, yes: bool, confirm=None, fill_items=None) -> int:
     current = setting(project)
     if current == "off":
         raise Refusal("pack_learnings is off in .ai/skills-profile.json: nothing is posted. "
@@ -513,6 +625,9 @@ def cmd_post(project: Path, ids: list, comments: list, yes: bool) -> int:
         if m.group(1) not in queued:
             raise Refusal(f"--comment names {m.group(1)}, which is not queued. Nothing was posted.")
         targets[m.group(1)] = m.group(2)
+    if confirm is not None and not yes:
+        raise Refusal("--confirm goes with --yes. Nothing was posted.")
+    fills, fill_removed = parse_fills(fill_items or [], queued)
     unknown = [i for i in ids if i not in queued]
     if unknown:
         raise Refusal("not queued: " + ", ".join(unknown) + ". Nothing was posted.")
@@ -522,21 +637,39 @@ def cmd_post(project: Path, ids: list, comments: list, yes: bool) -> int:
         print("no learnings queued; nothing to post")
         return 0
     known = versions(project)
+    if fill_removed:
+        for e in selected:
+            e["scrubbed"] = list(dict.fromkeys([*(e.get("scrubbed") or []), *fill_removed]))
+    plan = planned(selected, targets, known, fills)
+    missing = placeholders(plan)
+    digest = digest_of(plan)
 
     if not yes:
-        for e in selected:
-            eid = e.get("id")
-            if eid in targets:
-                print(f"=== {eid}: comment on {PACK_REPO}#{targets[eid]} ===")
-                print(comment_body(e, known))
+        for eid, kind, target, title, body in plan:
+            if kind == "comment":
+                print(f"=== {eid}: comment on {PACK_REPO}#{target} ===")
+                print(body)
             else:
                 print(f"=== {eid}: new issue in {PACK_REPO} ===")
-                print(f"Title: {title_of(e)}")
+                print(f"Title: {title}")
                 print()
-                print(body_of(e, known))
-        print(f"Nothing posted. {len(selected)} item(s) shown above; post them only after a yes in the user's "
-              "own message, with --yes.")
+                print(body)
+        print(f"Nothing posted. {len(selected)} item(s) shown above.")
+        if missing:
+            print("Placeholders remain; fill each with --fill 'ID:HEADING=TEXT' and show the text again before "
+                  "asking: " + ", ".join(missing))
+        print(f"Digest: {digest}")
+        print("Post them only after a yes in the user's own message to this text, with the same arguments and "
+              f"--yes --confirm {digest}.")
         return 2
+
+    if confirm is None:
+        raise Refusal("--yes needs --confirm with the digest the preview printed for this exact text, which the "
+                      "person said yes to. Nothing was posted.")
+    if confirm != digest:
+        raise Refusal(f"--confirm {confirm} is not the digest of the text that would be posted now ({digest}): "
+                      "the queue, the ids, the comments or the fills changed since the preview. Show the text "
+                      "again and ask. Nothing was posted.")
 
     auth = run_gh(["auth", "status"])
     if auth is None or auth.returncode != 0:
@@ -551,12 +684,11 @@ def cmd_post(project: Path, ids: list, comments: list, yes: bool) -> int:
         return 1
 
     failed = 0
-    for e in selected:
-        eid = e.get("id")
-        if eid in targets:
-            proc = run_gh(["issue", "comment", targets[eid], "--repo", PACK_REPO, "--body", comment_body(e, known)])
+    for eid, kind, target, title, body in plan:
+        if kind == "comment":
+            proc = run_gh(["issue", "comment", target, "--repo", PACK_REPO, "--body", body])
         else:
-            proc = run_gh(["issue", "create", "--repo", PACK_REPO, "--title", title_of(e), "--body", body_of(e, known)])
+            proc = run_gh(["issue", "create", "--repo", PACK_REPO, "--title", title, "--body", body])
         if proc is None or proc.returncode != 0:
             failed += 1
             reason = (proc.stderr or proc.stdout).strip() if proc is not None else "gh could not run"
@@ -593,6 +725,9 @@ def main(argv=None) -> int:
     c.add_argument("ids", nargs="*")
     p = sub.add_parser("post", help="show, or with --yes post, the queued learnings")
     p.add_argument("--yes", action="store_true", help="post: the user said yes to the text shown")
+    p.add_argument("--confirm", metavar="DIGEST", help="with --yes: the digest the preview printed for that text")
+    p.add_argument("--fill", action="append", default=[], metavar="ID:HEADING=TEXT",
+                   help="set a placeholder field for an entry, or for every entry with * (repeatable)")
     p.add_argument("--comment", action="append", default=[], metavar="ID=NUMBER",
                    help="comment on issue NUMBER instead of filing a new issue for ID (repeatable)")
     p.add_argument("ids", nargs="*")
@@ -608,7 +743,7 @@ def main(argv=None) -> int:
         if args.cmd == "render":
             return cmd_render(project, args.ids)
         if args.cmd == "post":
-            return cmd_post(project, args.ids, args.comment, args.yes)
+            return cmd_post(project, args.ids, args.comment, args.yes, args.confirm, args.fill)
         if args.cmd == "setting":
             return cmd_setting(project, args.value)
         return cmd_clear(project, args.ids)
