@@ -103,8 +103,11 @@ def listed_shoulds(path: Path) -> list:
 
 
 def listed(url: str, text: str) -> bool:
-    """Whether the issue url occurs in the text as a whole url (`issues/1` is not `issues/12`)."""
-    return re.search(re.escape(url) + r"(?![\w/#.-])", text) is not None
+    """Whether the issue url occurs in the text as a whole url (`issues/1` is not `issues/12`).
+
+    A full stop that ends a sentence (`.../issues/12.`) still counts; one that continues the url does not.
+    """
+    return re.search(re.escape(url) + r"(?![\w/#-])(?!\.[\w/#-])", text) is not None
 
 
 def new_roadmap(roadmap: str, moves: list, version: str) -> str:
