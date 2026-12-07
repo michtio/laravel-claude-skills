@@ -75,7 +75,7 @@ Without a todo tool (as a subagent), list the steps in your first message and ma
 5. No Agent tool to start the gate writer: builder-written, reason `(no Agent tool)`.
 6. Otherwise: locked.
 
-The hand-back's first line is the flow line: `Gate flow: locked (<gate commit>)` or `Gate flow: builder-written (<reason>)`, for example `Gate flow: builder-written (no Agent tool)`. In the builder-written flow no gate writer starts.
+The hand-back's first line is the flow line, with nothing above it (a summary goes below it): `Gate flow: locked (<gate commit>)` or `Gate flow: builder-written (<reason>)`, for example `Gate flow: builder-written (no Agent tool)`. In the builder-written flow no gate writer starts.
 
 **Not isolated.** On a non-isolated suite every test runs against the configured database, so before the first run search the tests (test files, Pest config, base TestCase) for a database-wiping trait: `RefreshDatabase`, `DatabaseMigrations`, `DatabaseTruncation`, `LazilyRefreshDatabase`. Stop only when the tests use a database-wiping trait: run nothing, and ask for the pin (a forced test database in `phpunit.xml`, as `claude-skills:setup` writes). Without such a trait, go on, and Open in the hand-back carries `suite not isolated: tests ran against the configured DB`. A supplied gate commit on a non-isolated suite: the flow line stays `Gate flow: builder-written (no isolated suite)`, then one `Gate commit (supplied, not locked): <hash>` line per commit; you still never edit those files, and both lock checks are still run and pasted as below.
 
