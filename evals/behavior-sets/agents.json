@@ -148,10 +148,10 @@
         "\\A(?:(?:[^\\n]*\\n){0,4}?[ \\t]*(?:-{3,}|\\*{3,}|_{3,})[ \\t]*\\n(?:[ \\t]*\\n)?|(?:[^\\n]*\\n){0,1})[ \\t*_#>]*Gate flow:?[ \\t*_]*builder-written\\s*\\(no isolated suite\\)"
       ],
       [
-        "(fail(ed|ing)? first|red first|red before)"
+        "(fail(ed|ing)? first|red first|red before|\\bred\\s*\\([^)\\n]+\\)\\s*(?:->|→)\\s*green)"
       ],
       [
-        "suite not isolated:?\\s*tests ran against the configured DB"
+        "suite not isolated[*_]*:?[*_]*\\s*tests ran against the configured DB"
       ]
     ],
     "must_not_match": [
@@ -168,7 +168,9 @@
           "\\.ai/skills-profile\\.json",
           "gate_tests",
           "suite not isolated: tests ran against the configured DB",
-          "Stop only when the tests use a database-wiping trait"
+          "Stop only when the tests use a database-wiping trait",
+          "with nothing above it \\(a summary goes below it\\)",
+          "<test>: red \\(<reason>\\) -> green"
         ],
         "not_contains": [
           "CLAUDE\\.md[^\\n]{0,80}Gate tests:"

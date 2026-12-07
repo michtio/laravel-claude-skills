@@ -7,6 +7,7 @@ a wrong run still fails.
 - gated-build-trusted: the template's `Confirmed:` line carries the trust check's `(trusted)` mark; a report without
   it fails.
 - builder-no-isolation: the hand-back may follow a short preamble and a `---` rule, never a long one or plain prose;
+  the builder's own `Tests: <test>: red (<reason>) -> green` line proves a test failed first;
   the `suite not isolated` Open line is required.
 - debugger-hypotheses: the kept/rejected cell is exactly `kept` or `rejected`, as the agent's template says.
 
@@ -134,6 +135,14 @@ class CaseScoring(unittest.TestCase):
                            ("no open line", handback.replace("Open: suite not isolated: tests ran against the configured DB\n", ""))):
             with self.subTest(report=name):
                 self.assertNotEqual(self.score("builder-no-isolation", text), [])
+
+    def test_the_no_isolation_case_reads_the_builders_own_red_to_green_line(self):
+        template = ("Gate flow: builder-written (no isolated suite)\n"
+                    "Tests: it greets Ada: red (missing app/Services/GreetingService.php) -> green\n"
+                    "Open: suite not isolated: tests ran against the configured DB\n")
+        self.assertEqual(self.score("builder-no-isolation", template), [])
+        green_only = template.replace("red (missing app/Services/GreetingService.php) -> green", "green")
+        self.assertTrue(any("red" in f for f in self.score("builder-no-isolation", green_only)))
 
     def test_the_debugger_case_keeps_the_kept_cell_exact(self):
         sample = (REPO / "evals/fixtures/release-samples/debugger-hypotheses/pass.md").read_text(encoding="utf-8")
