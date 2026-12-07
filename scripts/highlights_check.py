@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Check the `### Highlights` block and the entries of every changelog section from 1.0.0 on.
+"""Check the `### Highlights` block and the entries of every changelog section from 1.0.0 on, and print the block
+for the update notice.
 
     python3 scripts/highlights_check.py [CHANGELOG ...]
     python3 scripts/highlights_check.py --entries [CHANGELOG ...]
     python3 scripts/highlights_check.py --version X.Y.Z [CHANGELOG]
+    python3 scripts/highlights_check.py --extract X.Y.Z [CHANGELOG]
+    python3 scripts/highlights_check.py --extract-release < release.json
 
 The block is the first `###` subsection of a `## X.Y.Z - ...` section (prose before it is allowed; a prerelease
 suffix such as 1.0.0-beta.1 is allowed) and runs to the next heading or to the first blank line after its first
@@ -42,11 +45,19 @@ An entry is a `- ` line at column 0: one sentence, optionally followed by one sp
 Installation and updates, plus each `- ` line between `<!-- changelog-domains -->` and
 `<!-- /changelog-domains -->` in docs/contributing.md next to this script's directory.
 
-Proved by tests/gate/test_ll1_highlights_block.py and tests/gate/test_ll1_changelog_entries.py. Ported from
+--extract prints the highlights of one changelog section and --extract-release those of the `body` of a
+GitHub release JSON on stdin (scripts/update-check.sh shows them to the user). Every character whose Unicode
+category is Cc, Cf, Zl or Zp is dropped first, so nothing that moves the cursor, hides or reorders text gets
+through; then each bullet that passes the sentence rules prints as `<Prefix>: <sentence>`, at most four,
+UTF-8 in any locale. Nothing prints when there is no block; both always exit 0 on a readable input.
+
+Proved by tests/gate/test_ll1_highlights_block.py and tests/gate/test_ll1_changelog_entries.py (the checks) and the
+tests/gate/test_ll2_*.py update-notice tests (the extraction). Ported from
 craftcms-claude-skills (scripts/highlights_check.py). Python 3.9+, standard library only.
 """
 from __future__ import annotations
 
+import json
 import re
 import sys
 import unicodedata
@@ -82,7 +93,8 @@ FILE_NAME = re.compile(r"\.(?:md|sh|py|json|yml)$", re.I)
 PLAIN_SLASH = "and/or"
 WORD_EDGES = ".,;:!?()[]{}\"'"
 
-USAGE = "usage: highlights_check.py [CHANGELOG ...] | --entries [CHANGELOG ...] | --version X.Y.Z [CHANGELOG]"
+USAGE = ("usage: highlights_check.py [CHANGELOG ...] | --entries [CHANGELOG ...] | --version X.Y.Z [CHANGELOG]"
+         " | --extract X.Y.Z [CHANGELOG] | --extract-release")
 
 
 def numeric(version: str) -> tuple[int, ...]:
@@ -270,6 +282,17 @@ def entries_errors(body: list[str], domains: frozenset[str]) -> list[tuple[str, 
     return errors
 
 
+def shown(body: list[str]) -> list[str]:
+    """The highlights to show: `<Prefix>: <sentence>` for each valid bullet after cleaning, at most four."""
+    lines = block([clean(line) for line in body])
+    out: list[str] = []
+    for line in lines or []:
+        match = BULLET.match(line)
+        if match and not sentence_errors(match.group(2)):
+            out.append(f"{match.group(1)}: {match.group(2)}")
+        if len(out) == MAX_BULLETS:
+            break
+    return out
 
 
 def read(path: Path) -> str | None:
@@ -280,6 +303,10 @@ def read(path: Path) -> str | None:
         return None
 
 
+def write_lines(lines: list[str]) -> None:
+    """lines as UTF-8 whatever the locale (LC_ALL=C included)."""
+    if lines:
+        sys.stdout.buffer.write(("\n".join(lines) + "\n").encode("utf-8"))
 
 
 def check_all(path: Path, entries: bool = False) -> int:
@@ -321,8 +348,26 @@ def check_version(path: Path, version: str) -> int:
     return 1 if errors else 0
 
 
+def extract_version(path: Path, version: str) -> int:
+    try:
+        text = path.read_bytes().decode("utf-8", "replace")
+    except OSError as exc:
+        print(f"{path}: cannot read ({exc})", file=sys.stderr)
+        return 2
+    bodies = [body for v, body in sections(text) if v == version]
+    write_lines(shown(bodies[0]) if bodies else [])
+    return 0
 
 
+def extract_release() -> int:
+    try:
+        release = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
+    except ValueError:
+        return 0
+    body = release.get("body") if isinstance(release, dict) else None
+    if isinstance(body, str):
+        write_lines(shown(split_lines(body)))
+    return 0
 
 
 def version_and_path(argv: list[str]) -> tuple[str, Path] | None:
@@ -338,12 +383,14 @@ def main(argv: list[str]) -> int:
         return max((check_all(Path(arg)) for arg in argv or ["CHANGELOG.md"]), default=0)
     if option == "--entries":
         return max(check_all(Path(arg), entries=True) for arg in argv[1:] or ["CHANGELOG.md"])
-    parsed = version_and_path(argv) if option == "--version" else None
+    if option == "--extract-release" and len(argv) == 1:
+        return extract_release()
+    parsed = version_and_path(argv) if option in ("--version", "--extract") else None
     if parsed is None:
         print(USAGE, file=sys.stderr)
         return 2
     version, path = parsed
-    return check_version(path, version)
+    return check_version(path, version) if option == "--version" else extract_version(path, version)
 
 
 if __name__ == "__main__":
