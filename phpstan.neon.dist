@@ -1,0 +1,11 @@
+# The type check of the pack's own src/ (Larastan at level 8), run in CI by
+# `vendor/bin/phpstan analyse`. It has no baseline: every error it reports is fixed in src/.
+# The unused-public-code check stays separate, in phpstan-dead-code.neon.
+includes:
+    - vendor/larastan/larastan/extension.neon
+    - extension.neon
+
+parameters:
+    level: 8
+    paths:
+        - src

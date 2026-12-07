@@ -29,6 +29,12 @@ use Michtio\LaravelClaudeSkills\Setup\Planners\Planner;
  * time from the files actually written (stateAfter()), so an aborted run never
  * records a file it did not write.
  *
+ * Under `--yes` the command takes withoutReplacing(): a change that replaces a file
+ * of the project's (one marked edited by hand) is held back unless `--replace` names
+ * its path. A file the setup writes as a whole is then left as it is; a file it
+ * merges into (the PHPUnit file) gets its merge with the project's own values kept.
+ * Merges that replace nothing (composer.json `scripts.test`, missing pins) still apply.
+ *
  * Extra steps from the profile are planned when the state has no record of a step
  * with the same name and command; they run last and are recorded once they ran.
  * The records of steps no longer in the profile are dropped when the state is
@@ -132,7 +138,7 @@ final class SetupPlan
                 $file->current !== null && $file->foreignNote !== null => [$file->path.': '.$file->foreignNote],
                 default => [],
             };
-            $changes[] = new FileChange($file->path, $file->current, $file->desired, $handEdited, $notes, $file->desiredFingerprint, $file->executable);
+            $changes[] = new FileChange($file->path, $file->current, $file->desired, $handEdited, $notes, $file->desiredFingerprint, $file->executable, $handEdited ? $file->ownKept : null);
         }
 
         $pending = array_values(array_filter(
@@ -170,6 +176,88 @@ final class SetupPlan
         }
 
         return new self($changes, $notices, $settled, $state->files, $actions, $pending, $kept, $profileSteps, $keepStepOrder);
+    }
+
+    /**
+     * The plan a `--yes` run applies, and the changes it leaves: each change that
+     * replaces a file of the project's (edited by hand) and whose path $replace does
+     * not name is held back. A file the setup merges into gets its merge with the
+     * project's own values instead (FileChange::$ownKept), recorded as it was before so
+     * it stays the project's; any other is left out, its earlier record kept, and
+     * returned so the run can report it. The state file change is computed again for
+     * the changes that remain.
+     *
+     * @param list<string> $replace The paths `--replace` names.
+     * @param string|null $currentState The state file as it is now, null when it does not exist.
+     * @return array{0: self, 1: list<FileChange>}
+     * @author michtio
+     */
+    public function withoutReplacing(array $replace, ?string $currentState): array
+    {
+        $changes = [];
+        $left = [];
+        $settled = $this->settled;
+
+        foreach ($this->changes as $change) {
+            if ($change->path === SetupState::PATH) {
+                continue;
+            }
+
+            if (! $change->handEdited || in_array($change->path, $replace, true)) {
+                $changes[] = $change;
+
+                continue;
+            }
+
+            if ($change->ownKept !== null && $change->before !== null && self::normalise($change->ownKept) !== self::normalise($change->before)) {
+                $changes[] = new FileChange(
+                    $change->path,
+                    $change->before,
+                    $change->ownKept,
+                    false,
+                    [$change->path.': --yes keeps the values you set and adds only what is missing; rerun with --replace='.$change->path.' to write the setup\'s values.'],
+                    $this->previous[$change->path] ?? null,
+                    $change->executable,
+                );
+
+                continue;
+            }
+
+            $left[] = $change;
+
+            if (isset($this->previous[$change->path])) {
+                $settled[$change->path] = $this->previous[$change->path];
+            }
+        }
+
+        $plan = new self($changes, $this->notices, $settled, $this->previous, $this->actions, $this->steps, $this->keptSteps, $this->profileSteps, $this->keepStepOrder);
+        $state = $plan->stateAfter(array_map(static fn (FileChange $change): string => $change->path, $changes), $this->steps);
+
+        if ($currentState === null || self::normalise($currentState) !== self::normalise($state)) {
+            $changes[] = new FileChange(SetupState::PATH, $currentState, $state);
+        }
+
+        return [new self($changes, $this->notices, $settled, $this->previous, $this->actions, $this->steps, $this->keptSteps, $this->profileSteps, $this->keepStepOrder), $left];
+    }
+
+    /**
+     * This plan with extra file changes shown and applied before the state file change.
+     * They carry no fingerprint, so the state never records them: they are merges into
+     * files the project owns (PackLearnings), planned only by the run that asks for them.
+     *
+     * @param list<FileChange> $extra
+     * @author michtio
+     */
+    public function withChanges(array $extra): self
+    {
+        if ($extra === []) {
+            return $this;
+        }
+
+        $files = array_values(array_filter($this->changes, static fn (FileChange $change): bool => $change->path !== SetupState::PATH));
+        $state = array_values(array_filter($this->changes, static fn (FileChange $change): bool => $change->path === SetupState::PATH));
+
+        return new self([...$files, ...$extra, ...$state], $this->notices, $this->settled, $this->previous, $this->actions, $this->steps, $this->keptSteps, $this->profileSteps, $this->keepStepOrder);
     }
 
     /**
@@ -269,7 +357,7 @@ final class SetupPlan
      */
     private static function isHandEdited(PlannedFile $file, ?string $previous): bool
     {
-        if ($file->current === null || $file->currentFingerprint === null || $file->foreignNote !== null) {
+        if ($file->merged || $file->current === null || $file->currentFingerprint === null || $file->foreignNote !== null) {
             return false;
         }
 

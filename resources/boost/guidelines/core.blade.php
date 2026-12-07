@@ -31,7 +31,7 @@ This project follows a house style on top of PSR-12 and Pint. It applies to ever
 - `@author` on classes and methods only, never on properties or constants. Use the author line the project already uses, the same in every file.
 - Section headers: group class members under comment headers with a `=========` rule line, in this order: Constants, Properties, Public Methods, Protected Methods, Private Methods. Leave out a section with no members.
 - Method chaining: never mix single-line and multi-line chaining in one chain. A chain that fits on one line stays on one line; otherwise put every call on its own line.
-- Naming: events are named by tense, after what happens (`UserRegistering` before, `UserRegistered` after); listeners are named by the action they take, with a `Listener` suffix (`SendWelcomeMailListener`).
+- Naming: events are named by tense, after what happens (`UserRegistering` before, `UserRegistered` after); listeners are named by the action they take, with a `Listener` suffix (`SendWelcomeMailListener`). These naming rules apply to new names: a public name a spec fixes or a release ships is renamed only through the spec, never as a review finding.
 
 ```php
 <?php
@@ -72,4 +72,8 @@ Before adding or recommending a Composer package, load the `laravel-package-verd
 
 ## Project files
 
-This project ships with its README, docs, CHANGELOG and LICENSE, each where it applies, and every slice that changes behavior updates them in the same change: the README and docs for what a user now does differently, a CHANGELOG entry under `## [Unreleased]`, and the LICENSE kept in place. Update them without waiting to be asked. This rule wins over Boost's foundation line "only create documentation files if explicitly requested": for these project files the request is standing, and that line does not apply to them.
+This project ships with its README, docs, CHANGELOG and LICENSE, each where it applies, and every slice that changes behavior updates them in the same change: the README and docs for what a user now does differently, a CHANGELOG entry under the changelog's unreleased section, in the project's own register (its existing heading and subheaders, never a Keep a Changelog `[Unreleased]` heading forced onto a changelog that uses another), and the LICENSE kept in place. Update them without waiting to be asked. This rule wins over Boost's foundation line "only create documentation files if explicitly requested": for these project files the request is standing, and that line does not apply to them.
+
+## Front-end gate
+
+The front-end gate is `npm run test`, which runs the project's Vitest tests, and it is a step of the one gate command, `composer test`, locally and in CI. The step exists only when `package.json` lists Vitest or has a `test` script; a project with a `resources/js` directory and neither has no front-end gate yet, and the setup reports it. A Vitest run that finds no test files (`No test files found`) is a failure, never a pass. The front-end testing reference of `laravel-gated-build` covers the tools, the keyboard tables and the DDEV recipe.

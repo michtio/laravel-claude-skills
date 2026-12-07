@@ -16,7 +16,7 @@ Set `GATE_DISCIPLINE_RULES=<path to the reference's scripts/pack_check/rules.tsv
 
 ## 1. What is proven now, and what only at S11
 
-The release runner (`evals/release_evals.py`, `facts_check.py`, `behavior_check.py`) is built in slice S11, so S9 splits as S8 did.
+The release runner (`scripts/release_evals.py`, `scripts/facts_check.py`) is built in slice S11, so S9 splits as S8 did.
 
 | Part | When it is proven | By |
 |---|---|---|
@@ -122,7 +122,7 @@ A removed or weakened isolation pin (`DB_DATABASE` with `force="true"`) on a sui
 
 A separate file from `agents.json`, because S8's schema test iterates every case in `agents.json` against S8's key list. The format is S8's (section 4 of `tests/Agents/CONTRACT.md`) plus one key and one relaxation:
 
-- `setup` (string, optional): a script path relative to `cwd`. With `copy_cwd`, the runner copies `cwd` into a temp folder, symlinks kept, and runs `sh <setup>` there before the first turn; the runner does not run `git init` itself when `setup` is given. The script makes every commit and leaves the change under review uncommitted (so `git diff HEAD` is the change and `git status --porcelain` lists untracked files). It removes its own scaffolding (`.fixture/`).
+- `setup` (string, optional): a script path relative to `cwd`. With `copy_cwd`, the runner copies `cwd` into a temp folder and runs `sh <setup>` there before the first turn. In the copy, a symlink inside the fixture that points inside it stays a link; a link that leaves the fixture (such as `.claude/skills`, relative to `resources/boost/skills`) is replaced by a copy of its target, so the copy keeps the pack's skills and a run never writes through a link into the live checkout (S11, skills-gaps row 269); the runner does not run `git init` itself when `setup` is given. The script makes every commit and leaves the change under review uncommitted (so `git diff HEAD` is the change and `git status --porcelain` lists untracked files). It removes its own scaffolding (`.fixture/`).
 - `acs` entries may be `R<n>` as well as `AC<n>` (the debugger has a requirement, R17, and no acceptance criterion of its own).
 
 | Case | Covers | Runs | Fixture |
@@ -177,7 +177,7 @@ The builder's text drops the single-gate-commit assumption in the same way (its 
 
 - Untracked files: `git status --porcelain -uall` (a bare `--porcelain` hides files inside untracked directories); the deep reviewer's line counts include untracked files.
 - PR or ref-range mode: when the brief names a PR or a ref range, diff `git diff <base> <head>` and ignore working-tree state (or ask); find the default branch with `gh pr view --json baseRefName`, or ask; never guess it.
-- Reruns: only `vendor/bin/pest` or `ddev exec vendor/bin/pest`, with `--filter`; anything else is reported `claimed, not rerun (command not a filtered pest run)`. With no named command, the plan's slice gate or the CI step supplies it. A rerun while the lock check exit is 1 is labelled as running weakened tests.
+- Reruns: only `vendor/bin/pest` or `ddev exec vendor/bin/pest`, narrowed by `--filter` (and, since S9d-2, by `--group` or a test file path: `tests/SkillContent/CONTRACT.md`, section 17); anything else is reported `claimed, not rerun (command not a narrowed pest run)` (S11c reworded it from "filtered", since `--group` and file-path runs are rerun too). With no named command, the plan's slice gate or the CI step supplies it. A rerun while the lock check exit is 1 is labelled as running weakened tests.
 - G8: a read-only reviewer reasons from the test and the changed lines, or raises a `Verify:` Suggestion that gives the exact revert command for a person to run.
 - Bash forbid lists add `git restore`, `git clean`, `git apply`, `git rebase`, `git merge`, `git pull` and `git diff --output=`.
 
@@ -208,7 +208,7 @@ Each git fact below is shown by a real temp-repo test (`GitFacts`); the agent-te
 
 1. **Subject-only matching.** Gate commits are found with `git log --format='%H %s'` and each subject is checked literally: the slice id is compared as a string, never as a raw regex (or it is escaped). A body line `test(gate): S1` does not make a commit a gate commit (`--grep` matches bodies), and the slice id `AK-S.` does not match `AK-S1`. The old `git log --grep '^test(gate): <slice>'` form is gone.
 2. **Renames and deletions.** Gate files are listed with `--no-renames` or `--name-status`, so a renamed file's old path is not attributed to the earlier commit. Each file is checked against the last gate commit that touched it in which the file exists; a file a later gate commit deleted is not a gate file.
-3. **`GIT_OPTIONAL_LOCKS=0`** applies to every git command the reviewers run (exported once or prefixed on each): `status`, `diff`, `ls-files`, `log`. A plain `git status` rewrites the index.
+3. **`GIT_OPTIONAL_LOCKS=0`** applies to every git command the reviewers run, prefixed on each and never exported (amended in S11d, skills-gaps row 217: an exported value leaked into a gate rerun, so gate commands run with `env -u GIT_OPTIONAL_LOCKS`): `status`, `diff`, `ls-files`, `log`. A plain `git status` rewrites the index.
 4. **PR mode base.** `origin/<baseRefName>` after a fetch, or the PR's merge base; never a possibly stale local branch.
 5. **Excluded commits.** A gate commit the brief explicitly excludes is reported, never used.
 6. **No challenger when every Critical or Important finding is deterministic** (lock check, avoid package, check-backed), with the line `Challenge: none (all findings deterministic)`. The round 2 line `Challenge: none (no Critical or Important findings)` stays for the zero case.

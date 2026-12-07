@@ -30,6 +30,8 @@ Context::addHidden('customer_id', $order->customer_id); // reaches queued jobs, 
 
 Exceptions carry context too: an exception's `context()` array is merged into the log entry when it is reported, so the same rule applies to what you put there.
 
+Exceptions carry arguments too: a secret assigned to a model reaches the trace through framework frames when the encrypter throws; the fix and its test are in [queued payloads](queued-payloads.md).
+
 ## Pitfall 2: personal data in an audit trail
 
 An audit or event log is kept longer than anything else, sometimes years, and is often append-only or hash-chained, so it cannot be cleaned up later. A name, email address, IP or user agent written there stays for the full retention period.

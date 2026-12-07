@@ -1,0 +1,13 @@
+[
+  {"query": "Too many skills and plugins load into this project's context, help me trim them", "should_trigger": true},
+  {"query": "Hide the plugins and personal skills this Laravel project does not use", "should_trigger": true},
+  {"query": "Which MCP servers and claude.ai connectors can I deny for this project to save tokens?", "should_trigger": true},
+  {"query": "Show what loads into this project's context and what it costs, then propose what to turn off", "should_trigger": true},
+  {"query": "Lift the denial of the Gmail connector I added to settings.local.json earlier", "should_trigger": true},
+  {"query": "Add a chrome-devtools entry to .mcp.json so the agents get a browser", "should_trigger": true},
+  {"query": "Rerun the context trim and list what was added since the last run", "should_trigger": true},
+  {"query": "Is laravel/ui still maintained and does it support Laravel 13?", "should_trigger": false},
+  {"query": "Review this webhook handler for retry idempotency and a race between two requests", "should_trigger": false},
+  {"query": "Build slice S3 with the outside builders listed in .ai/skills-profile.json", "should_trigger": false},
+  {"query": "Set up the test database isolation and the commit hook for this project", "should_trigger": false}
+]

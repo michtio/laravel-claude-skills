@@ -9,13 +9,22 @@ use stdClass;
 /**
  * Reads and writes the JSON files the setup edits in part (.mcp.json, composer.json)
  * without disturbing the rest: objects stay objects (so `{}` survives a rewrite),
- * key order is kept, and output keeps the file's indentation with slashes and
- * Unicode unescaped, as Composer and Boost write them.
+ * key order is kept, and output keeps the file's indentation, line ending (LF or
+ * CRLF) and UTF-8 byte order mark, with slashes and Unicode unescaped, as Composer
+ * and Boost write them.
  *
  * @author michtio
  */
 final class JsonFile
 {
+    // Constants
+    // =========================================================================
+
+    /**
+     * The UTF-8 byte order mark.
+     */
+    private const BOM = "\xEF\xBB\xBF";
+
     // Public Methods
     // =========================================================================
 
@@ -31,7 +40,7 @@ final class JsonFile
             return new stdClass();
         }
 
-        $data = json_decode($content);
+        $data = json_decode(self::withoutBom($content));
 
         if (json_last_error() !== JSON_ERROR_NONE) {
             throw new SetupException($path.' is not valid JSON ('.json_last_error_msg().'). Fix it by hand and run the setup again; nothing was written.');
@@ -45,7 +54,8 @@ final class JsonFile
     }
 
     /**
-     * Encode an object, pretty printed in the indentation of the existing content (four spaces by default).
+     * Encode an object, pretty printed in the indentation of the existing content (four spaces by
+     * default), with its line ending (CRLF stays CRLF, else LF) and its byte order mark, if any.
      *
      * @author michtio
      */
@@ -62,7 +72,23 @@ final class JsonFile
             );
         }
 
-        return $json."\n";
+        $json .= "\n";
+
+        if ($existing !== null && str_contains($existing, "\r\n")) {
+            $json = str_replace("\n", "\r\n", $json);
+        }
+
+        return ($existing !== null && str_starts_with($existing, self::BOM) ? self::BOM : '').$json;
+    }
+
+    /**
+     * The content without a leading UTF-8 byte order mark, which `json_decode` rejects.
+     *
+     * @author michtio
+     */
+    public static function withoutBom(string $content): string
+    {
+        return str_starts_with($content, self::BOM) ? substr($content, strlen(self::BOM)) : $content;
     }
 
     /**

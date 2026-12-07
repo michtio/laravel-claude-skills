@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Michtio\LaravelClaudeSkills\Setup\Planners;
 
+use Michtio\LaravelClaudeSkills\Setup\Git;
 use Michtio\LaravelClaudeSkills\Setup\PlannedAction;
 use Michtio\LaravelClaudeSkills\Setup\Project;
-use Symfony\Component\Process\Process;
 
 /**
  * Plans `git config core.hooksPath .githooks`, which turns on the commit-msg hook
@@ -47,7 +47,7 @@ final class HooksPathPlanner implements ActionPlanner
     public function plan(Project $project): array
     {
         $root = $project->root;
-        $top = $this->git($root, ['rev-parse', '--show-toplevel']);
+        $top = Git::run($root, ['rev-parse', '--show-toplevel']);
 
         if ($top === null) {
             return [null, ['Not a git repository: skipping core.hooksPath']];
@@ -82,7 +82,7 @@ final class HooksPathPlanner implements ActionPlanner
             new PlannedAction(
                 'git config core.hooksPath '.self::HOOKS,
                 fn (): bool => $this->hooksPath($root) === null,
-                fn (\Closure $output): bool => $this->git($root, ['config', 'core.hooksPath', self::HOOKS]) !== null,
+                fn (\Closure $output): bool => Git::run($root, ['config', 'core.hooksPath', self::HOOKS]) !== null,
             ),
             [],
         ];
@@ -102,7 +102,7 @@ final class HooksPathPlanner implements ActionPlanner
      */
     private function existingHooks(string $root): array
     {
-        $directory = $this->git($root, ['rev-parse', '--git-path', 'hooks']);
+        $directory = Git::run($root, ['rev-parse', '--git-path', 'hooks']);
 
         if ($directory === null || $directory === '') {
             return ['', []];
@@ -136,27 +136,8 @@ final class HooksPathPlanner implements ActionPlanner
      */
     private function hooksPath(string $root): ?string
     {
-        $value = $this->git($root, ['config', '--get', 'core.hooksPath']);
+        $value = Git::run($root, ['config', '--get', 'core.hooksPath']);
 
         return $value === null || $value === '' ? null : $value;
-    }
-
-    /**
-     * Run git in the project root; trimmed output, or null when git failed or is missing.
-     *
-     * @param list<string> $arguments
-     * @author michtio
-     */
-    private function git(string $root, array $arguments): ?string
-    {
-        try {
-            $process = new Process(['git', '-C', $root, ...$arguments]);
-            $process->setTimeout(30);
-            $process->run();
-        } catch (\Throwable) {
-            return null;
-        }
-
-        return $process->isSuccessful() ? trim($process->getOutput()) : null;
     }
 }

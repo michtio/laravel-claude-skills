@@ -14,10 +14,10 @@ use stdClass;
  * the Craft pack ships, byte for byte): `version` is the integer 1; `managed_by`,
  * `setup`, `craft` and its `answers` and `choices` are objects; `gate_tests` is
  * `locked` or `builder-written`; `builders` and `setup.steps` are lists of objects
- * with string `name` and `command`. The schema leaves `laravel` and `verdicts` as
+ * with string `name` and `command`, and a builder `name` matches BUILDER_NAME in full. The schema leaves `laravel` and `verdicts` as
  * open objects, so their entries are checked here: the Laravel options (the five
- * of LARAVEL_DEFAULTS and the four of OPTIONAL_DEFAULTS) and the fields of each
- * verdict.
+ * of LARAVEL_DEFAULTS, the six of OPTIONAL_DEFAULTS and the one of SEPARATE_OPTIONS)
+ * and the fields of each verdict.
  *
  * Unknown keys are allowed at every level (the schema's "unknown keys are kept and
  * ignored"); unknownLaravelKeys() lists the ones under `laravel` so the setup can
@@ -30,6 +30,13 @@ final class ProfileValidator
 {
     // Constants
     // =========================================================================
+
+    /**
+     * A builder name, matched in full (`\z`, so a trailing newline is refused): the
+     * schema's `^[A-Za-z0-9._-]{1,64}$`. A gated build passes the name on a shell line,
+     * so nothing else gets through (tests/Profile/BuilderNameValidationTest.php).
+     */
+    public const BUILDER_NAME = '/^[A-Za-z0-9._-]{1,64}\z/';
 
     /**
      * The Laravel options and their defaults, in the order they are stated.
@@ -46,15 +53,74 @@ final class ProfileValidator
      * The Laravel options that are listed by Profile::laravel() only when the profile
      * sets them, with their defaults, in that order: `test_database` (auto or ddev),
      * `php_matrix` (auto or a list of X.Y versions), `test_pins` (name => value
-     * or `env`; empty means no override) and `ci_services` (extra service containers
-     * for the CI workflow's gate job; empty means none).
+     * or `env`; empty means no override), `ci_services` (extra service containers
+     * for the CI workflow's gate job; empty means none), `branches` (the branches
+     * a push runs the CI workflow on; BRANCHES by default, a package's release line
+     * from ReleaseLine) and `ci_composer_auth`
+     * (the CI workflow's `composer install` step reads the `COMPOSER_AUTH` secret;
+     * false by default).
      */
     public const OPTIONAL_DEFAULTS = [
         'test_database' => 'auto',
         'php_matrix' => 'auto',
         'test_pins' => [],
         'ci_services' => [],
+        'branches' => self::BRANCHES,
+        'ci_composer_auth' => false,
     ];
+
+    /**
+     * The Laravel options that Profile reads beside effective(), whose key list is a
+     * contract (tests/Profile/S9bRound3Test.php), with their defaults: `ci_extensions`
+     * (PHP extensions for the CI workflow's `setup-php` step; empty means none),
+     * read by Profile::ciExtensions() and printed after the effective options.
+     */
+    public const SEPARATE_OPTIONS = [
+        'ci_extensions' => [],
+    ];
+
+    /**
+     * A PHP extension name `laravel.ci_extensions` may hold, matched in full (`\z`, so
+     * a trailing newline is refused): a name as setup-php's `extensions` input takes it,
+     * optionally with a version or stability suffix (`swoole-1.9.3`, `xdebug-beta`).
+     * The names are joined by commas into the workflow's YAML, so no comma, space,
+     * quote or `:` (setup-php's disable prefix) gets through
+     * (tests/Profile/CiExtensionsValidationTest.php).
+     */
+    public const EXTENSION_NAME = '/^[A-Za-z][A-Za-z0-9_]{0,63}(?:-[A-Za-z0-9.]{1,32})?\z/';
+
+    /**
+     * Names EXTENSION_NAME lets through that YAML 1.1 or 1.2 reads as a null or a
+     * boolean when one stands alone as the plain `extensions:` value, compared
+     * case-insensitively; no PHP extension has one, so `laravel.ci_extensions` refuses them.
+     */
+    public const YAML_KEYWORDS = ['null', 'true', 'false', 'yes', 'no', 'on', 'off', 'y', 'n'];
+
+    /**
+     * The long-lived environment branches the CI workflow pushes on when the profile
+     * names none (gitflow, no `main`): `laravel.branches` replaces the list, so a
+     * client with a staging environment adds `staging`. Proven by
+     * tests/Profile/WorkflowBranchesTest.php.
+     */
+    public const BRANCHES = ['develop', 'uat', 'production'];
+
+    /**
+     * A branch name `laravel.branches` may hold, matched in full (`\z`, so a trailing
+     * newline is refused): letters, digits, `.`, `_`, `/` and `-`, starting with a
+     * letter or digit. Git's own refusals within those characters (`git check-ref-format`):
+     * `..`, `//`, a part starting with `.` or ending in `.lock`, a trailing `/` or `.`.
+     * The pack's own: a part starting with `-` (git accepts it after a `/`), so no part
+     * reads as an option. The name is written into the workflow's YAML, so no space or
+     * quote gets through.
+     */
+    public const BRANCH_NAME = '#^(?!.*\.\.)(?!.*//)(?!.*\.lock(?:/|\z))(?!.*[/.]\z)(?!.*/[.-])[A-Za-z0-9][A-Za-z0-9._/-]{0,99}\z#';
+
+    /**
+     * Branch names `laravel.branches` refuses even when listed, compared case-insensitively
+     * (`Main`, `MASTER`): the team works in gitflow with environment branches and never
+     * a `main` or `master`.
+     */
+    public const FORBIDDEN_BRANCHES = ['main', 'master'];
 
     /**
      * The services `laravel.ci_services` may name: the ones the CI workflow has an
@@ -89,6 +155,15 @@ final class ProfileValidator
      * Allowed values of `laravel.monitoring`.
      */
     public const MONITORING = ['none', 'sentry', 'nightwatch'];
+
+    /**
+     * Allowed values of `laravel.pack_learnings`: whether hand-back learnings are queued
+     * and offered for reporting to the pack (`report`) or not (`off`). It has no default
+     * here: the setup reads it from the file only and writes it only through
+     * `--pack-learnings` (tests/Profile/PackLearningsSetupTest.php), so it is no option of
+     * Profile::laravel() or effective().
+     */
+    public const PACK_LEARNINGS = ['report', 'off'];
 
     /**
      * Allowed values of `gate_tests`.
@@ -163,7 +238,10 @@ final class ProfileValidator
     }
 
     /**
-     * The keys under `laravel` that are not one of the nine options, in file order.
+     * The keys under `laravel` that are not one of the twelve options (LARAVEL_DEFAULTS, OPTIONAL_DEFAULTS and SEPARATE_OPTIONS)
+     * nor `pack_learnings` (PACK_LEARNINGS) nor `auto_update_asked` (the record that
+     * laravel-project-setup asked about auto-update, written by
+     * scripts/marketplace_autoupdate.py --record-asked), in file order.
      *
      * @return list<string>
      * @author michtio
@@ -176,7 +254,11 @@ final class ProfileValidator
 
         return array_values(array_filter(
             array_map('strval', array_keys(get_object_vars($profile->laravel))),
-            static fn (string $key): bool => ! array_key_exists($key, self::LARAVEL_DEFAULTS) && ! array_key_exists($key, self::OPTIONAL_DEFAULTS),
+            static fn (string $key): bool => ! array_key_exists($key, self::LARAVEL_DEFAULTS)
+                && ! array_key_exists($key, self::OPTIONAL_DEFAULTS)
+                && ! array_key_exists($key, self::SEPARATE_OPTIONS)
+                && $key !== 'pack_learnings'
+                && $key !== 'auto_update_asked',
         ));
     }
 
@@ -200,19 +282,22 @@ final class ProfileValidator
     }
 
     /**
-     * Why a step name or command is refused for the control characters it holds, or
-     * null when it holds none. Refused: C0 controls (U+0000 to U+001F, ESC
-     * included), U+007F and C1 controls (U+0080 to U+009F), which could rewrite the
-     * plan on a terminal (a carriage return or a cursor escape can hide a command
-     * behind a harmless line). A command may hold tabs and newlines (a multi-line
-     * command is shown as one block); a name may not. The reason never repeats the
-     * characters it refuses.
+     * Why a step name or command is refused for the hidden characters it holds, or
+     * null when it holds none. Refused: every Unicode control, format, surrogate,
+     * private-use or unassigned character (category C*: C0 and C1 controls, ESC,
+     * a right-to-left override, a zero-width space) and every line or paragraph
+     * separator (Zl, Zp), as scripts/builders_check.py refuses for builder
+     * commands, since they could rewrite or reorder the plan on a terminal (a
+     * carriage return or a cursor escape can hide a command behind a harmless
+     * line). A command may hold tabs and newlines (a multi-line command is shown
+     * as one block); a name may not. The reason never repeats the characters it
+     * refuses. Proved by tests/Profile/StepHiddenCharactersTest.php.
      *
      * @author michtio
      */
     public static function controlCharacters(string $value, bool $command): ?string
     {
-        $pattern = $command ? '/[\x{00}-\x{08}\x{0B}-\x{1F}\x{7F}-\x{9F}]/u' : '/[\x{00}-\x{1F}\x{7F}-\x{9F}]/u';
+        $pattern = $command ? '/(?![\t\n])[\p{C}\p{Zl}\p{Zp}]/u' : '/[\p{C}\p{Zl}\p{Zp}]/u';
         $found = preg_match($pattern, $value);
 
         if ($found === 0) {
@@ -224,8 +309,8 @@ final class ProfileValidator
         }
 
         return $command
-            ? 'must not hold control characters (a carriage return, an escape sequence, NUL and the like); only tabs and newlines are allowed'
-            : 'must not hold control characters (a newline, a tab, a carriage return, an escape sequence and the like)';
+            ? 'must not hold control, format or separator characters (a carriage return, an escape sequence, a right-to-left override, a zero-width space and the like); only tabs and newlines are allowed'
+            : 'must not hold control, format or separator characters (a newline, a tab, an escape sequence, a right-to-left override, a zero-width space and the like)';
     }
 
     // Private Methods
@@ -276,6 +361,11 @@ final class ProfileValidator
                 if ($reason !== null) {
                     throw ProfileException::field($path.'.'.$key, $reason);
                 }
+            }
+
+            // Builders only (the flag that allows a timeout): their name reaches a shell line.
+            if ($timeout && preg_match(self::BUILDER_NAME, $item->name) !== 1) {
+                throw ProfileException::field($path.'.name', 'must be 1 to 64 letters, digits, dots, underscores or hyphens');
             }
 
             if ($timeout && property_exists($item, 'timeout_minutes')) {
@@ -412,6 +502,58 @@ final class ProfileValidator
         if (property_exists($laravel, 'ci_services')) {
             self::ciServices($laravel->ci_services);
         }
+
+        if (property_exists($laravel, 'branches')) {
+            self::branches($laravel->branches);
+        }
+
+        if (property_exists($laravel, 'ci_extensions')) {
+            self::ciExtensions($laravel->ci_extensions);
+        }
+
+        if (property_exists($laravel, 'ci_composer_auth') && ! is_bool($laravel->ci_composer_auth)) {
+            throw ProfileException::field('laravel.ci_composer_auth', 'must be true or false');
+        }
+
+        if (property_exists($laravel, 'pack_learnings') && ! in_array($laravel->pack_learnings, self::PACK_LEARNINGS, true)) {
+            throw ProfileException::field('laravel.pack_learnings', 'must be one of '.implode(', ', self::PACK_LEARNINGS));
+        }
+
+        if (property_exists($laravel, 'auto_update_asked') && ! is_bool($laravel->auto_update_asked)) {
+            throw ProfileException::field('laravel.auto_update_asked', 'must be true or false');
+        }
+    }
+
+    /**
+     * Check `laravel.branches`: a non-empty list of unique branch names (BRANCH_NAME).
+     * Proven by tests/Profile/WorkflowBranchesTest.php.
+     *
+     * @throws ProfileException On the first invalid value.
+     * @author michtio
+     */
+    private static function branches(mixed $branches): void
+    {
+        if (! is_array($branches) || ! array_is_list($branches) || $branches === []) {
+            throw ProfileException::field('laravel.branches', 'must be a non-empty list of branch names');
+        }
+
+        $seen = [];
+
+        foreach ($branches as $index => $branch) {
+            if (! is_string($branch) || preg_match(self::BRANCH_NAME, $branch) !== 1) {
+                throw ProfileException::field('laravel.branches.'.$index, 'must be a branch name (letters, digits, ".", "_", "/" and "-"; no "..", "//", part starting with "." or "-" or ending in ".lock", trailing "/" or ".")');
+            }
+
+            if (in_array(strtolower($branch), self::FORBIDDEN_BRANCHES, true)) {
+                throw ProfileException::field('laravel.branches.'.$index, 'must not be '.$branch.': list the long-lived environment branches (develop, staging, uat, production)');
+            }
+
+            if (in_array($branch, $seen, true)) {
+                throw ProfileException::field('laravel.branches.'.$index, 'lists '.$branch.' twice');
+            }
+
+            $seen[] = $branch;
+        }
     }
 
     /**
@@ -439,6 +581,35 @@ final class ProfileValidator
             }
 
             $seen[] = $service;
+        }
+    }
+
+    /**
+     * Check `laravel.ci_extensions`: a list of PHP extension names, unique ignoring case
+     * (EXTENSION_NAME; an empty list means none, and the name `none` is refused because
+     * setup-php reads `extensions: none` as disable-all-shared-extensions). Proven by tests/Profile/CiExtensionsValidationTest.php.
+     *
+     * @throws ProfileException On the first invalid value.
+     * @author michtio
+     */
+    private static function ciExtensions(mixed $extensions): void
+    {
+        if (! is_array($extensions) || ! array_is_list($extensions)) {
+            throw ProfileException::field('laravel.ci_extensions', 'must be a list of PHP extension names, such as ["redis", "gd"]');
+        }
+
+        $seen = [];
+
+        foreach ($extensions as $index => $extension) {
+            if (! is_string($extension) || preg_match(self::EXTENSION_NAME, $extension) !== 1 || strtolower($extension) === 'none' || in_array(strtolower($extension), self::YAML_KEYWORDS, true)) {
+                throw ProfileException::field('laravel.ci_extensions.'.$index, 'must be a PHP extension name as setup-php takes it (letters, digits and _, optionally a suffix such as -1.9.3)');
+            }
+
+            if (in_array(strtolower($extension), $seen, true)) {
+                throw ProfileException::field('laravel.ci_extensions.'.$index, 'lists '.$extension.' twice');
+            }
+
+            $seen[] = strtolower($extension);
         }
     }
 

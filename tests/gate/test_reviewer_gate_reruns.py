@@ -10,8 +10,9 @@ Each reviewer's own file carries, in one paragraph or bullet:
   unfiltered run;
 - the fallback when no gate command is named (the plan's gate, else CI's test step), which applies the same
   narrowing forms, so a plan gate written as `--group=` or a file path is rerun.
-The old filter-only allowance is gone. The not-rerun reason string `(command not a filtered pest run)` stays: the
-locked S9 round 2 gate pins it exactly, and it reads as "not narrowed".
+The old filter-only allowance is gone. The not-rerun reason string is `(command not a narrowed pest run)` (S11c
+amendment; it was "filtered", which read as `--filter` only): the S9 round 2 gate pins the new string exactly, and
+the old string is gone from each reviewer's file.
 """
 from __future__ import annotations
 
@@ -26,6 +27,8 @@ from skill_content import agent, line_in  # noqa: E402
 ALLOWANCE = (r"vendor/bin/pest", r"--filter", r"--group", r"(test file|file path)", r"unfiltered")
 FALLBACK = (r"no gate command named", r"--group", r"(test file|file path)")
 OLD_ALLOWANCE = "`ddev exec vendor/bin/pest` with `--filter`"
+REASON = "claimed, not rerun (command not a narrowed pest run)"
+OLD_REASON = "command not a filtered pest run"
 
 
 class Reviewer(unittest.TestCase):
@@ -41,6 +44,10 @@ class Reviewer(unittest.TestCase):
         line_in(self, self.text(), *FALLBACK,
                 label="Gates fallback (plan gate, else CI test step) reruns a gate narrowed by --group or a test file path too")
 
+    def test_the_not_rerun_reason_says_narrowed_not_filtered(self):
+        self.assertIn(REASON, self.text())
+        self.assertNotIn(OLD_REASON, self.text(), "the reviewer still gives the old 'filtered' not-rerun reason")
+
 
 class DeepReviewer(unittest.TestCase):
     def text(self):
@@ -54,6 +61,10 @@ class DeepReviewer(unittest.TestCase):
     def test_the_gates_fallback_applies_the_same_narrowing_forms(self):
         line_in(self, self.text(), *FALLBACK,
                 label="Gates fallback (plan gate, else CI test step) reruns a gate narrowed by --group or a test file path too")
+
+    def test_the_not_rerun_reason_says_narrowed_not_filtered(self):
+        self.assertIn(REASON, self.text())
+        self.assertNotIn(OLD_REASON, self.text(), "the deep reviewer still gives the old 'filtered' not-rerun reason")
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ actionlint check); skips with a reason without them. Never runs php or composer 
 
 The package is tests/Fixtures/s9b-package: example/s9b-package, an empty src, no tests directory,
 no CLAUDE.md, a profile with `test_database: ddev`, `ci: true` and `php_matrix: [8.3, 8.4]`. It
-gets its own DDEV project (lcs-s9b-package, MySQL 8.0, PHP 8.4) in fixtures/.s9b-package, requiring
+gets its own DDEV project (lcs-s9b-package-<checkout digest>, MySQL 8.0, PHP 8.4) in fixtures/.s9b-package, requiring
 this package through a path repository, as scripts/make-fixture-app.sh does for the app. The run:
 
   1. `testbench claude-skills:setup --yes` exits 0: the DDEV hook and credentials, the forced
@@ -40,7 +40,7 @@ import ddev_lock
 
 REPO = Path(__file__).resolve().parent.parent.parent
 FIXTURE = REPO / "tests/Fixtures/s9b-package"
-PROJECT = "lcs-s9b-package"
+PROJECT = ddev_lock.project("lcs-s9b-package")
 DIR = REPO / "fixtures/.s9b-package"
 DATABASE = "s9b_package_test"
 IMAGE = "rhysd/actionlint:1.7.7"
@@ -60,6 +60,10 @@ def tail(r: subprocess.CompletedProcess, n: int = 3000) -> str:
     return plain(r.stdout + r.stderr)[-n:]
 
 
+# A download failure in Composer's output: a network flake, not a test failure (skills-gaps row 281).
+DOWNLOAD_ERROR = re.compile(r"curl error \d+|Failed to download|could not be downloaded", re.I)
+
+
 def build_project(directory: Path, project: str, database: str | None) -> None:
     """Copy the fixture package into `directory`, give it its own DDEV project and composer-install it.
 
@@ -77,9 +81,13 @@ def build_project(directory: Path, project: str, database: str | None) -> None:
         if r.returncode != 0:
             raise RuntimeError(f"ddev {' '.join(command)} failed: " + tail(r))
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=directory, check=True)
-    r = ddev(["composer", "update", "--no-interaction", "--no-progress", "-W"], directory)
+    update = ["composer", "update", "--no-interaction", "--no-progress", "-W"]
+    r = ddev(update, directory)
+    if r.returncode != 0 and DOWNLOAD_ERROR.search(r.stdout + r.stderr):
+        r = ddev(update, directory)  # one retry on a network failure (skills-gaps row 281, amended in S11d)
     if r.returncode != 0:
-        raise RuntimeError("composer update failed: " + tail(r))
+        kind = "environment error (download failed twice)" if DOWNLOAD_ERROR.search(r.stdout + r.stderr) else "composer update failed"
+        raise RuntimeError(f"{kind}: " + tail(r))
     (directory / "tests").mkdir(exist_ok=True)
 
 

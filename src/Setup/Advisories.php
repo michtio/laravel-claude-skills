@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Michtio\LaravelClaudeSkills\Setup;
 
 use Michtio\LaravelClaudeSkills\Setup\Planners\PhpunitPlanner;
+use Michtio\LaravelClaudeSkills\Setup\Planners\RunnerGuidelinePlanner;
 use Michtio\LaravelClaudeSkills\Setup\Planners\WorkflowPlanner;
 use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
@@ -20,6 +21,9 @@ use Symfony\Component\Yaml\Yaml;
  * - A PHP version change: on DDEV, when CLAUDE.md says Boost's "running on PHP
  *   X.Y" and DDEV's `php_version` is another version, `boost:update` in the
  *   runner's form refreshes the guidelines.
+ * - A stale composed guideline: when Boost's block in CLAUDE.md or AGENTS.md
+ *   lacks the pack's current runner guideline, `boost:update` in the runner's
+ *   form composes it in.
  * - An existing suite moved to the DDEV database: a package on
  *   `laravel.test_database: ddev` with test files whose PHPUnit file still pins
  *   in-memory sqlite (the move is not applied yet) is told about tables a test
@@ -28,6 +32,16 @@ use Symfony\Component\Yaml\Yaml;
  *   every workflow the setup does not own with a job that runs the tests and has no
  *   database service (a mysql, mariadb, postgres, postgis or percona image, or one
  *   set from an expression) is named, judged per job. None is changed.
+ * - Path repositories: with `laravel.ci` on, one line per Composer repository of
+ *   type `path` (a list or a keyed object, entries that are not a repository with a
+ *   url skipped): the workflow checks out only this repository, so it cannot
+ *   resolve the sibling, and `laravel.ci_composer_auth` does not reach it. Proven
+ *   by tests/Profile/PathRepositoryAdvisoryTest.php and
+ *   tests/Profile/PathRepositoryShapesTest.php.
+ *
+ * - A front end with nothing to run: a project with a `resources/js` directory
+ *   whose `package.json` is missing or has no `test` script and lists no Vitest (the
+ *   gate gets no `npm run test` step and the workflow no Node steps). Proven by tests/Profile/FrontEndSetupTest.php.
  *
  * Proven by tests/Profile/S9d1OutputTest.php: "warns when Boost wrote into the
  * @testbench skeleton", "prints the runner-form boost:update", "warns when
@@ -61,6 +75,11 @@ final class Advisories
     public const BOOST_OUTPUT = ['CLAUDE.md', 'AGENTS.md', '.claude/skills'];
 
     /**
+     * The files Boost composes its guidelines into, at the project root.
+     */
+    public const BOOST_GUIDELINE_FILES = ['CLAUDE.md', 'AGENTS.md'];
+
+    /**
      * A workflow command that runs the test suite.
      */
     public const TEST_COMMAND = '/\bvendor\/bin\/(pest|phpunit|paratest)(?![\w:-])|\bartisan test(?![\w:-])|\bcomposer( run(-script)?)? test(?![\w:-])|\btestbench package:test(?![\w:-])/';
@@ -77,17 +96,107 @@ final class Advisories
     /**
      * Every advisory line for the project, in the order they are printed.
      *
+     * @param bool $ci Whether the profile writes the CI workflow (`laravel.ci`).
      * @return list<string>
      * @author michtio
      */
-    public static function lines(Project $project): array
+    public static function lines(Project $project, bool $ci = false): array
     {
         return array_values(array_filter([
             self::skeleton($project),
             self::boostUpdate($project),
+            self::runnerGuideline($project),
             self::movedSuite($project),
             self::workflowsWithoutDatabase($project),
+            self::frontEndWithoutTests($project),
+            ...($ci ? [self::frontEndWithoutLockfile($project)] : []),
+            ...($ci ? self::pathRepositories($project) : []),
         ]));
+    }
+
+    /**
+     * One line per Composer path repository the CI workflow cannot resolve: a url that
+     * leaves the checkout (see insideCheckout()). A url inside it is checked out with
+     * the repository, so it gets no line (tests/Profile/PathRepositoryInsideCheckoutTest.php).
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    public static function pathRepositories(Project $project): array
+    {
+        $repositories = $project->composerJson()['repositories'] ?? null;
+        $lines = [];
+
+        foreach (is_array($repositories) ? $repositories : [] as $repository) {
+            if (($repository['type'] ?? null) !== 'path' || ! is_string($repository['url'] ?? null)) {
+                continue;
+            }
+
+            if (self::insideCheckout($repository['url'])) {
+                continue;
+            }
+
+            $lines[] = sprintf(
+                'composer.json installs from the path repository %s, which the CI workflow cannot resolve: it checks out only this repository, and laravel.ci_composer_auth does not reach a path repository. See docs/profile.md, Path repositories.',
+                $repository['url'],
+            );
+        }
+
+        return $lines;
+    }
+
+    /**
+     * The line for a front end whose `npm run test` has nothing to run, or null: the
+     * project has a front end (Vitest, or `resources/js`) and the gate gets no step, since
+     * `package.json` is missing, unreadable (invalid JSON, or not an object), lists Vitest
+     * with a `scripts` that is not an object (the setup cannot add the `test` script), or
+     * lists no Vitest and has no `test` script. The workflow then gets no Node steps either.
+     *
+     * @author michtio
+     */
+    public static function frontEndWithoutTests(Project $project): ?string
+    {
+        if (! $project->hasFrontEnd() || $project->runsFrontEndTests()) {
+            return null;
+        }
+
+        $step = 'the setup adds no `npm run test` step to the gate command';
+        $both = $step.' and no Node steps to the workflow';
+        $add = 'Add Vitest and a `test` script (`vitest run`) to package.json; see the front-end testing reference of laravel-gated-build.';
+
+        return match (true) {
+            $project->usesVitest() => 'package.json lists Vitest, but its `scripts` is not an object, so '.$both.' and does not add the `test` script. Make `scripts` an object with a `test` script (`vitest run`) and run the setup again.',
+            ! is_file($project->root.'/package.json') => 'resources/js is a front end, but the project has no package.json, so '.$both.'. '.$add,
+            $project->packageJsonUnreadable() => 'resources/js is a front end, but package.json is unreadable (invalid JSON, or not a JSON object), so '.$both.' and writes nothing to it. Fix package.json by hand and run the setup again.',
+            default => 'resources/js is a front end, but package.json has no `test` script and lists no Vitest, so '.$step.'. '.$add,
+        };
+    }
+
+    /**
+     * The line for a front end the workflow cannot install with `npm ci`, or null: the
+     * gate runs `npm run test` and the project has no package-lock.json. With a pnpm or
+     * Yarn lockfile alone the workflow gets no Node steps (`npm ci` is the wrong tool for
+     * that project); with no lockfile at all it keeps them, and `npm ci` fails until the
+     * project has one.
+     *
+     * @author michtio
+     */
+    public static function frontEndWithoutLockfile(Project $project): ?string
+    {
+        if (! $project->runsFrontEndTests() || $project->hasNpmLockfile()) {
+            return null;
+        }
+
+        $other = $project->otherLockfile();
+
+        if ($other !== null) {
+            return sprintf(
+                'The project has %s and no package-lock.json, so the setup adds no Node steps to the workflow: `npm ci` needs package-lock.json, and the gate step\'s `npm run test` has no dependencies installed in CI until you add a step that installs them the way the project does.',
+                $other,
+            );
+        }
+
+        return 'The project has no package-lock.json, which the workflow\'s `npm ci` step needs: run `npm install` and commit package-lock.json, or the front-end step fails in CI.';
     }
 
     /**
@@ -151,6 +260,51 @@ final class Advisories
     }
 
     /**
+     * The boost:update hint when Boost's composed CLAUDE.md or AGENTS.md (the
+     * `<laravel-boost-guidelines>` block) lacks the pack's current runner guideline,
+     * or null. Boost composes a Markdown guideline as written, trimmed
+     * (Laravel\Boost\Install\GuidelineComposer::guideline), so the block holds it
+     * verbatim once `boost:update` has run. An advisory, never a failure: only Boost
+     * writes those files (R4). A file without Boost's block is not read. Proven by
+     * tests/Profile/RunnerGuidelineAdvisoryTest.php.
+     *
+     * @author michtio
+     */
+    public static function runnerGuideline(Project $project): ?string
+    {
+        $guideline = (new RunnerGuidelinePlanner())->content($project);
+
+        if ($guideline === null) {
+            return null;
+        }
+
+        $stale = [];
+
+        foreach (self::BOOST_GUIDELINE_FILES as $file) {
+            $content = PlannedFile::read($project->root, $file);
+
+            if ($content === null || preg_match('/<laravel-boost-guidelines>(.*?)<\/laravel-boost-guidelines>/s', str_replace("\r\n", "\n", $content), $block) !== 1) {
+                continue;
+            }
+
+            if (! str_contains($block[1], trim($guideline))) {
+                $stale[] = $file;
+            }
+        }
+
+        if ($stale === []) {
+            return null;
+        }
+
+        return sprintf(
+            "%s lacks the current runner guideline (%s): once this setup is applied, run `%s boost:update` so Boost composes it in.",
+            implode(' and ', $stale),
+            RunnerGuidelinePlanner::PATH,
+            $project->artisan(),
+        );
+    }
+
+    /**
      * The warning for an existing package suite moving to the DDEV database, or null.
      *
      * @author michtio
@@ -209,6 +363,38 @@ final class Advisories
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * Whether a path repository url stays inside the checkout: relative, and its
+     * segments never climb above the project root (`packages/*`, `./modules/x`; not
+     * `../sibling`, `./../x` or `a/../../x`). Absolute paths (a leading slash or
+     * backslash, a drive letter) and the prefixes Composer expands to another
+     * directory (`~/`, `$VAR`, `%VAR%`, Platform::expandPath) are outside.
+     *
+     * @author michtio
+     */
+    private static function insideCheckout(string $url): bool
+    {
+        if (preg_match('#^(?:[/\\\\$%]|~[/\\\\]|[A-Za-z]:)#', $url) === 1) {
+            return false;
+        }
+
+        $depth = 0;
+
+        foreach (preg_split('#[/\\\\]+#', $url) ?: [] as $segment) {
+            if ($segment === '..') {
+                $depth--;
+            } elseif ($segment !== '' && $segment !== '.') {
+                $depth++;
+            }
+
+            if ($depth < 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /**
      * Whether a workflow has a job that runs the tests without a database service:

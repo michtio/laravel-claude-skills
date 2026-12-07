@@ -69,6 +69,20 @@ final class PhpstanPlanner implements Planner
     ];
 
     /**
+     * Pest's PHPStan plugin, which types `$this` in test closures as the test case
+     * (pestphp/pest-plugin-phpstan 5.x, Pest 5 only; no version supports Pest 4:
+     * https://packagist.org/packages/pestphp/pest-plugin-phpstan). Its extension is
+     * included after INCLUDES when the project requires it
+     * (tests/Profile/PestAwarePhpstanTest.php).
+     */
+    public const PEST_PLUGIN = 'pestphp/pest-plugin-phpstan';
+
+    /**
+     * The plugin's extension, as the written phpstan.neon includes it.
+     */
+    public const PEST_PLUGIN_INCLUDE = 'vendor/pestphp/pest-plugin-phpstan/extension.neon';
+
+    /**
      * The app directories analysed when they exist, in order.
      */
     public const APP_PATHS = ['app', 'config', 'database', 'routes'];
@@ -133,6 +147,32 @@ final class PhpstanPlanner implements Planner
     }
 
     /**
+     * The line saying the written phpstan.neon analyzes a Pest package's tests
+     * without Pest's PHPStan plugin, or null. On Pest 5 it names the plugin to
+     * require; on Pest 4, which no plugin version supports, it says so and never
+     * recommends installing it. A notice, never a finding.
+     *
+     * @throws SetupException When the state file holds a tampered step.
+     * @author michtio
+     */
+    public function pestNotice(Project $project): ?string
+    {
+        if (! $this->writes($project) || ! $project->requires('pestphp/pest') || $project->requires(self::PEST_PLUGIN)
+            || ! in_array('tests', $this->paths($project), true)) {
+            return null;
+        }
+
+        $major = self::pestMajor($project);
+
+        return match (true) {
+            $major !== null && $major >= 5 => 'phpstan.neon analyzes tests without Pest\'s PHPStan support: require '.self::PEST_PLUGIN.' (Pest 5) so $this in test closures is typed as the test case; the setup then includes it.',
+            $major === 4 => 'phpstan.neon analyzes tests, and '.self::PEST_PLUGIN.' needs Pest 5 (no version supports Pest 4): write tests without $this (app(), the test() helpers), or move to Pest 5 and require the plugin.',
+            $major === null => 'phpstan.neon analyzes tests, and the Pest version is unknown: '.self::PEST_PLUGIN.' types $this in test closures on Pest 5 only; on another major write tests without $this.',
+            default => 'phpstan.neon analyzes tests on Pest '.$major.', which no '.self::PEST_PLUGIN.' version supports (it needs Pest 5): write tests without $this, or move to Pest 5 and require the plugin.',
+        };
+    }
+
+    /**
      * The warning that a hand-edited copy of the setup's phpstan.neon shadows the
      * project's own `.dist` config, or null. PHPStan reads phpstan.neon first, so
      * the `.dist` is ignored while it exists. A setup copy carries the setup's
@@ -188,7 +228,7 @@ final class PhpstanPlanner implements Planner
         if (! $project->requires(self::EXTENSION_INSTALLER)) {
             $lines[] = 'includes:';
 
-            foreach (self::INCLUDES as $include) {
+            foreach ($this->includes($project) as $include) {
                 $lines[] = '    - '.$include;
             }
 
@@ -240,6 +280,46 @@ final class PhpstanPlanner implements Planner
         }
 
         return null;
+    }
+
+    /**
+     * The includes for the project: INCLUDES, then Pest's PHPStan plugin when the
+     * project requires it.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    private function includes(Project $project): array
+    {
+        return $project->requires(self::PEST_PLUGIN) ? [...self::INCLUDES, self::PEST_PLUGIN_INCLUDE] : self::INCLUDES;
+    }
+
+    /**
+     * The Pest major the project runs: the installed version in composer.lock, else
+     * the lowest major its constraint names (the oldest Pest it may install), else
+     * null when neither can be read.
+     *
+     * @author michtio
+     */
+    private static function pestMajor(Project $project): ?int
+    {
+        $lock = PlannedFile::read($project->root, 'composer.lock');
+        $decoded = $lock === null ? null : json_decode($lock, true);
+
+        foreach (['packages-dev', 'packages'] as $section) {
+            foreach (is_array($decoded) && is_array($decoded[$section] ?? null) ? $decoded[$section] : [] as $package) {
+                if (is_array($package) && ($package['name'] ?? null) === 'pestphp/pest' && is_string($package['version'] ?? null)
+                    && preg_match('/^v?(\d+)\./', $package['version'], $match) === 1) {
+                    return (int) $match[1];
+                }
+            }
+        }
+
+        $composer = $project->composerJson();
+        $constraint = $composer['require-dev']['pestphp/pest'] ?? $composer['require']['pestphp/pest'] ?? '';
+        preg_match_all('/(?<![\d.])(\d+)(?=\.|\b)/', is_string($constraint) ? $constraint : '', $majors);
+
+        return $majors[1] === [] ? null : min(array_map('intval', $majors[1]));
     }
 
     /**

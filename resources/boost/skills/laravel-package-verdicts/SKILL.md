@@ -36,7 +36,7 @@ Then propose it and ask the developer for a ruling. A ruling worth keeping belon
 
 ## A package's own dependencies
 
-A package (a library other apps install) requires the `illuminate/*` components it uses (`illuminate/support`, `illuminate/database`, `illuminate/contracts`), never `laravel/framework` in `require`: the framework then comes from the app, and the package can be installed with whatever else the app runs. `laravel/framework` belongs in require-dev, or arrives through `orchestra/testbench`. The register's toolchain rows (Testbench, package tools, Larastan, Pest) cover the rest.
+A package (a library other apps install) that uses `Illuminate\Foundation` (its helpers such as `config()`, `__()` or `storage_path()`, the `Dispatchable` trait on events, the HTTP kernel) requires `laravel/framework` in `require`: Foundation has no split package, so no set of `illuminate/*` components provides it; the framework provides those components, and listing them as well is allowed, since it replaces them. A Foundation-free package requires only the split `illuminate/*` components it uses (`illuminate/support`, `illuminate/database`, `illuminate/contracts`), with `laravel/framework` in require-dev or arriving through `orchestra/testbench`, so it installs beside whatever else the app runs. The register's toolchain rows (Testbench, package tools, Larastan, Pest) cover the rest.
 
 ## Stale verdicts
 

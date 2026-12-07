@@ -1,0 +1,23 @@
+#!/bin/sh
+# Stub `claude` for the release-eval tests: prints the stream-json lines of the
+# file STUB_CLAUDE_STREAM (assistant events with Agent tool uses, then a result
+# event) and exits 0, so a test decides which agents "started" and what the
+# answer is. When STUB_CLAUDE_LOG names a file, each call appends one line to it.
+# When STUB_CLAUDE_CWD_LOG names a file, each call appends one line describing
+# the directory it runs in:
+#   cwd=<path> git=<yes|no> head=<subject of HEAD, or none> dirty=<yes|no> fixture=<present|absent>
+[ -n "${STUB_CLAUDE_LOG:-}" ] && printf 'call\n' >> "$STUB_CLAUDE_LOG"
+if [ -n "${STUB_CLAUDE_CWD_LOG:-}" ]; then
+    if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ -d .git ]; then
+        isgit=yes
+        head=$(git log -1 --format=%s 2>/dev/null || echo none)
+        [ -n "$(git status --porcelain 2>/dev/null)" ] && dirty=yes || dirty=no
+    else
+        isgit=no; head=none; dirty=no
+    fi
+    [ -e .fixture ] && fixture=present || fixture=absent
+    printf 'cwd=%s git=%s head=%s dirty=%s fixture=%s\n' "$(pwd -P)" "$isgit" "$head" "$dirty" "$fixture" >> "$STUB_CLAUDE_CWD_LOG"
+fi
+[ -r "${STUB_CLAUDE_STREAM:-}" ] || { echo "claude-scripted: STUB_CLAUDE_STREAM is not a readable file" >&2; exit 2; }
+cat "$STUB_CLAUDE_STREAM"
+exit 0

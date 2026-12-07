@@ -153,7 +153,10 @@ class ReadOnlyHonesty(unittest.TestCase):
                 disallowed = set(s8.agent_budget.as_list(data, "disallowedTools"))
                 for tool in ("Write", "Edit", "NotebookEdit", "Agent", s8.TINKER, s8.RECORD_RULE):
                     self.assertIn(tool, disallowed)
-                self.assertNotIn("tools", data, "a tools: allowlist would cut off Boost's tools (AD3)")
+                tools = s8.agent_budget.as_list(data, "tools")
+                self.assertIn("mcp__laravel-boost__search-docs", tools, "Boost's read-only tools stay reachable, named one by one (AD3 amended)")
+                self.assertNotIn(s8.TINKER, tools)
+                self.assertNotIn(s8.RECORD_RULE, tools)
 
     def test_bash_is_limited_by_instruction_only_and_the_classes_are_listed(self):
         for stem in self.AGENTS:

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stub gh for the inventory tests: no network. The pack has no release; develop is at $STUB_GH_HEAD.
+case "$*" in
+  api*/releases*) printf '[]\n' ;;
+  api*/commits/develop*) printf '{"sha":"%s"}\n' "${STUB_GH_HEAD:-fedcba9876543210fedcba9876543210fedcba98}" ;;
+  *) echo "stub gh: unexpected call: $*" >&2; exit 2 ;;
+esac

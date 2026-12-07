@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [develop, v1]
   pull_request:
 
 permissions:
@@ -19,6 +19,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history: gate tests run code from earlier commits (git show <commit>:<path>).
+          fetch-depth: 0
 
       - uses: actions/setup-python@v7
         with:
@@ -31,6 +34,9 @@ jobs:
       - name: Deterministic checks
         run: sh scripts/check.sh
 
+      - name: Install zsh (the lock-loop gate runs in zsh and bash)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+
       - name: Gate unit tests
         run: python3 -m unittest discover -s tests/gate
 
@@ -42,6 +48,9 @@ jobs:
       CI: "true"
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Full history: gate tests run code from earlier commits (git show <commit>:<path>).
+          fetch-depth: 0
 
       - uses: actions/setup-python@v7
         with:
@@ -73,11 +82,17 @@ jobs:
       - name: PHPStan rule tests
         run: vendor/bin/pest --filter=PHPStan
 
+      - name: Larastan level 8 on src
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
       - name: Unused public code
         run: vendor/bin/phpstan analyse -c phpstan-dead-code.neon --no-progress --memory-limit=1G
 
       - name: Full Pest suite (Linux)
         run: vendor/bin/pest
+
+      - name: Install zsh (the lock-loop gate runs in zsh and bash)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
 
       - name: Gate unit tests with the rule suite
         run: python3 -m unittest discover -s tests/gate

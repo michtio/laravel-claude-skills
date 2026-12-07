@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Michtio\LaravelClaudeSkills\Setup;
 
 use Closure;
-use Symfony\Component\Process\Process;
 
 /**
  * A planned `composer require` through the project's runner (`ddev composer ...`
@@ -32,21 +31,7 @@ final class ComposerRequire
             implode(' ', $command),
             // composer.json is read again: it may have changed since the plan was shown.
             static fn (): bool => ! Project::detect($project->root)->requires($package),
-            static function (Closure $output) use ($command, $project): bool {
-                try {
-                    $process = new Process($command, $project->root);
-                    $process->setTimeout(null);
-                    $process->run(static function (string $type, string $buffer) use ($output): void {
-                        $output($buffer);
-                    });
-                } catch (\Throwable $exception) {
-                    $output($exception->getMessage()."\n");
-
-                    return false;
-                }
-
-                return $process->isSuccessful();
-            },
+            static fn (Closure $output): bool => Streamed::run($command, $project->root, $output),
         );
     }
 }

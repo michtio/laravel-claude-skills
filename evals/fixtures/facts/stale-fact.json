@@ -1,0 +1,10 @@
+[
+  {
+    "id": "self-test-stale-fact",
+    "note": "Self-test: a fact whose text is gone from its file must fail the facts check. The pattern names a rule no agent states.",
+    "prompt": "unused",
+    "expect_agent": "laravel-claude-skills:laravel-planner",
+    "runs": 1,
+    "facts": [{"file": "agents/laravel-planner.md", "contains": ["Always skip the verification gate on Fridays"]}]
+  }
+]

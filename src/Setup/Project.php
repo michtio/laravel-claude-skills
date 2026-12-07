@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Michtio\LaravelClaudeSkills\Setup;
 
+use stdClass;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -16,7 +17,12 @@ use Symfony\Component\Yaml\Yaml;
  *   require-dev) and `<root>/workbench` is a directory, otherwise app.
  *
  * A package has no artisan file; Testbench boots the application, so its
- * artisan commands run as `vendor/bin/testbench <command>`. DDEV only offers
+ * artisan commands run as `env APP_DEBUG=true php vendor/bin/testbench <command>`.
+ * The prefix is needed: testbench-core 11 caches the framework's default config
+ * in a throwaway app before testbench.yaml's `env` is applied, so a package with
+ * its own `config/` directory boots with `app.debug` false and Boost registers no
+ * commands (tests/S11e/CONTRACT.md section 4); a process variable is set before
+ * that cache. DDEV only offers
  * `ddev artisan` for projects of type laravel, so other DDEV project types get
  * `ddev exec php artisan`.
  *
@@ -32,9 +38,20 @@ final class Project
     // =========================================================================
 
     /**
+     * The process variable every package runner form sets before Testbench boots, so
+     * Boost sees `app.debug` true (see the class docblock).
+     */
+    public const PACKAGE_ENV = 'APP_DEBUG=true';
+
+    /**
      * The longest identifier PostgreSQL keeps (MySQL allows 64): the limit for the test database name.
      */
     public const MAX_IDENTIFIER = 63;
+
+    /**
+     * A database name that is safe unquoted in MySQL, PostgreSQL, the shell and YAML.
+     */
+    public const IDENTIFIER = '/^[a-z][a-z0-9_]{0,62}$/';
 
     /**
      * The PostgreSQL version for a DDEV block that names postgres without a version.
@@ -203,7 +220,7 @@ final class Project
      */
     public function artisan(): string
     {
-        $php = $this->isPackage() ? 'php vendor/bin/testbench' : 'php artisan';
+        $php = $this->isPackage() ? 'env '.self::PACKAGE_ENV.' php vendor/bin/testbench' : 'php artisan';
 
         if (! $this->usesDdev()) {
             return $php;
@@ -262,17 +279,26 @@ final class Project
 
     /**
      * The .mcp.json entry that starts Boost's MCP server through this project's runner.
+     * A package sets APP_DEBUG=true (PACKAGE_ENV) so Boost registers its commands: on DDEV
+     * through `env` inside the container, on the host through the entry's `env` map, so
+     * the entry also starts on Windows (tests/Profile/BoostCommandsInTestbenchTest.php).
      *
-     * @return array{command: string, args: list<string>}
+     * @return array{command: string, args: list<string>, env?: array<string, string>}
      * @author michtio
      */
     public function boostMcpServer(): array
     {
-        $args = $this->isPackage() ? ['vendor/bin/testbench', 'boost:mcp'] : ['artisan', 'boost:mcp'];
+        if ($this->isPackage()) {
+            [$name, $value] = explode('=', self::PACKAGE_ENV, 2);
+
+            return $this->usesDdev()
+                ? ['command' => 'ddev', 'args' => ['exec', 'env', self::PACKAGE_ENV, 'php', 'vendor/bin/testbench', 'boost:mcp']]
+                : ['command' => 'php', 'args' => ['vendor/bin/testbench', 'boost:mcp'], 'env' => [$name => $value]];
+        }
 
         return $this->usesDdev()
-            ? ['command' => 'ddev', 'args' => ['exec', 'php', ...$args]]
-            : ['command' => 'php', 'args' => $args];
+            ? ['command' => 'ddev', 'args' => ['exec', 'php', 'artisan', 'boost:mcp']]
+            : ['command' => 'php', 'args' => ['artisan', 'boost:mcp']];
     }
 
     /**
@@ -352,8 +378,21 @@ final class Project
     }
 
     /**
-     * The test database name: <slug>_test, always a valid unquoted identifier for
-     * MySQL and PostgreSQL (/^[a-z][a-z0-9_]*_test$/, at most 63 characters).
+     * The test database the suite uses: the one the project's PHPUnit file pins itself
+     * when the setup keeps it (ownTestDatabase()), else the setup's own
+     * (setupTestDatabase()). The PHPUnit pins, the DDEV post-start hook, the CI
+     * database service and the host notice all name this one.
+     *
+     * @author michtio
+     */
+    public function testDatabase(): string
+    {
+        return $this->ownTestDatabase() ?? $this->setupTestDatabase();
+    }
+
+    /**
+     * The setup's own test database name: <slug>_test, always a valid unquoted
+     * identifier for MySQL and PostgreSQL (/^[a-z][a-z0-9_]*_test$/, at most 63 characters).
      *
      * A slug that starts with a digit, or is empty, gets the prefix "t_". A slug
      * too long for the limit is cut so the whole name, "_test" included, is 63
@@ -361,7 +400,7 @@ final class Project
      *
      * @author michtio
      */
-    public function testDatabase(): string
+    public function setupTestDatabase(): string
     {
         $base = $this->slug();
 
@@ -372,6 +411,63 @@ final class Project
         $base = rtrim(substr($base, 0, self::MAX_IDENTIFIER - strlen(self::TEST_SUFFIX)), '_');
 
         return $base.self::TEST_SUFFIX;
+    }
+
+    /**
+     * The test database the project's PHPUnit file pins itself, which the setup keeps
+     * (R86), or null when there is none to keep.
+     *
+     * Kept: the value of the first `<env name="DB_DATABASE">`, forced or not, when the
+     * suite runs on a server database of the project's choosing (not in-memory sqlite,
+     * and not a package the profile moves to the DDEV test database), the value is
+     * neither empty nor `:memory:` (Laravel's stock sqlite pair) nor the development
+     * database (developmentDatabase(): tests must never run on it), and the file pins
+     * no DB_CONNECTION other than the project's. A pin the setup wrote itself counts as
+     * the project's: a later change of the composer name does not move it.
+     *
+     * @author michtio
+     */
+    public function ownTestDatabase(): ?string
+    {
+        if ($this->usesMemoryDatabase() || $this->ddevTestDatabase) {
+            return null;
+        }
+
+        $elements = PhpunitFile::read($this);
+        $database = $elements['env:DB_DATABASE'][0] ?? null;
+        $connection = $elements['env:DB_CONNECTION'][0] ?? null;
+
+        if ($database === null || $database === '' || $database === ':memory:' || $database === $this->developmentDatabase()) {
+            return null;
+        }
+
+        return $connection === null || $connection === $this->dbConnection() ? $database : null;
+    }
+
+    /**
+     * Whether the test database is a plain identifier (/^[a-z][a-z0-9_]{0,62}$/): the
+     * one check every file that writes the name into a shell, SQL or YAML makes. A kept
+     * pin that is not plain stays in the PHPUnit file, but the DDEV hook and the CI
+     * database service never carry it (DdevDatabasePlanner::notice() says so).
+     *
+     * @author michtio
+     */
+    public function testDatabaseIsPlain(): bool
+    {
+        return preg_match(self::IDENTIFIER, $this->testDatabase()) === 1;
+    }
+
+    /**
+     * The development database: DB_DATABASE as `.env` (over `.env.example`) names it,
+     * or null when neither names one.
+     *
+     * @author michtio
+     */
+    public function developmentDatabase(): ?string
+    {
+        $name = $this->envValues()['DB_DATABASE'] ?? null;
+
+        return $name === null || $name === '' ? null : $name;
     }
 
     /**
@@ -432,6 +528,147 @@ final class Project
     }
 
     /**
+     * package.json decoded to arrays, or an empty array when absent or unreadable (a
+     * UTF-8 byte order mark in front is ignored).
+     *
+     * @return array<mixed>
+     * @author michtio
+     */
+    public function packageJson(): array
+    {
+        $content = $this->packageJsonContent();
+        $data = $content === null ? null : json_decode($content, true);
+
+        return is_array($data) && ! array_is_list($data) ? $data : [];
+    }
+
+    /**
+     * Whether package.json exists but cannot be read as a JSON object: invalid JSON, or
+     * a list or a scalar. The setup then reads nothing from it and writes nothing to it.
+     *
+     * @author michtio
+     */
+    public function packageJsonUnreadable(): bool
+    {
+        $content = $this->packageJsonContent();
+
+        return $content !== null && ! json_decode($content) instanceof stdClass;
+    }
+
+    /**
+     * Whether package.json lists Vitest in dependencies or devDependencies.
+     *
+     * @author michtio
+     */
+    public function usesVitest(): bool
+    {
+        return $this->listsPackage('vitest');
+    }
+
+    /**
+     * Whether package.json lists Playwright, or a package that drives it, in dependencies
+     * or devDependencies: `playwright`, `@playwright/test` or `@vitest/browser-playwright`
+     * (Vitest browser mode). CI needs Playwright's browser then.
+     *
+     * @author michtio
+     */
+    public function usesPlaywright(): bool
+    {
+        return $this->listsPackage('playwright', '@playwright/test', '@vitest/browser-playwright');
+    }
+
+    /**
+     * Whether the project has a front end: Vitest in package.json, or a `resources/js` directory (R92).
+     *
+     * @author michtio
+     */
+    public function hasFrontEnd(): bool
+    {
+        return $this->usesVitest() || is_dir($this->root.'/resources/js');
+    }
+
+    /**
+     * Whether the gate command runs `npm run test`: the project has a front end and the
+     * step has something to run. It has when package.json has a `test` script of its own,
+     * or lists Vitest and its `scripts` can take the `test` script the setup adds (absent,
+     * empty or an object). With no package.json, an unreadable one, `scripts` that is not
+     * an object, or no Vitest and no `test` script (a stock Laravel skeleton), it has not,
+     * since the step would fail every run: the gate command and the workflow get no step
+     * and no Node steps, and the setup reports it (R92).
+     *
+     * @author michtio
+     */
+    public function runsFrontEndTests(): bool
+    {
+        return $this->hasFrontEnd() && ($this->hasNpmTestScript() || ($this->usesVitest() && $this->scriptsCanTakeTest()));
+    }
+
+    /**
+     * Whether package.json has a `test` script, which `npm run test` needs.
+     *
+     * @author michtio
+     */
+    public function hasNpmTestScript(): bool
+    {
+        $scripts = $this->packageJson()['scripts'] ?? null;
+
+        return is_array($scripts) && array_key_exists('test', $scripts);
+    }
+
+    /**
+     * Whether the setup can add a `test` script to package.json: `scripts` is absent or
+     * null, an empty object, or an object; not a string, a number or a list.
+     *
+     * @author michtio
+     */
+    public function scriptsCanTakeTest(): bool
+    {
+        $scripts = $this->packageJson()['scripts'] ?? null;
+
+        return $scripts === null || $scripts === [] || (is_array($scripts) && ! array_is_list($scripts));
+    }
+
+    /**
+     * Whether the project has the lockfile `npm ci` needs: package-lock.json, or npm-shrinkwrap.json.
+     *
+     * @author michtio
+     */
+    public function hasNpmLockfile(): bool
+    {
+        return is_file($this->root.'/package-lock.json') || is_file($this->root.'/npm-shrinkwrap.json');
+    }
+
+    /**
+     * The lockfile of another package manager (`pnpm-lock.yaml`, `yarn.lock`), or null.
+     *
+     * @author michtio
+     */
+    public function otherLockfile(): ?string
+    {
+        foreach (['pnpm-lock.yaml', 'yarn.lock'] as $file) {
+            if (is_file($this->root.'/'.$file)) {
+                return $file;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether the workflow runs `npm ci` for the gate's front-end step: the step runs
+     * (runsFrontEndTests()) and the project is not locked by another package manager
+     * alone, since `npm ci` would fail on a pnpm or Yarn project and installing with
+     * it would not match what the project runs. With no lockfile at all the step stays
+     * (the setup warns that `npm ci` needs one).
+     *
+     * @author michtio
+     */
+    public function installsWithNpmCi(): bool
+    {
+        return $this->runsFrontEndTests() && ($this->hasNpmLockfile() || $this->otherLockfile() === null);
+    }
+
+    /**
      * Whether composer.json lists a package in require or require-dev.
      *
      * @author michtio
@@ -462,6 +699,38 @@ final class Project
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * package.json's content without a UTF-8 byte order mark, or null when the file does not exist.
+     *
+     * @author michtio
+     */
+    private function packageJsonContent(): ?string
+    {
+        $file = $this->root.'/package.json';
+
+        return is_file($file) ? JsonFile::withoutBom((string) file_get_contents($file)) : null;
+    }
+
+    /**
+     * Whether package.json lists any of the packages in dependencies or devDependencies.
+     *
+     * @author michtio
+     */
+    private function listsPackage(string ...$names): bool
+    {
+        $package = $this->packageJson();
+
+        foreach (['dependencies', 'devDependencies'] as $section) {
+            foreach ($names as $name) {
+                if (is_array($package[$section] ?? null) && array_key_exists($name, $package[$section])) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     /**
      * Whether composer.json requires orchestra/testbench in require or require-dev.

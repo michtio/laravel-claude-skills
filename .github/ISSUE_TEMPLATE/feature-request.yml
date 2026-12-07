@@ -1,0 +1,68 @@
+name: Feature Request
+description: Suggest a new skill, reference, agent capability or setup step
+title: "[Feature] "
+labels: ["feature request"]
+body:
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      description: What kind of addition is this?
+      options:
+        - new reference file (more coverage in an existing skill)
+        - skill expansion (a broader scope for an existing skill)
+        - agent improvement (agent configuration or workflow)
+        - setup command (a new or changed step of claude-skills:setup)
+        - new skill (an entirely new area)
+        - other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: skill-area
+    attributes:
+      label: Skill or agent area
+      description: Which skill or agent does this relate to?
+      options:
+        - laravel-gated-build
+        - laravel-package-verdicts
+        - laravel-pitfalls
+        - laravel-project-setup
+        - laravel-builder
+        - laravel-debugger
+        - laravel-gate-writer
+        - laravel-planner
+        - laravel-review-checker
+        - laravel-reviewer
+        - laravel-reviewer-deep
+        - other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What would you like to see added or changed?
+    validations:
+      required: true
+
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: What development task would this help with? What prompt would trigger it?
+      placeholder: |
+        Describe a real scenario where Claude does not have the right guidance today.
+    validations:
+      required: true
+
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Links to Laravel docs, package repositories or source that would inform the new content.
+      placeholder: |
+        - https://laravel.com/docs/12.x/...
+    validations:
+      required: false

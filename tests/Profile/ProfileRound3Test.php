@@ -143,7 +143,7 @@ it('replaces the rewritten phpstan.neon only after the confirmation, and not whe
 
     expect(file_get_contents($dir.'/phpstan.neon'))->toBe($own);
 
-    $this->setupRun($dir, ['--yes' => true]);
+    $this->setupRun($dir, ['--yes' => true, '--replace' => ['phpstan.neon']]);
 
     expect(file_get_contents($dir.'/phpstan.neon'))->toContain('level: 8')
         ->not->toContain('level: 3');

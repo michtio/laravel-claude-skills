@@ -9,7 +9,8 @@ use stdClass;
 
 /**
  * The project profile, `.ai/skills-profile.json`: optional, committed, written by
- * people or by a team tool, and only ever read here.
+ * people or by a team tool, and only read here (the setup writes one key of it,
+ * `laravel.pack_learnings`, through PackLearnings when `--pack-learnings` is given).
  *
  * It uses the schema shared with the Craft pack (`schema/skills-profile.schema.json`).
  * The setup reads `setup.steps`, `verdicts` and the Laravel options under `laravel`;
@@ -41,6 +42,9 @@ final class Profile
      * @param array<string, array<string, mixed>> $verdicts The profile's own verdicts, as written.
      * @param list<string> $unknownLaravelKeys Keys under `laravel` that are not options.
      * @param list<string> $explicit The options the profile sets itself.
+     * @param list<string>|null $defaultBranches The `branches` default for this project, when the setup computed one.
+     * @param list<string> $ciExtensions The PHP extensions of `laravel.ci_extensions`, in profile order.
+     * @param string|null $packLearnings The validated `laravel.pack_learnings` (`report` or `off`), null when the profile sets none.
      * @author michtio
      */
     private function __construct(
@@ -50,6 +54,9 @@ final class Profile
         private readonly array $verdicts,
         private readonly array $unknownLaravelKeys,
         private readonly array $explicit = [],
+        private readonly ?array $defaultBranches = null,
+        private readonly array $ciExtensions = [],
+        private readonly ?string $packLearnings = null,
     ) {
     }
 
@@ -93,7 +100,22 @@ final class Profile
             self::readVerdicts($decoded),
             ProfileValidator::unknownLaravelKeys($decoded),
             self::explicitOptions($decoded),
+            null,
+            self::readCiExtensions($decoded),
+            self::readPackLearnings($decoded),
         );
+    }
+
+    /**
+     * This profile with the project's own `branches` default (ReleaseLine::defaultBranches()),
+     * which effective() and branches() use when the profile sets no `laravel.branches`.
+     *
+     * @param list<string> $branches
+     * @author michtio
+     */
+    public function withDefaultBranches(array $branches): self
+    {
+        return new self($this->exists, $this->laravel, $this->steps, $this->verdicts, $this->unknownLaravelKeys, $this->explicit, $branches, $this->ciExtensions, $this->packLearnings);
     }
 
     /**
@@ -109,7 +131,7 @@ final class Profile
     /**
      * The Laravel options: runner, house_style, phpstan_level, monitoring, ci;
      * profile values merged over the defaults, in that order. The optional options
-     * (test_database, php_matrix, test_pins, ci_services) follow, in that order, only when the
+     * (test_database, php_matrix, test_pins, ci_services, branches, ci_composer_auth) follow, in that order, only when the
      * profile sets them. Contract API (tests/Profile/CONTRACT.md), proven by
      * tests/Profile/ProfileVerdictsTest.php and tests/Profile/ProfileLevelTest.php.
      *
@@ -124,8 +146,9 @@ final class Profile
 
     /**
      * Every Laravel option with its effective value: laravel() plus the defaults of
-     * the optional options the profile leaves out, always in the canonical order
-     * (the five of LARAVEL_DEFAULTS, then test_database, php_matrix, test_pins, ci_services).
+     * the optional options the profile leaves out (the `branches` default the setup computed
+     * for the project, when set), always in the canonical order
+     * (the five of LARAVEL_DEFAULTS, then test_database, php_matrix, test_pins, ci_services, branches, ci_composer_auth).
      *
      * @return array<string, mixed>
      * @author michtio
@@ -135,6 +158,10 @@ final class Profile
         $options = [];
 
         foreach ([...ProfileValidator::LARAVEL_DEFAULTS, ...ProfileValidator::OPTIONAL_DEFAULTS] as $key => $default) {
+            if ($key === 'branches' && $this->defaultBranches !== null) {
+                $default = $this->defaultBranches;
+            }
+
             $options[$key] = array_key_exists($key, $this->laravel) ? $this->laravel[$key] : $default;
         }
 
@@ -185,6 +212,47 @@ final class Profile
         $services = $this->effective()['ci_services'];
 
         return is_array($services) ? array_values(array_map('strval', $services)) : [];
+    }
+
+    /**
+     * The PHP extensions of `laravel.ci_extensions` (ProfileValidator::SEPARATE_OPTIONS,
+     * empty by default), in profile order: the CI workflow's `setup-php` step installs
+     * them. Read beside effective(), whose key list is a contract. Proven by
+     * tests/Profile/CiExtensionsTest.php.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    public function ciExtensions(): array
+    {
+        return $this->ciExtensions;
+    }
+
+    /**
+     * The branches the CI workflow runs on when pushed: `laravel.branches` in profile
+     * order, else the project's default (withDefaultBranches()), else ProfileValidator::BRANCHES
+     * (effective()). Proven by tests/Profile/WorkflowBranchesTest.php and tests/Profile/PackageReleaseLinesTest.php.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    public function branches(): array
+    {
+        $branches = $this->effective()['branches'];
+
+        return is_array($branches) && $branches !== [] ? array_values(array_map('strval', $branches)) : ProfileValidator::BRANCHES;
+    }
+
+    /**
+     * The profile's `laravel.pack_learnings`, `report` or `off`, or null when it sets none.
+     * Read from the file only: it has no default and is no option of laravel() or effective().
+     * Proven by tests/Profile/PackLearningsSetupTest.php.
+     *
+     * @author michtio
+     */
+    public function packLearnings(): ?string
+    {
+        return $this->packLearnings;
     }
 
     /**
@@ -245,9 +313,38 @@ final class Profile
         }
 
         return array_values(array_filter(
-            [...array_keys(ProfileValidator::LARAVEL_DEFAULTS), ...array_keys(ProfileValidator::OPTIONAL_DEFAULTS)],
+            [...array_keys(ProfileValidator::LARAVEL_DEFAULTS), ...array_keys(ProfileValidator::OPTIONAL_DEFAULTS), ...array_keys(ProfileValidator::SEPARATE_OPTIONS)],
             static fn (string $key): bool => property_exists($profile->laravel, $key),
         ));
+    }
+
+    /**
+     * The validated `laravel.ci_extensions` list, or none when the profile does not set it.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    private static function readCiExtensions(stdClass $profile): array
+    {
+        if (! property_exists($profile, 'laravel') || ! $profile->laravel instanceof stdClass || ! is_array($profile->laravel->ci_extensions ?? null)) {
+            return [];
+        }
+
+        return array_values(array_map('strval', $profile->laravel->ci_extensions));
+    }
+
+    /**
+     * The validated `laravel.pack_learnings`, or null when the profile does not set it.
+     *
+     * @author michtio
+     */
+    private static function readPackLearnings(stdClass $profile): ?string
+    {
+        if (! property_exists($profile, 'laravel') || ! $profile->laravel instanceof stdClass || ! is_string($profile->laravel->pack_learnings ?? null)) {
+            return null;
+        }
+
+        return $profile->laravel->pack_learnings;
     }
 
     /**

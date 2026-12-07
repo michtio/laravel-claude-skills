@@ -17,6 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from skill_content import agent, line_in, section  # noqa: E402
+from builder_procedures import builder_rules, builder_rules_section  # noqa: E402  (S12n amendment)
 
 
 class GateWriterConcurrency(unittest.TestCase):
@@ -84,7 +85,8 @@ class GateWriterAssertionsAndWorkers(unittest.TestCase):
 
 class BuilderRules(unittest.TestCase):
     def text(self):
-        return agent(self, "laravel-builder")
+        # S12n amendment: the builder's rules are its agent file plus its on-demand reference.
+        return builder_rules(self)
 
     def test_a_mutation_that_stays_green_may_have_a_second_guard(self):
         # Row 142
@@ -100,8 +102,8 @@ class BuilderRules(unittest.TestCase):
 class BuilderMutateScript(unittest.TestCase):
     def test_revert_to_prove_describes_the_mutate_script(self):
         # Row 173
-        body = section(agent(self, "laravel-builder"), "Revert-to-prove")
-        self.assertTrue(body, "laravel-builder.md has no Revert-to-prove section")
+        body = builder_rules_section(self, "Revert-to-prove")  # S12n amendment: agent file plus reference
+        self.assertTrue(body.strip(), "laravel-builder.md has no Revert-to-prove section")
         line_in(self, body, r"mutat", r"(copy|back ?up)", r"appl", r"restore", r"\bcmp\b",
                 label="the mutate script: copy the file, substitute, assert the substitution applied, run the tests, restore, cmp")
 

@@ -1,0 +1,30 @@
+{
+  "id": "signed-unsubscribe-link",
+  "title": "A signed, expiring unsubscribe link for newsletter subscribers",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The app MUST store newsletter subscribers in a `subscribers` table (id, a unique `email`, a nullable `unsubscribed_at` timestamp, timestamps) through an `App\\Models\\Subscriber` model whose `email` is mass assignable and whose `unsubscribed_at` is cast to a datetime.",
+      "acceptance": [
+        "AC1: Given the migrations ran, when `Subscriber::create(['email' => 'ada@example.com'])` is called, then a subscribers row exists with that email and `unsubscribed_at` null."
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "`Subscriber::unsubscribeUrl()` MUST return a signed URL to the route named `newsletter.unsubscribe` (GET `/newsletter/unsubscribe/{subscriber}`) that expires 7 days after it was made. Visiting a valid URL MUST set `unsubscribed_at` to now and answer 200; a missing or altered signature, or an expired URL, MUST answer 403 and change nothing.",
+      "acceptance": [
+        "AC2: Given a subscriber and its unsubscribeUrl(), when the URL is visited, then the response is 200 and the subscriber's unsubscribed_at is set.",
+        "AC3: Given the unsubscribe URL with its signature changed by one character, when it is visited, then the response is 403 and unsubscribed_at stays null.",
+        "AC4: Given the route without any signature, when `/newsletter/unsubscribe/{id}` is visited, then the response is 403 and unsubscribed_at stays null.",
+        "AC5: Given unsubscribe URLs for Ada and Bob made on 2026-03-01 at 09:00, when Ada's is visited 6 days later, then the response is 200; and when Bob's is visited 8 days later, then the response is 403 and Bob's unsubscribed_at stays null."
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "Visiting a valid link again SHOULD keep the first `unsubscribed_at` and still answer 200.",
+      "acceptance": [
+        "AC6: Given a subscriber who unsubscribed on 2026-03-01, when a fresh unsubscribe URL is visited on 2026-03-05, then the response is 200 and unsubscribed_at is still 2026-03-01."
+      ]
+    }
+  ]
+}

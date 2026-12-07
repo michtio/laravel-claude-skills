@@ -1,0 +1,13 @@
+[
+  {"query": "Two requests can redeem the same coupon at once; add lockForUpdate or another fix for the race condition", "should_trigger": true},
+  {"query": "This DB::transaction() sends the confirmation mail before the commit; move it to DB::afterCommit", "should_trigger": true},
+  {"query": "Stripe retries the webhook and we create the order twice; make the handler idempotent", "should_trigger": true},
+  {"query": "The new job reaches the same action as the controller but skips Gate::authorize; check every door", "should_trigger": true},
+  {"query": "We log $request->all() in the audit trail and keep it forever; what about personal data and Prunable?", "should_trigger": true},
+  {"query": "The tenant scope is missing on this report query and whereIn gets an empty list", "should_trigger": true},
+  {"query": "A user can see another tenant's invoice; should this return 403 vs 404?", "should_trigger": true},
+  {"query": "Which package should we use for billing, Cashier or something else?", "should_trigger": false},
+  {"query": "Run the outside builders from the profile on this slice and fall back to laravel-builder", "should_trigger": false},
+  {"query": "Is Telescope or Pulse the better pick for monitoring in production?", "should_trigger": false},
+  {"query": "The builder's brief file needs a gate commit and the hand-back format", "should_trigger": false}
+]

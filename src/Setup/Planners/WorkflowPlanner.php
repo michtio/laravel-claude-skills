@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Michtio\LaravelClaudeSkills\Setup\Planners;
 
+use LogicException;
+use Michtio\LaravelClaudeSkills\Profile\ProfileValidator;
 use Michtio\LaravelClaudeSkills\Setup\DdevCliDatabaseSource;
+use Michtio\LaravelClaudeSkills\Setup\GitFiles;
 use Michtio\LaravelClaudeSkills\Setup\PlannedFile;
 use Michtio\LaravelClaudeSkills\Setup\Project;
-use Symfony\Component\Process\Process;
+use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Writes `.github/workflows/claude-skills-gate.yml` when the profile sets
@@ -23,9 +27,11 @@ use Symfony\Component\Process\Process;
  *   of `php_version` in the DDEV config (`.ddev/config.yaml` and its
  *   `config.*.yaml` overrides), of composer.json `config.platform.php`, the lowest
  *   X.Y of `require.php`, else 8.4;
- * - push: only to the default branch (origin's HEAD, else git's
- *   `init.defaultBranch`, else `main`; `main` outside a git repository), plus every
- *   pull request; a newer run cancels an older one only for pull requests;
+ * - push: only to the long-lived environment branches, the profile's
+ *   `laravel.branches` in its order, else the project's default (ReleaseLine:
+ *   `develop`, `uat`, `production` for an app, `develop` and `v<major>` for a
+ *   package; never `main`, whatever git's default branch is),
+ *   plus every pull request; a newer run cancels an older one only for pull requests;
  * - database: for a suite that runs on MySQL, MariaDB or PostgreSQL (an app, or a
  *   package on the DDEV test database), a
  *   service container with the test database the PHPUnit pins name (the image of
@@ -34,13 +40,41 @@ use Symfony\Component\Process\Process;
  *   service container beside the database one, with its host and port in the job's
  *   env (`redis`: the redis image, REDIS_HOST and REDIS_PORT), proven by
  *   tests/Profile/CiServicesTest.php;
- * - gitleaks: installed from its release, checksum verified, because the secret
- *   scan step of `composer test` fails in CI without it.
+ * - PHP extensions: the profile's `laravel.ci_extensions` names go into the
+ *   `setup-php` step's `extensions` input, setup-php's comma-separated list
+ *   (README, "PHP Extension Support", checked 2026-12-03); with none the step has no
+ *   `extensions` line. Proven by tests/Profile/CiExtensionsTest.php;
+ * - local runners (act, or a runner on a private network): each service's `ports`
+ *   entry reads its own optional workflow variable for the host port
+ *   (`CI_DB_HOST_PORT`, `CI_REDIS_HOST_PORT`), and the gate step's own env reads
+ *   `CI_DB_HOST`, `CI_DB_PORT`, `CI_REDIS_HOST` and `CI_REDIS_PORT` over the job's
+ *   literal values, so a runner can move a colliding host port without moving the
+ *   port the step connects to; an unset variable is an empty string on GitHub, so
+ *   the defaults apply there. Proven by tests/Profile/LocalCiWorkflowTest.php;
+ * - private dependencies: with the profile's `laravel.ci_composer_auth`, the
+ *   `composer install` step (that step only) reads `COMPOSER_AUTH` from the
+ *   repository secret of that name (tests/Profile/CiComposerAuthTest.php). The
+ *   step secret wins over the `github-oauth.github.com` token setup-php writes
+ *   into the global auth.json: Composer loads `COMPOSER_AUTH` after every
+ *   auth.json and merges per host, the later source on top (composer 2.11.3,
+ *   Factory::createComposer, Config::merge; tests/Profile/ComposerAuthPrecedenceTest.php
+ *   pins the shape, tests/S12b/CONTRACT.md section 5);
+ * - front end: for a project whose gate runs `npm run test` (Vitest in package.json, or a
+ *   `resources/js` directory; Project::runsFrontEndTests(), R92), `actions/setup-node`
+ *   (the version of `.nvmrc`, else of `engines.node` in package.json, else `lts/*`) and
+ *   `npm ci` run before the gate step, whose `composer test` holds `npm run test`
+ *   (ComposerScriptPlanner); with no such step the workflow has neither
+ *   (tests/Profile/FrontEndGateWiringTest.php, tests/Profile/FrontEndSetupTest.php);
+ * - gitleaks: installed from its release, the x64 or arm64 archive by `uname -m`,
+ *   checksum verified, because the secret scan step of `composer test` fails in CI
+ *   without it; any other architecture fails the step before a download
+ *   (tests/Profile/LocalCiWorkflowTest.php).
  *
  * Actions, each on its latest major and Node 24, pinned to the major tag (checked
  * 2026-11-27 against each repository's latest release and its action.yml):
  * actions/checkout v7 (v7.0.1), shivammathur/setup-php v2 (2.40.0),
- * actions/cache v6 (v6.1.0). gitleaks 8.30.1 is its latest release on the same date.
+ * actions/cache v6 (v6.1.0); for a project with a front end, checked 2026-12-01,
+ * actions/setup-node v7 (v7.1.0, `using: 'node24'`). gitleaks 8.30.1 is its latest release on the same date.
  *
  * @author michtio
  */
@@ -62,6 +96,17 @@ final class WorkflowPlanner implements Planner
     public const GITLEAKS_SHA256 = '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb';
 
     /**
+     * The `run` line of the step that installs the dependencies, the one step that
+     * reads `COMPOSER_AUTH` when the profile sets `laravel.ci_composer_auth`.
+     */
+    private const INSTALL_RUN = '        run: composer install --no-interaction --no-progress --prefer-dist';
+
+    /**
+     * The action that sets Node up for a project with a front end, pinned to the major tag.
+     */
+    private const SETUP_NODE = 'actions/setup-node@v7';
+
+    /**
      * The PHP version when composer.json names none.
      */
     public const DEFAULT_PHP = '8.4';
@@ -71,11 +116,6 @@ final class WorkflowPlanner implements Planner
      * matrix reaches on `auto`.
      */
     public const PHP_MINORS = ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5'];
-
-    /**
-     * The default branch when git names none.
-     */
-    public const DEFAULT_BRANCH = 'main';
 
     /**
      * Database images: DDEV database type => [image, default version, port, user, password].
@@ -94,31 +134,99 @@ final class WorkflowPlanner implements Planner
         'redis' => ['redis:8-alpine', 6379, 'redis-cli ping', 'REDIS_HOST', 'REDIS_PORT'],
     ];
 
+    /**
+     * The prefix of the workflow variables a local runner sets: `CI_` plus the env key,
+     * `CI_DB_PORT` for the port the gate step connects to; a service's host port reads
+     * `CI_` plus the port env key with `_HOST_PORT` for `_PORT`, `CI_DB_HOST_PORT`.
+     */
+    private const VARIABLE_PREFIX = 'CI_';
+
     // Public Methods
     // =========================================================================
 
     /**
-     * Take the profile's `laravel.ci`, `laravel.php_matrix` and `laravel.ci_services` options.
+     * Take the profile's `laravel.ci`, `laravel.php_matrix`, `laravel.ci_services`,
+     * `laravel.branches`, `laravel.ci_composer_auth` and `laravel.ci_extensions` options.
      *
      * @param string|list<string> $phpMatrix `auto`, or the PHP versions to test on.
      * @param list<string> $services The extra service containers, names from SERVICES.
+     * @param list<string> $branches The branches a push runs the workflow on, validated by ProfileValidator::BRANCH_NAME.
+     * @param bool $composerAuth Whether the `composer install` step reads the `COMPOSER_AUTH` secret (`laravel.ci_composer_auth`).
+     * @param list<string> $extensions The PHP extensions the `setup-php` step installs, validated by ProfileValidator::EXTENSION_NAME.
      * @author michtio
      */
     public function __construct(
         private readonly bool $ci,
         private readonly string|array $phpMatrix = 'auto',
         private readonly array $services = [],
+        private readonly array $branches = ProfileValidator::BRANCHES,
+        private readonly bool $composerAuth = false,
+        private readonly array $extensions = [],
     ) {
     }
 
     /**
-     * Plan the workflow, or its absence.
+     * Plan the workflow, or its absence. When the current workflow holds a service
+     * the profile could produce but does not list, the note shown beside a hand edit
+     * names the `laravel.ci_services` value that keeps it.
      *
      * @author michtio
      */
     public function plan(Project $project): PlannedFile
     {
-        return PlannedFile::whole($project->root, self::PATH, $this->ci ? $this->content($project) : null);
+        return PlannedFile::whole(
+            $project->root,
+            self::PATH,
+            $this->ci ? $this->content($project) : null,
+            replaceNote: $this->ci ? $this->servicesNote(PlannedFile::read($project->root, self::PATH)) : null,
+        );
+    }
+
+    /**
+     * The hint for services a hand edit added that `laravel.ci_services` produces
+     * (ProfileValidator::CI_SERVICES) but the profile does not list, or null. A service
+     * counts by its key or its image's name; one with no image in the setup
+     * (memcached) gets no hint. Proven by tests/Profile/WorkflowServiceHintTest.php.
+     *
+     * @author michtio
+     */
+    public function servicesNote(?string $current): ?string
+    {
+        if ($current === null) {
+            return null;
+        }
+
+        try {
+            $workflow = Yaml::parse($current);
+        } catch (ParseException) {
+            return null;
+        }
+
+        $jobs = is_array($workflow) && is_array($workflow['jobs'] ?? null) ? $workflow['jobs'] : [];
+        $found = [];
+
+        foreach ($jobs as $job) {
+            $services = is_array($job) && is_array($job['services'] ?? null) ? $job['services'] : [];
+
+            foreach ($services as $key => $service) {
+                $image = is_array($service) && is_string($service['image'] ?? null) ? $service['image'] : '';
+                $name = preg_replace('/[:@].*$/', '', basename($image));
+
+                foreach (ProfileValidator::CI_SERVICES as $known) {
+                    if (($key === $known || $name === $known) && ! in_array($known, $this->services, true)) {
+                        $found[$known] = true;
+                    }
+                }
+            }
+        }
+
+        if ($found === []) {
+            return null;
+        }
+
+        $keep = array_values(array_unique([...$this->services, ...array_keys($found)]));
+
+        return 'set laravel.ci_services: ["'.implode('", "', $keep).'"] in .ai/skills-profile.json to keep it';
     }
 
     /**
@@ -138,7 +246,7 @@ final class WorkflowPlanner implements Planner
             'on:',
             '  push:',
             '    branches:',
-            "      - '".$this->defaultBranch($project->root)."'",
+            ...array_map(static fn (string $branch): string => "      - '".$branch."'", $this->branches),
             '  pull_request:',
             '',
             'permissions:',
@@ -167,6 +275,7 @@ final class WorkflowPlanner implements Planner
 
         $services = $this->services;
         $env = [];
+        $gateEnv = [];
 
         if ($database !== null || $services !== []) {
             $lines[] = '    services:';
@@ -182,26 +291,32 @@ final class WorkflowPlanner implements Planner
             if ($kind === 'postgres') {
                 $lines[] = '          POSTGRES_USER: '.$user;
                 $lines[] = '          POSTGRES_PASSWORD: '.$password;
-                $lines[] = "          POSTGRES_DB: '".$name."'";
+                $nameKey = 'POSTGRES_DB';
                 $health = 'pg_isready -U '.$user;
             } elseif ($kind === 'mariadb') {
                 $lines[] = '          MARIADB_ROOT_PASSWORD: '.$password;
-                $lines[] = "          MARIADB_DATABASE: '".$name."'";
+                $nameKey = 'MARIADB_DATABASE';
                 $health = 'healthcheck.sh --connect --innodb_initialized';
             } else {
                 $lines[] = '          MYSQL_ROOT_PASSWORD: '.$password;
-                $lines[] = "          MYSQL_DATABASE: '".$name."'";
+                $nameKey = 'MYSQL_DATABASE';
                 $health = 'mysqladmin ping -h 127.0.0.1 -p'.$password;
             }
 
+            if ($name !== null) {
+                $lines[] = '          '.$nameKey.": '".$name."'";
+            }
+
             $lines[] = '        ports:';
-            $lines[] = '          - '.$port.':'.$port;
+            $lines[] = '          - '.$this->hostPort('DB_PORT', $port);
             $lines[] = '        options: >-';
             $lines[] = '          --health-cmd="'.$health.'"';
             $lines[] = '          --health-interval=5s';
             $lines[] = '          --health-timeout=5s';
             $lines[] = '          --health-retries=20';
             $env = ['DB_HOST' => '127.0.0.1', 'DB_PORT' => (string) $port, 'DB_USERNAME' => $user, 'DB_PASSWORD' => $password];
+            $gateEnv['DB_HOST'] = $this->variable('DB_HOST', "'127.0.0.1'");
+            $gateEnv['DB_PORT'] = $this->variable('DB_PORT', (string) $port);
         }
 
         foreach ($services as $service) {
@@ -211,7 +326,7 @@ final class WorkflowPlanner implements Planner
                 '      '.$service.':',
                 '        image: '.$image,
                 '        ports:',
-                '          - '.$port.':'.$port,
+                '          - '.$this->hostPort($portKey, $port),
                 '        options: >-',
                 '          --health-cmd="'.$health.'"',
                 '          --health-interval=5s',
@@ -220,6 +335,8 @@ final class WorkflowPlanner implements Planner
             );
             $env[$hostKey] = '127.0.0.1';
             $env[$portKey] = (string) $port;
+            $gateEnv[$hostKey] = $this->variable($hostKey, "'127.0.0.1'");
+            $gateEnv[$portKey] = $this->variable($portKey, (string) $port);
         }
 
         if ($env !== []) {
@@ -238,6 +355,15 @@ final class WorkflowPlanner implements Planner
             '      - uses: shivammathur/setup-php@v2',
             '        with:',
             $matrix === null ? "          php-version: '".$this->phpVersion($project)."'" : '          php-version: ${{ matrix.php }}',
+        );
+
+        if ($this->extensions !== []) {
+            // setup-php's `extensions` input is one comma-separated string.
+            $lines[] = '          extensions: '.implode(', ', $this->extensions);
+        }
+
+        array_push(
+            $lines,
             '          coverage: none',
             '',
             '      - name: Find the Composer cache directory',
@@ -251,16 +377,27 @@ final class WorkflowPlanner implements Planner
             '          restore-keys: composer-${{ runner.os }}-',
             '',
             '      - name: Install dependencies',
-            '        run: composer install --no-interaction --no-progress --prefer-dist',
+            self::INSTALL_RUN,
             '',
+        );
+        array_push($lines, ...$this->frontEndSteps($project));
+        array_push(
+            $lines,
             '      - name: Install gitleaks (the secret scan of composer test)',
             '        env:',
             '          GITLEAKS_VERSION: '.self::GITLEAKS_VERSION,
-            '          GITLEAKS_SHA256: '.self::GITLEAKS_SHA256,
+            '          GITLEAKS_SHA256_X64: '.self::GITLEAKS_SHA256,
+            '          GITLEAKS_SHA256_ARM64: '.GitFiles::GITLEAKS_SHA256_ARM64,
             '        run: |',
+            '          machine="$(uname -m)"',
+            '          case "$machine" in',
+            '            x86_64) arch=x64; sum="$GITLEAKS_SHA256_X64" ;;',
+            '            aarch64|arm64) arch=arm64; sum="$GITLEAKS_SHA256_ARM64" ;;',
+            '            *) echo "gitleaks: no pinned archive for $machine" >&2; exit 1 ;;',
+            '          esac',
             '          archive="$RUNNER_TEMP/gitleaks.tar.gz"',
-            '          curl -sSfL -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"',
-            '          echo "${GITLEAKS_SHA256}  $archive" | sha256sum -c -',
+            '          curl -sSfL -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_${arch}.tar.gz"',
+            '          echo "${sum}  $archive" | sha256sum -c -',
             '          mkdir -p "$HOME/.local/bin"',
             '          tar -xzf "$archive" -C "$HOME/.local/bin" gitleaks',
             '          echo "$HOME/.local/bin" >> "$GITHUB_PATH"',
@@ -269,14 +406,106 @@ final class WorkflowPlanner implements Planner
             '        run: echo "APP_KEY=base64:$(openssl rand -base64 32)" >> "$GITHUB_ENV"',
             '',
             '      - name: Gate',
-            '        run: composer test',
         );
+
+        if ($gateEnv !== []) {
+            // A step's env wins over the job's: the job keeps its literal values, a local runner overrides here.
+            $lines[] = '        env:';
+
+            foreach ($gateEnv as $key => $value) {
+                $lines[] = '          '.$key.': '.$value;
+            }
+        }
+
+        $lines[] = '        run: composer test';
+
+        if ($this->composerAuth) {
+            // The secret reaches only the step that resolves dependencies, never the job's env.
+            $install = array_search(self::INSTALL_RUN, $lines, true);
+
+            if ($install === false) {
+                throw new LogicException('The workflow has no composer install step to give COMPOSER_AUTH to.');
+            }
+
+            array_splice($lines, $install, 0, ['        env:', '          COMPOSER_AUTH: ${{ secrets.COMPOSER_AUTH }}']);
+        }
 
         return implode("\n", $lines)."\n";
     }
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * The steps that set Node up and install its dependencies, for a project whose gate
+     * runs `npm run test` and that installs with npm (Project::installsWithNpmCi()), each
+     * followed by a blank line; none otherwise (a pnpm or Yarn lockfile alone is
+     * reported by Advisories, not installed with `npm ci`). The tests run in the gate step,
+     * `composer test`, which holds `npm run test` (R92). The Node version is the project's:
+     * `.nvmrc`, else `engines.node` of package.json, else the latest LTS. `npm ci` needs
+     * the project's package-lock.json. A project that lists Playwright, or a package that
+     * drives it (Project::usesPlaywright()), also gets its Chromium and system libraries
+     * installed before the gate step, which Vitest browser mode needs.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    private function frontEndSteps(Project $project): array
+    {
+        if (! $project->installsWithNpmCi()) {
+            return [];
+        }
+
+        $engines = $project->packageJson()['engines'] ?? null;
+
+        $version = match (true) {
+            is_file($project->root.'/.nvmrc') => '          node-version-file: .nvmrc',
+            is_array($engines) && is_string($engines['node'] ?? null) && $engines['node'] !== '' => '          node-version-file: package.json',
+            default => "          node-version: 'lts/*'",
+        };
+
+        $steps = [
+            '      - uses: '.self::SETUP_NODE,
+            '        with:',
+            $version,
+            '',
+            '      - name: Install front-end dependencies',
+            '        run: npm ci',
+            '',
+        ];
+
+        if ($project->usesPlaywright()) {
+            array_push($steps, '      - name: Install Playwright Chromium', '        run: npx playwright install --with-deps chromium', '');
+        }
+
+        return $steps;
+    }
+
+    /**
+     * The expression that reads the optional workflow variable for an env key
+     * (`CI_` plus the key), with the GitHub-hosted default, double-quoted for YAML.
+     *
+     * @author michtio
+     */
+    private function variable(string $key, string $default): string
+    {
+        return '"${{ vars.'.self::VARIABLE_PREFIX.$key.' || '.$default.' }}"';
+    }
+
+    /**
+     * A service's `ports` entry: the host port from its own optional workflow variable
+     * (`DB_PORT` reads `CI_DB_HOST_PORT`, `REDIS_PORT` reads `CI_REDIS_HOST_PORT`), the
+     * container port by default, mapped to the container port. It never reads the
+     * step's `CI_*_PORT`, so moving the host port leaves the step's port alone.
+     *
+     * @author michtio
+     */
+    private function hostPort(string $portKey, int $port): string
+    {
+        $variable = self::VARIABLE_PREFIX.substr($portKey, 0, -strlen('_PORT')).'_HOST_PORT';
+
+        return '"${{ vars.'.$variable.' || '.$port.' }}:'.$port.'"';
+    }
 
     /**
      * The PHP versions of the job's matrix, or null for a single version: the
@@ -354,9 +583,11 @@ final class WorkflowPlanner implements Planner
 
     /**
      * The database service for an app on a server database: [image, port, user,
-     * password, test database name], or null when the suite needs none.
+     * password, test database name], or null when the suite needs none. The name is
+     * null for a kept test database that is not a plain identifier (nothing the
+     * project wrote is put into the workflow; the notice tells the person to create it).
      *
-     * @return array{0: string, 1: int, 2: string, 3: string, 4: string}|null
+     * @return array{0: string, 1: int, 2: string, 3: string, 4: string|null}|null
      * @author michtio
      */
     private function database(Project $project): ?array
@@ -385,7 +616,7 @@ final class WorkflowPlanner implements Planner
 
         [$image, $defaultVersion, $port, $user, $password] = self::DATABASES[$type];
 
-        return [$image.':'.($version ?? $defaultVersion), $port, $user, $password, $project->testDatabase()];
+        return [$image.':'.($version ?? $defaultVersion), $port, $user, $password, $project->testDatabaseIsPlain() ? $project->testDatabase() : null];
     }
 
     /**
@@ -435,47 +666,5 @@ final class WorkflowPlanner implements Planner
         }
 
         return [$type, $version];
-    }
-
-    /**
-     * The branch the push trigger runs on: origin's HEAD (without `origin/`), else
-     * git's `init.defaultBranch`, else `main`. Outside a git repository (or with a
-     * name that is not a plain branch name) it is `main`.
-     *
-     * @author michtio
-     */
-    private function defaultBranch(string $root): string
-    {
-        if ($this->git($root, ['rev-parse', '--is-inside-work-tree']) !== 'true') {
-            return self::DEFAULT_BRANCH;
-        }
-
-        $origin = $this->git($root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
-        $branch = $origin !== null && str_starts_with($origin, 'origin/') ? substr($origin, 7) : null;
-        $branch ??= $this->git($root, ['config', '--get', 'init.defaultBranch']);
-
-        return $branch !== null && preg_match('#^[A-Za-z0-9][A-Za-z0-9._/-]*$#', $branch) === 1 ? $branch : self::DEFAULT_BRANCH;
-    }
-
-    /**
-     * Run git in the project root; trimmed output, or null when git failed, printed
-     * nothing or is missing.
-     *
-     * @param list<string> $arguments
-     * @author michtio
-     */
-    private function git(string $root, array $arguments): ?string
-    {
-        try {
-            $process = new Process(['git', '-C', $root, ...$arguments]);
-            $process->setTimeout(30);
-            $process->run();
-        } catch (\Throwable) {
-            return null;
-        }
-
-        $output = trim($process->getOutput());
-
-        return $process->isSuccessful() && $output !== '' ? $output : null;
     }
 }

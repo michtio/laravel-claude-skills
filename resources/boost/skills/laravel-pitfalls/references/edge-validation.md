@@ -71,6 +71,14 @@ PCRE's `$` matches before a trailing newline, so `/^\d+$/` accepts `"8\n"`. In a
 
 `Model::query()->whereKey($request->input('id'))` with a raw string against a bigint key: Postgres throws a QueryException (a 500), MySQL casts `1abc` to 1 and finds the wrong row, and sqlite hides both. Normalize ids before querying (a positive int via `filter_var(..., FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])`, or `ctype_digit` on the string) and refuse anything else as not found. Test with a UUID-shaped id against an integer key, and with `1abc`.
 
+## Also: widening a character check to a Unicode category
+
+Widening a C0 and C1 control check to a Unicode category (`/[\p{C}\p{Zl}\p{Zp}]/u`) also refuses tab and newline, which are category Cc, so a multi-line field that must keep them now fails. Carve the allowed characters out (`/(?![\t\n])[\p{C}\p{Zl}\p{Zp}]/u`), and pin every character the old check allowed as a must-still-pass case beside the new must-refuse cases.
+
+## Also: Laravel 13's request-forgery middleware
+
+Laravel 13 renamed the CSRF middleware: the web group runs `Illuminate\Foundation\Http\Middleware\PreventRequestForgery`, while `ValidateCsrfToken` and `$middleware->validateCsrfTokens()` are deprecated aliases of it and of `$middleware->preventRequestForgery(except: ['webhooks/*'])` in `bootstrap/app.php`. It skips every check while `app()->runningUnitTests()` is true, so a test proves an exclusion only after setting `app()['env'] = 'local'` and posting with no token and no `Sec-Fetch-Site: same-origin` header: the excluded route passes, a sibling route gets 419.
+
 ## Pitfall 3: an unescaped LIKE pattern
 
 ```php

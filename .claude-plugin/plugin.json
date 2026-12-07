@@ -1,5 +1,6 @@
 {
   "name": "laravel-claude-skills",
+  "version": "1.0.0",
   "description": "Agents for Laravel projects with independent gates, on top of Laravel Boost. Skills ship through Boost (composer package michtio/laravel-claude-skills), not through this plugin.",
   "homepage": "https://github.com/michtio/laravel-claude-skills",
   "repository": "https://github.com/michtio/laravel-claude-skills",

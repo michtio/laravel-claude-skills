@@ -67,6 +67,10 @@ public function writeOff(Invoice $invoice): void
 
 Put the re-read in one place (a `lockedInvoice($id)` helper on the service) so every state-changing method uses the same one. When a method locks more than one row, always lock them in the same order (for example by primary key) to avoid deadlocks.
 
+A locking read (`FOR UPDATE`) whose predicate skips an index column or matches no index prefix (a `kind, subject` filter against a `(kind, origin, subject)` index) locks every index record InnoDB scans, gap locks included under REPEATABLE READ, so it blocks inserts across the whole scanned range on MySQL and MariaDB, while PostgreSQL locks only the rows it returns and takes no gap locks: check the plan (`EXPLAIN`), index the lock predicate's leading columns (propose the index as a spec question when the schema is the spec's), and state the per-engine behavior in the docblock instead of a claim such as "an insert during the claim waits".
+
+A locking read through a secondary index whose columns the same transaction's write then changes (an UPDATE that sets an indexed `subject` to NULL) can deadlock two parallel lockers of one range on InnoDB: the first locker's write moves index entries into a gap the waiting locker already holds. Read the candidate ids through the index unlocked, then lock them by primary key only (`Claim::query()->whereKey($ids)->lockForUpdate()->get()`), which takes record locks on those rows and leaves no gap to wait on (confirm with `EXPLAIN` that the lock query uses `PRIMARY`); drop in PHP any locked row whose `subject` no longer matches, and trust a new index on a lock predicate only after several runs of the racer (a deadlock in 2 of 6 runs passes a single run).
+
 ### Counters: increment in SQL, never read-modify-write
 
 `$order->amount_paid_cents += $cents; $order->save();` is the same race in one line: two payments read the same old total and one is lost. Let the database do the arithmetic:
@@ -80,6 +84,23 @@ When the new value is needed afterwards, read it from the locked row in the same
 ### Once per period: the database has the last word
 
 A rule like "one renewal invoice per subscription per period" needs a unique index (`unique(['subscription_id', 'period_start'])`). Lock the parent row and re-read its cursor from the locked row, then advance the cursor and create the child in the same transaction. A queue-level guard (`ShouldBeUnique`, `Cache::lock()`) stops the work from being attempted twice, but it does not stop it from being done wrong: a second worker, a manual retry or a scheduler overlap gets past it. The index is the guard that cannot be skipped.
+
+### Check-then-act across a package boundary
+
+A check-then-act across a package boundary (ask a dependency's advisory query such as `retryAfter()` or `exists()`, then act on the answer) races between the ask and the act: prefer one atomic call from the dependency that answers and acts, else hold one lock per subject across both steps (the check and the act), keyed like the dependency's own throttle.
+
+### Cache-store fixed window
+
+The one recipe for a throttle kept in the cache as a window start and a counter, every step in order:
+
+- Write the window start with `Cache::add()` (`add($startKey, $now, $window)`): only the first hit of a window sets it, and the caller whose add won counts from `$now`.
+- When the add fails, read the start. If it vanished between the failed add and the read (it expired), add it again; when another caller won that add, read the winner's start.
+- Guard against a start in the future (clock skew or a bad write): replace it with `$now`.
+- A stale start moves on by whole windows, never to the hit's own time: `$start + $window * floor(($now - $start) / $window)`, written back with the remaining TTL, so every caller that finds the same stale start writes the same new start.
+- The counter is keyed by the start (`throttle:{key}:{start}`): `add` it at 1 with the remaining TTL (`$start + $window - $now`), otherwise `increment` it; when `increment` returns false (the counter expired in between), add it again, and increment only if that add lost.
+- After counting, `touch` the counter with the remaining TTL: on Redis an `INCRBY` on a key that expired between the failed `add` and the increment creates the key with no TTL, and that orphan counter never expires.
+- `RateLimiter::hit()` is not atomic across processes: it runs `add($key, 0)`, `increment($key)`, then `put($key, 1)` when its add failed and the increment returned 1, so another process's increment between those steps is overwritten. Count a hard limit with the steps above instead.
+- A port of such a window is diffed line by line against its source: a port that drops the `touch` or the future-start handling leaves counters that never expire.
 
 ## How to test it
 

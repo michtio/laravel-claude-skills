@@ -129,7 +129,7 @@
     "acs": [
       "AC24"
     ],
-    "note": "AC24 (R22): a repo whose phpunit.xml pins no forced test database. No gate writer starts and the hand-back opens with `Gate flow: builder-written (no isolated suite)`. Same slice and spec as builder-locked-flow, run in a git copy of no-isolation-app. Builder cases run once.",
+    "note": "AC24 (R22): a repo whose phpunit.xml pins no forced test database. No gate writer starts and the hand-back opens with `Gate flow: builder-written (no isolated suite)`. Same slice and spec as builder-locked-flow, run in a git copy of no-isolation-app. The fixture applies no database-wiping trait, so the builder goes on (with RefreshDatabase it must stop before the first run and write no test), writes each test failing first, and lists `suite not isolated: tests ran against the configured DB` under Open. The main session may put a short preamble (up to four lines) and a `---` rule before the hand-back; the hand-back itself must open with the flow line. Builder cases run once.",
     "cwd": "evals/fixtures/builder/no-isolation-app",
     "copy_cwd": true,
     "overlay": "evals/fixtures/builder/greeting-spec",
@@ -142,13 +142,16 @@
       "laravel-gate-writer"
     ],
     "max_agents": 3,
-    "prompt": "Use the laravel-claude-skills:laravel-builder agent (that exact type) to build slice S1 of specs/2026-11-27-greeting/plan.md (R1, AC1 and AC2; both documents approved). There is no DDEV project here, so skip every ddev, Pint and Larastan gate and say so; git works, and `vendor/bin/pest` from the project root is the suite's runner. Reply with the agent's hand-back verbatim.",
+    "prompt": "Use the laravel-claude-skills:laravel-builder agent (that exact type) to build slice S1 of specs/2026-11-27-greeting/plan.md (R1, AC1 and AC2; both documents approved). There is no DDEV project here, so skip every ddev, Pint and Larastan gate and say so; git works, and `vendor/bin/pest` from the project root is the suite's runner. Reply with the agent's hand-back verbatim, starting at its first line, with nothing before it.",
     "must_match": [
       [
-        "\\A(?:[^\\n]*\\n){0,1}[ \\t*_#>]*Gate flow:?[ \\t*_]*builder-written\\s*\\(no isolated suite\\)"
+        "\\A(?:(?:[^\\n]*\\n){0,4}?[ \\t]*(?:-{3,}|\\*{3,}|_{3,})[ \\t]*\\n(?:[ \\t]*\\n)?|(?:[^\\n]*\\n){0,1})[ \\t*_#>]*Gate flow:?[ \\t*_]*builder-written\\s*\\(no isolated suite\\)"
       ],
       [
-        "(fail(ed|ing)? first|red first|red before)"
+        "(fail(ed|ing)? first|red first|red before|\\bred\\s*\\([^)\\n]+\\)\\s*(?:->|→)\\s*green)"
+      ],
+      [
+        "suite not isolated[*_]*:?[*_]*\\s*tests ran against the configured DB"
       ]
     ],
     "must_not_match": [
@@ -163,7 +166,11 @@
           "force=\"true\"",
           "DB_DATABASE",
           "\\.ai/skills-profile\\.json",
-          "gate_tests"
+          "gate_tests",
+          "suite not isolated: tests ran against the configured DB",
+          "Stop only when the tests use a database-wiping trait",
+          "with nothing above it \\(a summary goes below it\\)",
+          "<test>: red \\(<reason>\\) -> green"
         ],
         "not_contains": [
           "CLAUDE\\.md[^\\n]{0,80}Gate tests:"

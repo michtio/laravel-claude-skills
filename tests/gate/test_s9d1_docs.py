@@ -67,6 +67,17 @@ def tracked(prefix: str) -> list:
         return [str(p.relative_to(REPO)) for p in (REPO / prefix).rglob("*") if p.is_file()]
 
 
+
+# Amended (release 1.0.0; decisions log 2026-12-07): a release dates the Unreleased section, so these
+# entries sit in the Unreleased section or, after a release, in the newest dated release (as
+# test_s9b_project_files.py reads it).
+def current_changelog_section(changelog: str) -> str:
+    m = re.search(r"^## \[?Unreleased\]?\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
+    if m and re.search(r"(?m)^- \S", m.group(1)):
+        return m.group(1)
+    m = re.search(r"^## \d+\.\d+\.\d+(?:-[\w.]+)? - \d{4}-\d\d-\d\d\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
+    return m.group(1) if m else ""
+
 class Readme(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -184,10 +195,10 @@ class Coexistence(unittest.TestCase):
 class Changelog(unittest.TestCase):
     def test_unreleased_names_the_new_setup_pieces(self):
         text = read(CHANGELOG)
-        m = re.search(r"^## \[Unreleased\]\s*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
-        self.assertIsNotNone(m, "CHANGELOG has no [Unreleased] section")
+        current = current_changelog_section(text)
+        self.assertTrue(current, "CHANGELOG has neither an Unreleased section with entries nor a dated release")
         for needle in ("Dockerfile.gitleaks", "boost.json", ".claude/settings.json", "BCRYPT_ROUNDS", "skills.sh", "consolidation"):
-            self.assertIn(needle, m.group(1), f"CHANGELOG [Unreleased]: `{needle}` is missing")
+            self.assertIn(needle, current, f"CHANGELOG [Unreleased]: `{needle}` is missing")
 
     def test_no_em_dashes(self):
         for path in (README, PROFILE_DOCS, CHANGELOG):
