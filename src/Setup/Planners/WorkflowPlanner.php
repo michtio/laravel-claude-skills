@@ -44,6 +44,15 @@ use Symfony\Component\Yaml\Yaml;
  *   `setup-php` step's `extensions` input, setup-php's comma-separated list
  *   (README, "PHP Extension Support", checked 2026-12-03); with none the step has no
  *   `extensions` line. Proven by tests/Profile/CiExtensionsTest.php;
+ * - sibling repositories: each entry of the profile's `laravel.ci_siblings` gets a step
+ *   before `composer install` that clones `https://github.com/<repository>` to its path
+ *   (`../<dir>`, where a Composer path repository looks for it), at its `ref` when given,
+ *   and skips the clone when the path exists. actions/checkout cannot do it: its `path`
+ *   must stay inside the workspace. With a `token_secret` the secret reaches that step's
+ *   env only and git only as an `http.<url>.extraheader` set through `GIT_CONFIG_*` env
+ *   for that step (the header form actions/checkout uses), never in the clone url, on
+ *   git's argv or in the clone's config. Proven
+ *   by tests/Profile/CiSiblingsWorkflowTest.php;
  * - local runners (act, or a runner on a private network): each service's `ports`
  *   entry reads its own optional workflow variable for the host port
  *   (`CI_DB_HOST_PORT`, `CI_REDIS_HOST_PORT`), and the gate step's own env reads
@@ -153,6 +162,7 @@ final class WorkflowPlanner implements Planner
      * @param list<string> $branches The branches a push runs the workflow on, validated by ProfileValidator::BRANCH_NAME.
      * @param bool $composerAuth Whether the `composer install` step reads the `COMPOSER_AUTH` secret (`laravel.ci_composer_auth`).
      * @param list<string> $extensions The PHP extensions the `setup-php` step installs, validated by ProfileValidator::EXTENSION_NAME.
+     * @param list<array{repository: string, path: string, ref: string|null, token_secret: string|null}> $siblings The sibling repositories to clone before `composer install` (`laravel.ci_siblings`), validated by ProfileValidator.
      * @author michtio
      */
     public function __construct(
@@ -162,6 +172,7 @@ final class WorkflowPlanner implements Planner
         private readonly array $branches = ProfileValidator::BRANCHES,
         private readonly bool $composerAuth = false,
         private readonly array $extensions = [],
+        private readonly array $siblings = [],
     ) {
     }
 
@@ -376,6 +387,10 @@ final class WorkflowPlanner implements Planner
             "          key: composer-\${{ runner.os }}-\${{ hashFiles('composer.json', 'composer.lock') }}",
             '          restore-keys: composer-${{ runner.os }}-',
             '',
+        );
+        array_push($lines, ...$this->siblingSteps());
+        array_push(
+            $lines,
             '      - name: Install dependencies',
             self::INSTALL_RUN,
             '',
@@ -435,6 +450,69 @@ final class WorkflowPlanner implements Planner
 
     // Private Methods
     // =========================================================================
+
+    /**
+     * One step per sibling repository (`laravel.ci_siblings`), each followed by a blank
+     * line. Every value is validated (ProfileValidator::SIBLING_REPOSITORY, SIBLING_PATH,
+     * BRANCH_NAME, SECRET_NAME), so none holds a quote or a shell character; they are
+     * single-quoted all the same. The token, when the sibling names a secret, is masked
+     * in its encoded form and reaches git as a header through `GIT_CONFIG_*` env for the
+     * rest of that step only (never on git's argv or in the clone's config); an empty
+     * secret (a pull request from a fork) clones without it, and a failed clone then names
+     * the secret.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    private function siblingSteps(): array
+    {
+        $steps = [];
+
+        foreach ($this->siblings as $sibling) {
+            $path = "'".$sibling['path']."'";
+            $url = "'https://github.com/".$sibling['repository'].".git'";
+            $options = '--depth 1'.($sibling['ref'] !== null ? " --branch '".$sibling['ref']."'" : '');
+            array_push($steps, '      - name: Clone '.$sibling['repository'].' into '.$sibling['path']);
+
+            if ($sibling['token_secret'] !== null) {
+                array_push($steps, '        env:', '          SIBLING_TOKEN: ${{ secrets.'.$sibling['token_secret'].' }}');
+            }
+
+            array_push(
+                $steps,
+                '        run: |',
+                '          if [ -e '.$path.' ]; then',
+                '            echo '.$path.' is already there, not cloned',
+                '            exit 0',
+                '          fi',
+            );
+
+            if ($sibling['token_secret'] === null) {
+                $steps[] = '          git clone '.$options.' '.$url.' '.$path;
+                $steps[] = '';
+
+                continue;
+            }
+
+            array_push(
+                $steps,
+                '          if [ -n "$SIBLING_TOKEN" ]; then',
+                '            auth="$(printf \'x-access-token:%s\' "$SIBLING_TOKEN" | base64 | tr -d \'\n\')"',
+                '            echo "::add-mask::$auth"',
+                '            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader',
+                '            export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"',
+                '          fi',
+                '          git clone '.$options.' '.$url.' '.$path.' || {',
+                '            if [ -z "$SIBLING_TOKEN" ]; then echo "::error::the secret '.$sibling['token_secret'].' is empty or not set: check token_secret in .ai/skills-profile.json"; fi',
+                '            exit 1',
+                '          }',
+            );
+
+            $steps[] = '';
+        }
+
+        return $steps;
+    }
 
     /**
      * The steps that set Node up and install its dependencies, for a project whose gate
