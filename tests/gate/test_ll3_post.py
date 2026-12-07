@@ -42,7 +42,16 @@ class PostTestCase(unittest.TestCase):
         self.assertEqual(len(self.ids), 3)
 
     def post(self, *args, gh: GhStub | None = None):
-        return self.project.learnings("post", *args, env=(gh or self.gh).env())
+        # Amended (LL3 review, R4; decisions log 2026-12-07): `--yes` posts only with `--confirm` and the digest
+        # the preview printed for the same arguments, so each post here first takes the preview's digest, as
+        # the session does after the person's yes. A refused preview yields no digest and the call goes as is.
+        env = (gh or self.gh).env()
+        if "--yes" in args and "--confirm" not in args:
+            preview = self.project.learnings("post", *[a for a in args if a != "--yes"], env=env)
+            m = re.search(r"(?m)^Digest: ([0-9a-f]+)$", preview.stdout)
+            if m:
+                args = (*args, "--confirm", m.group(1))
+        return self.project.learnings("post", *args, env=env)
 
     def post_all_with_one_match(self, *extra):
         return self.post("--yes", "--comment", f"{self.ids[2]}={MATCHED_ISSUE}", *extra)
