@@ -239,7 +239,9 @@ final class ProfileValidator
 
     /**
      * The keys under `laravel` that are not one of the twelve options (LARAVEL_DEFAULTS, OPTIONAL_DEFAULTS and SEPARATE_OPTIONS)
-     * nor `pack_learnings` (PACK_LEARNINGS), in file order.
+     * nor `pack_learnings` (PACK_LEARNINGS) nor `auto_update_asked` (the record that
+     * laravel-project-setup asked about auto-update, written by
+     * scripts/marketplace_autoupdate.py --record-asked), in file order.
      *
      * @return list<string>
      * @author michtio
@@ -255,7 +257,8 @@ final class ProfileValidator
             static fn (string $key): bool => ! array_key_exists($key, self::LARAVEL_DEFAULTS)
                 && ! array_key_exists($key, self::OPTIONAL_DEFAULTS)
                 && ! array_key_exists($key, self::SEPARATE_OPTIONS)
-                && $key !== 'pack_learnings',
+                && $key !== 'pack_learnings'
+                && $key !== 'auto_update_asked',
         ));
     }
 
@@ -514,6 +517,10 @@ final class ProfileValidator
 
         if (property_exists($laravel, 'pack_learnings') && ! in_array($laravel->pack_learnings, self::PACK_LEARNINGS, true)) {
             throw ProfileException::field('laravel.pack_learnings', 'must be one of '.implode(', ', self::PACK_LEARNINGS));
+        }
+
+        if (property_exists($laravel, 'auto_update_asked') && ! is_bool($laravel->auto_update_asked)) {
+            throw ProfileException::field('laravel.auto_update_asked', 'must be true or false');
         }
     }
 

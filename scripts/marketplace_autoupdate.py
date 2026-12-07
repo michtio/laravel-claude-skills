@@ -13,8 +13,17 @@ source, nothing is written.
 `laravel-project-setup` runs this only after the user's yes, for a plugin install.
 
     python3 scripts/marketplace_autoupdate.py
+    python3 scripts/marketplace_autoupdate.py --asked PROJECT
+    python3 scripts/marketplace_autoupdate.py --record-asked PROJECT
 
-Proved by tests/gate/test_ll2_autoupdate.py. Ported from craftcms-claude-skills
+The setup asks the question once per project. `--record-asked` writes `"auto_update_asked": true` under `laravel`
+in PROJECT/.ai/skills-profile.json after the answer, a yes or a no (a new profile `{"version": 1, "laravel":
+{...}}`, or merged with every other key kept, in the file's own indentation; through scripts/learnings.py's profile
+writer, which refuses invalid JSON, a `laravel` that is not an object and a symlinked profile, exit 1). `--asked`
+prints `asked` when that key is true, else `not asked` (an unreadable profile included). Neither touches the user
+settings.
+
+Proved by tests/gate/test_ll2_autoupdate.py and evals/selftests/test_auto_update_asked.py. Ported from craftcms-claude-skills
 (scripts/marketplace_autoupdate.py). Standard library only.
 """
 from __future__ import annotations
@@ -29,6 +38,7 @@ from settings_io import SettingsError, read_settings, write_settings  # noqa: E4
 
 MARKETPLACE = "laravel-claude-skills"
 SOURCE = {"source": "github", "repo": "michtio/laravel-claude-skills"}
+ASKED_KEY = "auto_update_asked"
 
 
 def run() -> int:
@@ -59,9 +69,43 @@ def run() -> int:
     return 0
 
 
-def main() -> int:
+def asked(project: Path) -> int:
+    """Print whether the setup already asked about auto-update in this project."""
+    from learnings import Refusal, read_profile
+
     try:
-        return run()
+        data = read_profile(project)
+    except Refusal:
+        data = None
+    laravel = data.get("laravel") if isinstance(data, dict) else None
+    flag = laravel.get(ASKED_KEY) if isinstance(laravel, dict) else None
+    print("asked" if flag is True else "not asked")
+    return 0
+
+
+def record_asked(project: Path) -> int:
+    """Record in the project's profile that the setup asked about auto-update."""
+    from learnings import PROFILE_REL, Refusal, write_profile_key
+
+    try:
+        write_profile_key(project, ASKED_KEY, True)
+    except Refusal as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(f"Recorded laravel.{ASKED_KEY} in {PROFILE_REL}.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    try:
+        if not args:
+            return run()
+        if len(args) == 2 and args[0] in ("--asked", "--record-asked"):
+            project = Path(args[1])
+            return asked(project) if args[0] == "--asked" else record_asked(project)
+        print("usage: marketplace_autoupdate.py [--asked PROJECT | --record-asked PROJECT]", file=sys.stderr)
+        return 64
     except (OSError, RuntimeError) as exc:
         print(f"marketplace_autoupdate: {exc}", file=sys.stderr)
         return 1

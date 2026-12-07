@@ -10,10 +10,12 @@
 #   sponsorship lines; Claude gets the version line alone as
 #   additionalContext, and the user does not see that line.
 # - Composer half: when the project's vendor/composer/installed.json (a local
-#   read, no request) holds michtio/laravel-claude-skills at a numeric version
+#   read, no request) holds michtio/laravel-claude-skills at a version (prerelease included)
 #   below the latest release, the notice also names `composer update
 #   michtio/laravel-claude-skills` and `boost:update`, in the project's runner
-#   form (ddev when the project has .ddev/). With the plugin current, the
+#   form: `laravel.runner` from .ai/skills-profile.json when it is `ddev` or
+#   `host` (read with python3; a missing or unreadable profile is skipped),
+#   else ddev when the project has .ddev/. With the plugin current, the
 #   notice shows with only those Composer lines, and Claude's one line names
 #   the Composer update instead. The project is CLAUDE_PROJECT_DIR, else the
 #   current directory.
@@ -71,15 +73,21 @@ MIN_WIDTH=60
 ONE_DAY=86400
 ONE_HOUR=3600
 
-# is_version VALUE: digits separated by dots.
+# is_version VALUE: digits separated by dots, with an optional prerelease
+# (`-beta.1`: letters, digits, dots and hyphens), as release.sh accepts.
 is_version() {
-    printf '%s\n' "$1" | grep -Eq '^[0-9]+(\.[0-9]+)*$'
+    printf '%s\n' "$1" | grep -Eq '^[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.-]+)?$'
 }
 
-# is_behind INSTALLED LATEST: true when INSTALLED is numerically below LATEST.
+# is_behind INSTALLED LATEST: true when INSTALLED is below LATEST in semver
+# precedence: the numeric parts first; then a prerelease is below its release;
+# two prereleases compare dot by dot, numbers numerically and below words,
+# words in ASCII order, and a shorter list below a longer one it starts.
 is_behind() {
-    awk -v a="$1" -v b="$2" 'BEGIN {
-        na = split(a, x, "."); nb = split(b, y, ".")
+    LC_ALL=C awk -v a="$1" -v b="$2" 'BEGIN {
+        ca = a; pa = ""; i = index(a, "-"); if (i) { ca = substr(a, 1, i - 1); pa = substr(a, i + 1) }
+        cb = b; pb = ""; i = index(b, "-"); if (i) { cb = substr(b, 1, i - 1); pb = substr(b, i + 1) }
+        na = split(ca, x, "."); nb = split(cb, y, ".")
         n = (na > nb) ? na : nb
         for (i = 1; i <= n; i++) {
             p = (i <= na) ? x[i] + 0 : 0
@@ -87,7 +95,22 @@ is_behind() {
             if (p < q) exit 0
             if (p > q) exit 1
         }
-        exit 1
+        if (pa == "") exit 1
+        if (pb == "") exit 0
+        na = split(pa, x, "."); nb = split(pb, y, ".")
+        for (i = 1; i <= na && i <= nb; i++) {
+            xn = (x[i] ~ /^[0-9]+$/); yn = (y[i] ~ /^[0-9]+$/)
+            if (xn && yn) {
+                if (x[i] + 0 < y[i] + 0) exit 0
+                if (x[i] + 0 > y[i] + 0) exit 1
+                continue
+            }
+            if (xn) exit 0
+            if (yn) exit 1
+            if ("" x[i] < "" y[i]) exit 0
+            if ("" x[i] > "" y[i]) exit 1
+        }
+        exit (na < nb) ? 0 : 1
     }'
 }
 
@@ -143,6 +166,26 @@ for package in packages if isinstance(packages, list) else []:
 ' "$1" "$COMPOSER_PACKAGE"
 }
 
+# profile_runner DIR: `ddev` or `host` from `laravel.runner` in
+# DIR/.ai/skills-profile.json, or nothing (no profile, an unreadable one, no
+# python3, or `auto`), so detection decides.
+profile_runner() {
+    [ -f "$1/.ai/skills-profile.json" ] || return 0
+    python_ok || return 0
+    python3 -I -c '
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8-sig") as fh:
+        data = json.load(fh)
+except (OSError, ValueError):
+    sys.exit(0)
+laravel = data.get("laravel") if isinstance(data, dict) else None
+runner = laravel.get("runner") if isinstance(laravel, dict) else None
+if runner in ("ddev", "host"):
+    print(runner)
+' "$1/.ai/skills-profile.json"
+}
+
 # fetch URL: prints the release JSON, or nothing.
 fetch() {
     command -v curl >/dev/null 2>&1 || return 1
@@ -152,7 +195,7 @@ fetch() {
 
 # tag_version: reads the release JSON on stdin and prints its tag without a leading v.
 tag_version() {
-    sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"[vV]\{0,1\}\([0-9][0-9.]*\)".*/\1/p' | head -n 1
+    sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"[vV]\{0,1\}\([0-9][0-9A-Za-z.-]*\)".*/\1/p' | head -n 1
 }
 
 # json: reads text on stdin and prints it as the inside of a JSON string: ESC
@@ -315,7 +358,13 @@ $cached" || true
             package=$(composer_version "$project/vendor/composer/installed.json")
             if is_version "$package" && is_behind "$package" "$latest"; then
                 composer_behind=yes
-                if [ -d "$project/.ddev" ]; then
+                # An explicit profile runner wins over detection.
+                runner=$(profile_runner "$project")
+                if [ -z "$runner" ]; then
+                    runner=host
+                    [ -d "$project/.ddev" ] && runner=ddev
+                fi
+                if [ "$runner" = ddev ]; then
                     run_composer="ddev composer update $COMPOSER_PACKAGE"
                     if [ -f "$project/artisan" ]; then
                         run_boost="ddev artisan boost:update"

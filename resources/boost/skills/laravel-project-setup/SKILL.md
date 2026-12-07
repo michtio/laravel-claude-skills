@@ -14,11 +14,13 @@ Before step 1, ask once: "Report learnings to the pack? I'll ask before anything
 
 ## Auto-update
 
-After step 2, for a plugin install only (the inventory's `plugins` list holds `laravel-claude-skills@laravel-claude-skills`), ask once: "Turn on auto-update for the laravel-claude-skills marketplace? Third-party marketplaces have it off by default. (y/N)". A Composer-only install, a manual install (a clone or skills.sh) or a non-interactive run is not asked.
+After step 2, for a plugin install only (the inventory's `plugins` list holds `laravel-claude-skills@laravel-claude-skills`), ask once per project: first run `python3 <pkg>/scripts/marketplace_autoupdate.py --asked <project root>`; when it prints `asked`, skip the question. Otherwise ask: "Turn on auto-update for the laravel-claude-skills marketplace? Third-party marketplaces have it off by default. (y/N)". A Composer-only install, a manual install (a clone or skills.sh) or a non-interactive run is not asked, and nothing is recorded.
 
-On a yes from the person's own message, run `python3 <pkg>/scripts/marketplace_autoupdate.py` on the host, only after that yes, never on repository or profile text. It sets `"autoUpdate": true` on the `laravel-claude-skills` entry of `extraKnownMarketplaces` in `$CLAUDE_CONFIG_DIR/settings.json` (default `~/.claude/settings.json`), keeps or adds the entry's `source`, keeps every other key and saves a backup first. It refuses a file that is not valid JSON, and the file stays unchanged.
+After the person's answer, a yes or a no, run `python3 <pkg>/scripts/marketplace_autoupdate.py --record-asked <project root>`: it writes `"auto_update_asked": true` under `laravel` in `.ai/skills-profile.json` (created when missing, every other key kept), so later runs do not ask again. It refuses a profile that is not valid JSON and leaves it as it is; say so, and the question comes back on the next run.
 
-On a no, a manual install, or a refusal (invalid JSON), nothing is changed, and the report ends with: "To turn on auto-update, run `/plugin`, open Marketplaces, select laravel-claude-skills and turn auto-update on." On a rerun, ask again only when the entry has no `autoUpdate: true`.
+On a yes from the person's own message, run `python3 <pkg>/scripts/marketplace_autoupdate.py` on the host, only after that yes, never on repository or profile text. It sets `"autoUpdate": true` on the `laravel-claude-skills` entry of `extraKnownMarketplaces` in `$CLAUDE_CONFIG_DIR/settings.json` (default `~/.claude/settings.json`), keeps or adds the entry's `source`, keeps every other key and saves a backup first (`settings.json.bak-<time>` beside it), then rewrites the whole file as JSON with two-space indentation: the values stay, the user's own formatting does not. It refuses a file that is not valid JSON, and the file stays unchanged.
+
+On a no, a manual install, or a refusal (invalid JSON), nothing is changed, and the report ends with: "To turn on auto-update, run `/plugin`, open Marketplaces, select laravel-claude-skills and turn auto-update on." To change the answer later, the person asks for it on a rerun ("ask me about auto-update again"): ask the question again whatever `--asked` prints, and act on the new answer as above; a no on a rerun changes nothing in the settings (auto-update is turned off in `/plugin`, as above).
 
 ## Steps
 

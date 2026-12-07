@@ -7,8 +7,8 @@ All notable changes to this package are documented here, and the package uses [S
 ### Highlights
 
 - New: Seven agents build, review and debug Laravel slices against locked gate tests.
-- New: A pitfalls skill gives fixes and tests for concurrency, sessions, queues and packages.
-- New: One setup command gives an app or package an isolated test suite and one gate command.
+- New: A pitfalls skill gives tested fixes, and one setup command gives an isolated gate suite.
+- New: Outside builders can build a gated slice under the same lock, gate rerun and review.
 - New: Sessions show what is new in each release, and agent learnings can be reported to the pack.
 
 ### Agents
@@ -219,7 +219,7 @@ All notable changes to this package are documented here, and the package uses [S
 > [!WARNING]
 > A package whose profile sets no `laravel.branches` gets its setup-owned CI workflow re-planned to `develop` and `v<major>`. List the branches under `laravel.branches` to keep others.
 
-- `laravel-project-setup` now asks once, for a plugin install, whether to turn on auto-update for the pack's marketplace.
+- `laravel-project-setup` asks once per project, for a plugin install, whether to turn on auto-update for the pack's marketplace, and records the answer as `laravel.auto_update_asked` in the profile.
 - Added the `--pack-learnings=report|off` option, which writes `laravel.pack_learnings` and adds `.ai/pack-learnings.jsonl` to `.gitignore`.
 - The `laravel-project-setup` skill now asks once whether to report learnings to the pack, yes by default.
 - Added the `claude-skills:setup` command for apps and Testbench packages: runner, isolated test suite, commit-msg hook, secret scan and `phpstan.neon`.
@@ -276,7 +276,8 @@ All notable changes to this package are documented here, and the package uses [S
 ### Installation and updates
 
 - Added an update notice at session start that names a newer release, its highlights and the update command, at most once a day.
-- The update notice also names `composer update michtio/laravel-claude-skills` and `boost:update` when the project's installed package is behind.
+- The update notice also names `composer update michtio/laravel-claude-skills` and `boost:update`, in the profile's runner form, when the project's installed package is behind.
+- The update notice and the just-updated message compare prerelease versions such as `1.0.0-beta.1` below their release.
 - After an update, the first session start shows the new version's highlights once.
 - The update check is off when `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`, `DISABLE_UPDATES` or `DISABLE_AUTOUPDATER` is set.
 - The plugin manifests now carry the pack version, so Claude Code can tell when the plugin is behind.

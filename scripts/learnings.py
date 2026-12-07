@@ -296,6 +296,11 @@ def indentation(text: str) -> int:
 def write_setting(project: Path, value: str) -> None:
     if value not in SETTINGS:
         raise Refusal(f"the value must be report or off, not {value!r}. Nothing was changed.")
+    write_profile_key(project, "pack_learnings", value)
+
+
+def write_profile_key(project: Path, key: str, value) -> None:
+    """Set `laravel.<key>` in the project's profile, keeping every other key and the file's indentation."""
     path = project / PROFILE_REL
     guard(project, path)
     data = read_profile(project)
@@ -307,7 +312,7 @@ def write_setting(project: Path, value: str) -> None:
         laravel = {}
     if not isinstance(laravel, dict):
         raise Refusal(f"{PROFILE_REL}: `laravel` is not a JSON object; fix it by hand. Nothing was changed.")
-    laravel["pack_learnings"] = value
+    laravel[key] = value
     data["laravel"] = laravel
     guard(project, path)
     atomic_write(path, json.dumps(data, indent=indentation(text), ensure_ascii=False) + "\n")
