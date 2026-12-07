@@ -29,7 +29,7 @@ Rules for the main session that runs SKILL.md, beside the gate flow: where it re
 
 ## Headless runs and resumes
 
-- Every subagent and test run you start (the gate writer, a builder, a checker, a suite) runs in the foreground and you wait for it; never end the turn or hand back while one you started is still running: in a headless run (`claude -p`) the end of the turn ends the process and kills them mid-run.
+- Every subagent and test run you start (the gate writer, a builder, a checker, a suite) runs in the foreground and you wait for it; past the Bash tool's time cap, background it and poll until it exits; never end the turn or hand back while one you started is still running: in a headless run (`claude -p`) the end of the turn ends the process and kills them mid-run.
 
 - A headless run (`claude -p`, stream-json output) is finished only when its process exits, never at its first `result` event: a builder that waits on its own background jobs writes a `result` event each time it pauses and resumes on the job's notification, so the last `result` event before the exit is the hand-back; stopping the run at an earlier one kills its live test run.
 - When the gate is committed and the gate writer stopped before its hand-back (usage or time ran out), resume the build with no new gate writer: the committed gate is the gate, and a second gate writer would write a competing one.
