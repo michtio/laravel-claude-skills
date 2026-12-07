@@ -46,7 +46,7 @@ The builders are the `builders` of `.ai/skills-profile.json` held in `<work>/run
 
 **Before each builder: reset.** `<base>` is the gate commit (locked) or the HEAD recorded before step 3. If the branch is not the one recorded, stop and report. Clear any flag a builder set: for each path `git ls-files -v | grep '^[a-zS] '` lists, run `git update-index --no-skip-worktree -- <path>` and `git update-index --no-assume-unchanged -- <path>`. Then `git reset --hard <base>`, so a failed builder's commits go, and `git clean -fd` from the project root removes its untracked files; the step 1.6 checks must print nothing again, and `suite_guard.py verify` must exit 0 (a git-ignored file a builder changed survives the reset: stop, and report `Stopped: <path> changed by <name> survives the reset`). Delete `<work>/handback-<name>.md`. Never reset during one builder's fix rounds.
 
-**Run it:** `python3 <pkg>/scripts/run_builder.py --builders <work>/run.json --name <name> --log <work>/log-<name>.txt <work>/brief.md <work>/handback-<name>.md`. Give the Bash call a timeout above `timeout_minutes`, or background it.
+**Run it:** `python3 <pkg>/scripts/run_builder.py --builders <work>/run.json --name <name> --log <work>/log-<name>.txt <work>/brief.md <work>/handback-<name>.md`. Give the Bash call a timeout above `timeout_minutes`, or background it and wait for it.
 
 - Exit 0: done, go to section 5.
 - Exit 3: unavailable, record `<name> (exit 3, unavailable)` and reset for the next builder.
