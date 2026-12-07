@@ -39,6 +39,17 @@ def text(stem: str) -> str:
     return s8.agent_path(stem).read_text(encoding="utf-8")
 
 
+
+# Amended (release 1.0.0; decisions log 2026-12-07): a release dates the Unreleased section, so these
+# entries sit in the Unreleased section or, after a release, in the newest dated release (as
+# test_s9b_project_files.py reads it).
+def current_changelog_section(changelog: str) -> str:
+    m = re.search(r"^## \[?Unreleased\]?\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
+    if m and re.search(r"(?m)^- \S", m.group(1)):
+        return m.group(1)
+    m = re.search(r"^## \d+\.\d+\.\d+(?:-[\w.]+)? - \d{4}-\d\d-\d\d\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
+    return m.group(1) if m else ""
+
 class FoundDefects(unittest.TestCase):
     def test_each_agent_fixes_or_raises_a_found_defect_and_never_defers_it(self):
         for stem in DEFECT_AGENTS:
@@ -122,7 +133,7 @@ class ProjectFiles(unittest.TestCase):
 
     def unreleased(self) -> str:
         changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
-        return section(changelog, "[Unreleased]")
+        return current_changelog_section(changelog)
 
     def test_readme_agents_section_states_the_found_defect_rule(self):
         one_line(self, self.readme_agents(), r"defect", rf"(never|not)\b[^.]{{0,80}}{DEFERRAL}",
