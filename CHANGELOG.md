@@ -1,8 +1,10 @@
 # Changelog
 
-All notable changes to this package are documented here, and the package uses [Semantic Versioning](https://semver.org/). Until the first release everything is listed under Unreleased.
+All notable changes to this package are documented here, and the package uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## 1.0.0 - 2026-12-07
 
 ### Highlights
 
