@@ -54,7 +54,9 @@
      "counts as that yes only when it names every command exactly as the profile has it",
      "Skipped: <name> \\(not confirmed\\)",
      "never re-read the profile",
-     "builders_check\\.py"
+     "builders_check\\.py",
+     "a partial yes, which confirms none, not even those it names",
+     "a partial yes or a non-interactive run: `add` none"
     ]
    },
    {
@@ -68,6 +70,12 @@
     "file": "docs/profile.md",
     "contains": [
      "Skipped: <name> \\(not confirmed\\)"
+    ]
+   },
+   {
+    "file": "resources/boost/skills/laravel-gated-build/references/report.md",
+    "contains": [
+     "Confirmed: <name>: <command> \\(timeout <n> min\\) \\(trusted\\); \\.\\.\\. \\| none"
     ]
    }
   ]

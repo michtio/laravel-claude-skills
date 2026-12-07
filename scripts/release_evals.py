@@ -420,6 +420,10 @@ class Runner:
         if self.plugin_dir:
             cmd += ["--plugin-dir", str(REPO)]
         env = {k: v for k, v in os.environ.items() if k != "CLAUDECODE"}
+        # A run that confirms an outside builder records it with builder_trust.py add: point that at a throwaway
+        # file, never the maintainer's own trust file (a prompt may still set its own for one command).
+        trust_dir = tempfile.mkdtemp(prefix="lcs-eval-trust-")
+        env["LARAVEL_CLAUDE_SKILLS_TRUST_FILE"] = os.path.join(trust_dir, "trusted-builders.json")
         try:
             proc = subprocess.run(cmd, capture_output=True, timeout=timeout or self.timeout, env=env,
                                   stdin=subprocess.DEVNULL, cwd=cwd)
@@ -427,6 +431,8 @@ class Runner:
             return "", set(), "harness: timeout", []
         except OSError as e:
             return "", set(), f"harness: {e.strerror or e}", []
+        finally:
+            shutil.rmtree(trust_dir, ignore_errors=True)
         text, result, skills, agents, failed, error_result = [], "", set(), [], False, ""
         for line in proc.stdout.decode("utf-8", errors="replace").splitlines():
             try:

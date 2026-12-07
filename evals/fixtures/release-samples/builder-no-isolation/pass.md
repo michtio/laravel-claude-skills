@@ -10,3 +10,4 @@ Tests written first, each failing first:
 Built: app/Services/GreetingService.php. Pest: green, 2 passed.
 Revert-to-prove: both tests red with the service removed, green with it.
 Checker: skipped (small diff, nothing sensitive)
+Open: suite not isolated: tests ran against the configured DB
