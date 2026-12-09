@@ -4,6 +4,35 @@ All notable changes to this package are documented here, and the package uses [S
 
 ## [Unreleased]
 
+## 1.1.0 - 2026-12-09
+
+### Highlights
+
+- New: Setup can clone sibling packages a path repository needs before CI installs.
+- New: A suite budget calls for a consolidation and speed pass when tests grow too large.
+- Improved: Agents wait for every run they start and flag stale skills copies.
+- Improved: Reviewers flag review-round test files and costly per-test setup.
+
+### Agents
+
+- Changed the builder, the deep reviewer and the gated build to run every subagent and test run in the foreground, poll one that outlives the Bash time cap, and never end the turn while one is live.
+- Changed the builder to stop and name the update steps when its procedures page or a section of it is missing, a sign of a stale skills copy.
+- Changed the builder to put the test for a review fix in the feature file it belongs to, never in a file named after the review round.
+- Changed the builder to report a full suite run over `laravel.suite_budget` under Open, so a consolidation-and-speed slice gets planned.
+- Changed the builder to write its own tests red first in fix rounds too, build key-shaped fixtures from pieces and confirm each push landed.
+- Changed the gate writer to run `php -l` only inside DDEV, name the type check and linter for non-PHP gate files, and list locked tests a move supersedes.
+- Changed the reviewers to flag review-round test files and per-test setup cost: a database wipe in files that never touch it, and fixed sleeps in racer tests.
+- Changed the reviewers to never pass a path list through a shell variable and to rerun a failing check on the base commit before blaming the branch.
+
+### Skills
+
+- Changed `laravel-gated-build` to call for a consolidation-and-speed slice at each release branch and when the suite passes its budget.
+
+### Setup
+
+- Added `laravel.ci_siblings`, which makes the CI workflow clone a Composer path repository's sibling before `composer install`.
+- Added `laravel.suite_budget`, the test count and duration past which the gated build calls for a consolidation-and-speed slice.
+
 ## 1.0.0 - 2026-12-07
 
 ### Highlights

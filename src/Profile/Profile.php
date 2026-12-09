@@ -45,6 +45,8 @@ final class Profile
      * @param list<string>|null $defaultBranches The `branches` default for this project, when the setup computed one.
      * @param list<string> $ciExtensions The PHP extensions of `laravel.ci_extensions`, in profile order.
      * @param string|null $packLearnings The validated `laravel.pack_learnings` (`report` or `off`), null when the profile sets none.
+     * @param list<array{repository: string, path: string, ref: string|null, token_secret: string|null}> $ciSiblings The sibling repositories of `laravel.ci_siblings`, in profile order.
+     * @param array{tests: int, seconds: int} $suiteBudget The `laravel.suite_budget`, profile values over ProfileValidator::SUITE_BUDGET.
      * @author michtio
      */
     private function __construct(
@@ -57,6 +59,8 @@ final class Profile
         private readonly ?array $defaultBranches = null,
         private readonly array $ciExtensions = [],
         private readonly ?string $packLearnings = null,
+        private readonly array $ciSiblings = [],
+        private readonly array $suiteBudget = ProfileValidator::SUITE_BUDGET,
     ) {
     }
 
@@ -103,6 +107,8 @@ final class Profile
             null,
             self::readCiExtensions($decoded),
             self::readPackLearnings($decoded),
+            self::readCiSiblings($decoded),
+            self::readSuiteBudget($decoded),
         );
     }
 
@@ -115,7 +121,7 @@ final class Profile
      */
     public function withDefaultBranches(array $branches): self
     {
-        return new self($this->exists, $this->laravel, $this->steps, $this->verdicts, $this->unknownLaravelKeys, $this->explicit, $branches, $this->ciExtensions, $this->packLearnings);
+        return new self($this->exists, $this->laravel, $this->steps, $this->verdicts, $this->unknownLaravelKeys, $this->explicit, $branches, $this->ciExtensions, $this->packLearnings, $this->ciSiblings, $this->suiteBudget);
     }
 
     /**
@@ -229,6 +235,34 @@ final class Profile
     }
 
     /**
+     * The sibling repositories of `laravel.ci_siblings` (ProfileValidator::SEPARATE_OPTIONS,
+     * empty by default), in profile order: the CI workflow clones each to its path before
+     * `composer install`. A field the entry leaves out is null. Proven by
+     * tests/Profile/CiSiblingsWorkflowTest.php.
+     *
+     * @return list<array{repository: string, path: string, ref: string|null, token_secret: string|null}>
+     * @author michtio
+     */
+    public function ciSiblings(): array
+    {
+        return $this->ciSiblings;
+    }
+
+    /**
+     * The `laravel.suite_budget` (ProfileValidator::SEPARATE_OPTIONS): the tests and seconds
+     * of the full suite past which the gated-build docs call for a consolidation-and-speed
+     * slice, each the profile's value or its default. Read by the agents; the setup prints it.
+     * Proven by tests/Profile/SuiteBudgetTest.php.
+     *
+     * @return array{tests: int, seconds: int}
+     * @author michtio
+     */
+    public function suiteBudget(): array
+    {
+        return $this->suiteBudget;
+    }
+
+    /**
      * The branches the CI workflow runs on when pushed: `laravel.branches` in profile
      * order, else the project's default (withDefaultBranches()), else ProfileValidator::BRANCHES
      * (effective()). Proven by tests/Profile/WorkflowBranchesTest.php and tests/Profile/PackageReleaseLinesTest.php.
@@ -331,6 +365,61 @@ final class Profile
         }
 
         return array_values(array_map('strval', $profile->laravel->ci_extensions));
+    }
+
+    /**
+     * The validated `laravel.ci_siblings` list, or none when the profile does not set it.
+     *
+     * @return list<array{repository: string, path: string, ref: string|null, token_secret: string|null}>
+     * @author michtio
+     */
+    private static function readCiSiblings(stdClass $profile): array
+    {
+        if (! property_exists($profile, 'laravel') || ! $profile->laravel instanceof stdClass || ! is_array($profile->laravel->ci_siblings ?? null)) {
+            return [];
+        }
+
+        $siblings = [];
+
+        foreach ($profile->laravel->ci_siblings as $sibling) {
+            if (! $sibling instanceof stdClass) {
+                continue;
+            }
+
+            $siblings[] = [
+                'repository' => (string) $sibling->repository,
+                'path' => (string) $sibling->path,
+                'ref' => isset($sibling->ref) ? (string) $sibling->ref : null,
+                'token_secret' => isset($sibling->token_secret) ? (string) $sibling->token_secret : null,
+            ];
+        }
+
+        return $siblings;
+    }
+
+    /**
+     * The validated `laravel.suite_budget`, each field the profile leaves out at its default.
+     *
+     * @return array{tests: int, seconds: int}
+     * @author michtio
+     */
+    private static function readSuiteBudget(stdClass $profile): array
+    {
+        $budget = ProfileValidator::SUITE_BUDGET;
+
+        if (! property_exists($profile, 'laravel') || ! $profile->laravel instanceof stdClass || ! ($profile->laravel->suite_budget ?? null) instanceof stdClass) {
+            return $budget;
+        }
+
+        foreach (array_keys($budget) as $field) {
+            $count = ProfileValidator::integer($profile->laravel->suite_budget->{$field} ?? null);
+
+            if ($count !== null) {
+                $budget[$field] = $count;
+            }
+        }
+
+        return $budget;
     }
 
     /**

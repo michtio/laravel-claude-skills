@@ -97,10 +97,11 @@ final class Advisories
      * Every advisory line for the project, in the order they are printed.
      *
      * @param bool $ci Whether the profile writes the CI workflow (`laravel.ci`).
+     * @param list<string> $clonedPaths The paths the CI workflow clones a sibling into (`laravel.ci_siblings`).
      * @return list<string>
      * @author michtio
      */
-    public static function lines(Project $project, bool $ci = false): array
+    public static function lines(Project $project, bool $ci = false, array $clonedPaths = []): array
     {
         return array_values(array_filter([
             self::skeleton($project),
@@ -110,7 +111,7 @@ final class Advisories
             self::workflowsWithoutDatabase($project),
             self::frontEndWithoutTests($project),
             ...($ci ? [self::frontEndWithoutLockfile($project)] : []),
-            ...($ci ? self::pathRepositories($project) : []),
+            ...($ci ? self::pathRepositories($project, $clonedPaths) : []),
         ]));
     }
 
@@ -118,12 +119,16 @@ final class Advisories
      * One line per Composer path repository the CI workflow cannot resolve: a url that
      * leaves the checkout (see insideCheckout()). A url inside it is checked out with
      * the repository, so it gets no line (tests/Profile/PathRepositoryInsideCheckoutTest.php).
+     * A url the workflow clones a sibling into (`laravel.ci_siblings`, compared without a
+     * trailing slash) resolves, so it gets no line either (tests/Profile/CiSiblingsAdvisoryAndDocsTest.php).
      *
+     * @param list<string> $clonedPaths The paths the CI workflow clones a sibling into.
      * @return list<string>
      * @author michtio
      */
-    public static function pathRepositories(Project $project): array
+    public static function pathRepositories(Project $project, array $clonedPaths = []): array
     {
+        $cloned = array_map(static fn (string $path): string => rtrim($path, '/'), $clonedPaths);
         $repositories = $project->composerJson()['repositories'] ?? null;
         $lines = [];
 
@@ -132,7 +137,7 @@ final class Advisories
                 continue;
             }
 
-            if (self::insideCheckout($repository['url'])) {
+            if (self::insideCheckout($repository['url']) || in_array(rtrim($repository['url'], '/'), $cloned, true)) {
                 continue;
             }
 

@@ -65,7 +65,8 @@ Read with the agent file's Consolidation mode section, for a consolidation brief
 - Find duplicates by the config key or input they read, not by the guard's shape.
 - A docblock that says "every" or "nothing" lists the grep that proves it; each lenient read that grep finds is merged or raised for a ruling.
 - List the names defined in more than one file and compare their bodies; grep each rule restated across agents and keep the copies the same.
-- Revert-to-prove does not apply: the unchanged tests are the proof. A finding that needs a behavior change is raised under Open, never made.
+- Revert-to-prove does not apply: the unchanged tests are the proof (in a consolidation-and-speed slice, the unchanged assertion count and the green suite are). A finding that needs a behavior change is raised under Open, never made.
+- A consolidation-and-speed brief (see the gated-build orchestrator reference) may also move and merge tests and cut their setup cost, so the `tests/` gate of a plain consolidation slice does not apply: its gate is every suite and static check green with an assertion count that never drops, and a locked gate file changes only by a gate amendment the gate writer commits. Its hand-back line reads `Tests unchanged: consolidation-and-speed: tests <before> -> <after>, assertions <before> -> <after>, duration <before> -> <after>`.
 
 ## Setup changes and setup-owned files
 
@@ -104,6 +105,17 @@ Read when a database write is followed by an event, a mail, a dispatch or an HTT
    - A synchronous side effect deferred with `DB::afterCommit()`: assert the effect itself (a flag, a row) after the rollback and after the commit.
 - **New branches in a fix round.** A new throw or refusal branch added in a fix round gets its own test, red without the branch: a fix round's guard is a new behavior, and the gate that sent you into the round rarely reaches it.
 
+## Fix rounds, fixtures, commits and pushes
+
+Read before a fix round, before writing a test fixture, and before each commit and push.
+
+- **Fail first in a fix round too.** In a fix round your own tests fail first, as in the build: write the test, see it red for the fix's reason, then write the fix; never write the guard first and prove the test afterwards by disabling it.
+- **Where a fix's test goes.** The test for a fix found in review or in a fix round goes in the feature test file it belongs to, beside the tests of that behavior, never in a file named after the review or round (`*HardeningTest`, `*ReviewFixesTest`): such files scatter one behavior across the suite and hide duplicates.
+- **Key-shaped fixtures.** A fixture shaped like a secret (an API key, a token, a private key block) is built from pieces at run time (`'sk_'.'live_'.str_repeat('x', 24)`), never committed as one literal: push protection blocks the push even when a later commit removes it.
+- **No failure artifacts.** Never commit failure artifacts: screenshots, traces, runner output folders (`test-results/`, `.phpunit.cache`), probe copies. Check `git status` before staging and stage named paths only.
+- **Pushes.** After each push, confirm it landed: `git status -sb` shows no `ahead`, and the remote branch names your last commit.
+- **Suite budget.** After the full suite run, compare its test count and duration with the profile's `laravel.suite_budget` (default 1000 tests or 300 seconds); a full suite over the budget is reported under Open, so the owner plans a consolidation-and-speed slice.
+
 ## Wrap-up after the last gate
 
 Read once all gates pass, before the simplification pass. It holds the simplification pass, the lenses of the agent file's Checker gate step 1 and its step 3, and the Manual checks rule.
@@ -115,4 +127,5 @@ Read once all gates pass, before the simplification pass. It holds the simplific
    - 50 lines or more: security and conventions, in one checker.
 - **Act on the checker's findings** (Checker gate step 3): Critical: fix, rerun the affected gates, start one re-check on the fix. Hand back the open findings after the second re-check. Important: fix, or list it with the reason. Suggestion: list only.
 - **Leftover probe.** At hand-back, check for a leftover gate probe: `internal-docs/.gate-probe/` (or the project's ignored scratch path the gate writer named) must be gone, with no worktree registered in it (`git worktree list`). A leftover probe directory is removed (`git worktree remove`, then the directory) and named under Open, since it means the gate writer stopped before its cleanup.
+- **Hand-back lines this wrap-up fills.** `Checker:` (the lens chosen by diff size above, or `skipped` with the line count), `Manual checks:`, `Project files:`, `Revert-to-prove:` (run last, after the checker's fixes) and `Reuse:`.
 - **Manual checks.** Acceptance criteria that cannot be automated are listed as required or optional manual checks (examples in the `report` reference of `laravel-gated-build`, if installed) and stay PENDING in the per-R-id table for the owner.

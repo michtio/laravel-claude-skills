@@ -304,7 +304,7 @@ final class SetupCommand extends Command
             $this->warn($shadowNotice);
         }
 
-        foreach (Advisories::lines($project, $options['ci'] === true) as $advisory) {
+        foreach (Advisories::lines($project, $options['ci'] === true, array_column($profile->ciSiblings(), 'path')) as $advisory) {
             $this->warn(OutputFormatter::escape($advisory));
         }
 
@@ -511,6 +511,7 @@ final class SetupCommand extends Command
             $profile->branches(),
             $options['ci_composer_auth'] === true,
             $profile->ciExtensions(),
+            $profile->ciSiblings(),
         );
 
         return $planners;
