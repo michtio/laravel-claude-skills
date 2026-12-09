@@ -4,6 +4,15 @@ All notable changes to this package are documented here, and the package uses [S
 
 ## [Unreleased]
 
+## 1.1.0 - 2026-12-09
+
+### Highlights
+
+- New: Setup can clone sibling packages a path repository needs before CI installs.
+- New: A suite budget calls for a consolidation and speed pass when tests grow too large.
+- Improved: Agents wait for every run they start and flag stale skills copies.
+- Improved: Reviewers flag review-round test files and costly per-test setup.
+
 ### Agents
 
 - Changed the builder, the deep reviewer and the gated build to run every subagent and test run in the foreground, poll one that outlives the Bash time cap, and never end the turn while one is live.
