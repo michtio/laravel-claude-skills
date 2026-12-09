@@ -67,6 +67,12 @@ final class SetupOutput
         $extensions = $profile->ciExtensions();
         $source = $profile->sets('ci_extensions') ? 'profile' : 'default';
         $this->command->line(OutputFormatter::escape('  ci_extensions: '.($extensions === [] ? 'none' : implode(', ', $extensions)).' ('.$source.')'));
+        $siblings = array_map(static fn (array $sibling): string => $sibling['repository'].' at '.$sibling['path'], $profile->ciSiblings());
+        $source = $profile->sets('ci_siblings') ? 'profile' : 'default';
+        $this->command->line(OutputFormatter::escape('  ci_siblings: '.($siblings === [] ? 'none' : implode(', ', $siblings)).' ('.$source.')'));
+        $budget = $profile->suiteBudget();
+        $source = $profile->sets('suite_budget') ? 'profile' : 'default';
+        $this->command->line(OutputFormatter::escape('  suite_budget: '.$budget['tests'].' tests, '.$budget['seconds'].' seconds ('.$source.')'));
 
         foreach ($profile->unknownLaravelKeys() as $key) {
             $this->command->warn(OutputFormatter::escape('Ignoring unknown profile key: laravel.'.$key));

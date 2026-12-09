@@ -40,15 +40,14 @@ def text(stem: str) -> str:
 
 
 
-# Amended (release 1.0.0; decisions log 2026-12-07): a release dates the Unreleased section, so these
-# entries sit in the Unreleased section or, after a release, in the newest dated release (as
-# test_s9b_project_files.py reads it).
-def current_changelog_section(changelog: str) -> str:
-    m = re.search(r"^## \[?Unreleased\]?\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
-    if m and re.search(r"(?m)^- \S", m.group(1)):
-        return m.group(1)
-    m = re.search(r"^## \d+\.\d+\.\d+(?:-[\w.]+)? - \d{4}-\d\d-\d\d\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
-    return m.group(1) if m else ""
+# Amended (S12z; decisions log 2026-12-07): the entries these tests pin shipped in the 1.0.0 release, and
+# entries added after it go under Unreleased (a release renames Unreleased; docs/contributing.md), so the
+# tests read the `## 1.0.0` section, never the Unreleased section.
+def shipped_changelog_section(changelog: str) -> str:
+    m = re.search(r"^## 1\.0\.0 - \d{4}-\d\d-\d\d\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
+    if not m:
+        raise AssertionError("CHANGELOG has no `## 1.0.0 - <date>` section, the release that shipped these entries")
+    return m.group(1)
 
 class FoundDefects(unittest.TestCase):
     def test_each_agent_fixes_or_raises_a_found_defect_and_never_defers_it(self):
@@ -125,7 +124,7 @@ class Learnings(unittest.TestCase):
 
 
 class ProjectFiles(unittest.TestCase):
-    """Plan S9c, Project files: README agents section; CHANGELOG entry under Unreleased."""
+    """Plan S9c, Project files: README agents section; CHANGELOG entry (in the 1.0.0 release that shipped it)."""
 
     def readme_agents(self) -> str:
         readme = (REPO / "README.md").read_text(encoding="utf-8")
@@ -133,7 +132,7 @@ class ProjectFiles(unittest.TestCase):
 
     def unreleased(self) -> str:
         changelog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
-        return current_changelog_section(changelog)
+        return shipped_changelog_section(changelog)
 
     def test_readme_agents_section_states_the_found_defect_rule(self):
         one_line(self, self.readme_agents(), r"defect", rf"(never|not)\b[^.]{{0,80}}{DEFERRAL}",
@@ -145,7 +144,7 @@ class ProjectFiles(unittest.TestCase):
 
     def test_changelog_unreleased_has_the_s9c_entry(self):
         one_line(self, self.unreleased(), r"defect", r"learnings?",
-                 label="CHANGELOG Unreleased: an entry for the found-defect rule and the learnings line")
+                 label="CHANGELOG 1.0.0: an entry for the found-defect rule and the learnings line")
 
 
 class Wording(unittest.TestCase):

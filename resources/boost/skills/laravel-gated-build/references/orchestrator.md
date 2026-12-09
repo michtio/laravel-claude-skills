@@ -29,6 +29,15 @@ Rules for the main session that runs SKILL.md, beside the gate flow: where it re
 
 ## Headless runs and resumes
 
+- Every subagent and test run you start (the gate writer, a builder, a checker, a suite) runs in the foreground and you wait for it; past the Bash tool's time cap, background it and poll until it exits; never end the turn or hand back while one you started is still running: in a headless run (`claude -p`) the end of the turn ends the process and kills them mid-run.
+
 - A headless run (`claude -p`, stream-json output) is finished only when its process exits, never at its first `result` event: a builder that waits on its own background jobs writes a `result` event each time it pauses and resumes on the job's notification, so the last `result` event before the exit is the hand-back; stopping the run at an earlier one kills its live test run.
 - When the gate is committed and the gate writer stopped before its hand-back (usage or time ran out), resume the build with no new gate writer: the committed gate is the gate, and a second gate writer would write a competing one.
 - That resume brief names the gate commit, and the builder reads every gate file first (the contract included, from `git show --name-status --no-renames` of the gate commit) before any code, since the gate writer's hand-back with its `Constraints:` line never arrived; the builder says so under Open.
+
+## Consolidation-and-speed slices
+
+- Plan a consolidation-and-speed slice at each release branch, and whenever the full suite passes the profile's `laravel.suite_budget` (default 1000 tests or 300 seconds for the one gate command), whichever comes first.
+- Its scope: fold review-round files (`*HardeningTest`, `*ReviewFixesTest`) into the feature files they belong to, cut per-test setup a file does not need (a database wipe per test in files that never touch the database), and replace fixed sleeps and start delays with waits on a condition.
+- The assertion count never drops: the hand-back gives the test count, the assertion count and the suite's duration before and after.
+- A locked gate file changes only by a named gate amendment the gate writer commits (`test(gate): <slice> (amend: <reason>)`); the builder never edits one.

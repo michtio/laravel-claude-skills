@@ -68,15 +68,14 @@ def tracked(prefix: str) -> list:
 
 
 
-# Amended (release 1.0.0; decisions log 2026-12-07): a release dates the Unreleased section, so these
-# entries sit in the Unreleased section or, after a release, in the newest dated release (as
-# test_s9b_project_files.py reads it).
-def current_changelog_section(changelog: str) -> str:
-    m = re.search(r"^## \[?Unreleased\]?\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
-    if m and re.search(r"(?m)^- \S", m.group(1)):
-        return m.group(1)
-    m = re.search(r"^## \d+\.\d+\.\d+(?:-[\w.]+)? - \d{4}-\d\d-\d\d\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
-    return m.group(1) if m else ""
+# Amended (S12z; decisions log 2026-12-07): the entries these tests pin shipped in the 1.0.0 release, and
+# entries added after it go under Unreleased (a release renames Unreleased; docs/contributing.md), so the
+# tests read the `## 1.0.0` section, never the Unreleased section.
+def shipped_changelog_section(changelog: str) -> str:
+    m = re.search(r"^## 1\.0\.0 - \d{4}-\d\d-\d\d\s*\n(.*?)(?=^## |\Z)", changelog, re.S | re.M)
+    if not m:
+        raise AssertionError("CHANGELOG has no `## 1.0.0 - <date>` section, the release that shipped these entries")
+    return m.group(1)
 
 class Readme(unittest.TestCase):
     @classmethod
@@ -195,10 +194,9 @@ class Coexistence(unittest.TestCase):
 class Changelog(unittest.TestCase):
     def test_unreleased_names_the_new_setup_pieces(self):
         text = read(CHANGELOG)
-        current = current_changelog_section(text)
-        self.assertTrue(current, "CHANGELOG has neither an Unreleased section with entries nor a dated release")
+        current = shipped_changelog_section(text)
         for needle in ("Dockerfile.gitleaks", "boost.json", ".claude/settings.json", "BCRYPT_ROUNDS", "skills.sh", "consolidation"):
-            self.assertIn(needle, current, f"CHANGELOG [Unreleased]: `{needle}` is missing")
+            self.assertIn(needle, current, f"CHANGELOG 1.0.0: `{needle}` is missing")
 
     def test_no_em_dashes(self):
         for path in (README, PROFILE_DOCS, CHANGELOG):

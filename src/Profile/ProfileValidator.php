@@ -16,7 +16,7 @@ use stdClass;
  * `locked` or `builder-written`; `builders` and `setup.steps` are lists of objects
  * with string `name` and `command`, and a builder `name` matches BUILDER_NAME in full. The schema leaves `laravel` and `verdicts` as
  * open objects, so their entries are checked here: the Laravel options (the five
- * of LARAVEL_DEFAULTS, the six of OPTIONAL_DEFAULTS and the one of SEPARATE_OPTIONS)
+ * of LARAVEL_DEFAULTS, the six of OPTIONAL_DEFAULTS and the three of SEPARATE_OPTIONS)
  * and the fields of each verdict.
  *
  * Unknown keys are allowed at every level (the schema's "unknown keys are kept and
@@ -73,11 +73,51 @@ final class ProfileValidator
      * The Laravel options that Profile reads beside effective(), whose key list is a
      * contract (tests/Profile/S9bRound3Test.php), with their defaults: `ci_extensions`
      * (PHP extensions for the CI workflow's `setup-php` step; empty means none),
-     * read by Profile::ciExtensions() and printed after the effective options.
+     * `ci_siblings` (sibling repositories the CI workflow clones before `composer install`;
+     * empty means none) and `suite_budget` (the size or time of the full suite past which
+     * the gated-build docs call for a consolidation-and-speed slice), read by
+     * Profile::ciExtensions(), Profile::ciSiblings() and Profile::suiteBudget() and
+     * printed after the effective options.
      */
     public const SEPARATE_OPTIONS = [
         'ci_extensions' => [],
+        'ci_siblings' => [],
+        'suite_budget' => self::SUITE_BUDGET,
     ];
+
+    /**
+     * The default `laravel.suite_budget`: the number of tests and the seconds of the one
+     * gate command past which a consolidation-and-speed slice is due.
+     */
+    public const SUITE_BUDGET = ['tests' => 1000, 'seconds' => 300];
+
+    /**
+     * The fields a `laravel.ci_siblings` entry may hold; `repository` and `path` are required.
+     */
+    public const SIBLING_FIELDS = ['repository', 'path', 'ref', 'token_secret'];
+
+    /**
+     * A sibling's `repository`, matched in full: `<owner>/<name>` as GitHub names them
+     * (an owner of letters, digits and `-`; a name of letters, digits, `.`, `_` and `-`
+     * that is not `.` or `..`). Written into the workflow's clone url, so no space,
+     * quote or shell character gets through (tests/Profile/CiSiblingsValidationTest.php).
+     */
+    public const SIBLING_REPOSITORY = '#^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/(?!\.\.?\z)[A-Za-z0-9._-]{1,100}\z#';
+
+    /**
+     * A sibling's `path`, matched in full: `../<dir>`, one `../` and one directory of
+     * letters, digits, `.`, `_` and `-` that does not start with `.` (so no `..` climbs
+     * back in, no hidden directory is named and no path nests inside another). Written
+     * into the clone step's script.
+     */
+    public const SIBLING_PATH = '#^\.\./[A-Za-z0-9_][A-Za-z0-9._-]{0,99}\z#';
+
+    /**
+     * A sibling's `token_secret`, matched in full: a GitHub Actions secret name (letters,
+     * digits and `_`, not starting with a digit). GitHub refuses names that start with
+     * `GITHUB_` in any case, so those are refused too.
+     */
+    public const SECRET_NAME = '/^[A-Za-z_][A-Za-z0-9_]{0,99}\z/';
 
     /**
      * A PHP extension name `laravel.ci_extensions` may hold, matched in full (`\z`, so
@@ -238,7 +278,7 @@ final class ProfileValidator
     }
 
     /**
-     * The keys under `laravel` that are not one of the twelve options (LARAVEL_DEFAULTS, OPTIONAL_DEFAULTS and SEPARATE_OPTIONS)
+     * The keys under `laravel` that are not one of the fourteen options (LARAVEL_DEFAULTS, OPTIONAL_DEFAULTS and SEPARATE_OPTIONS)
      * nor `pack_learnings` (PACK_LEARNINGS) nor `auto_update_asked` (the record that
      * laravel-project-setup asked about auto-update, written by
      * scripts/marketplace_autoupdate.py --record-asked), in file order.
@@ -511,6 +551,14 @@ final class ProfileValidator
             self::ciExtensions($laravel->ci_extensions);
         }
 
+        if (property_exists($laravel, 'ci_siblings')) {
+            self::ciSiblings($laravel->ci_siblings);
+        }
+
+        if (property_exists($laravel, 'suite_budget')) {
+            self::suiteBudget($laravel->suite_budget);
+        }
+
         if (property_exists($laravel, 'ci_composer_auth') && ! is_bool($laravel->ci_composer_auth)) {
             throw ProfileException::field('laravel.ci_composer_auth', 'must be true or false');
         }
@@ -610,6 +658,96 @@ final class ProfileValidator
             }
 
             $seen[] = strtolower($extension);
+        }
+    }
+
+    /**
+     * Check `laravel.ci_siblings`: a list of objects, each with `repository`
+     * (SIBLING_REPOSITORY) and `path` (SIBLING_PATH), an optional `ref` (BRANCH_NAME, a
+     * branch or tag) and an optional `token_secret` (SECRET_NAME, not `GITHUB_`), no other
+     * field, and no path twice (compared ignoring case). Proven by
+     * tests/Profile/CiSiblingsValidationTest.php.
+     *
+     * @throws ProfileException On the first invalid value.
+     * @author michtio
+     */
+    private static function ciSiblings(mixed $siblings): void
+    {
+        if (! is_array($siblings) || ! array_is_list($siblings)) {
+            throw ProfileException::field('laravel.ci_siblings', 'must be a list of sibling repositories, such as [{"repository": "owner/name", "path": "../name"}]');
+        }
+
+        $seen = [];
+
+        foreach ($siblings as $index => $sibling) {
+            $at = 'laravel.ci_siblings.'.$index;
+
+            if (! $sibling instanceof stdClass) {
+                throw ProfileException::field($at, 'must be an object with repository and path, and optionally ref and token_secret');
+            }
+
+            foreach (array_keys(get_object_vars($sibling)) as $field) {
+                if (! in_array((string) $field, self::SIBLING_FIELDS, true)) {
+                    throw ProfileException::field($at, 'has the unknown field '.$field.'; the fields are '.implode(', ', self::SIBLING_FIELDS));
+                }
+            }
+
+            foreach (['repository', 'path'] as $field) {
+                if (! property_exists($sibling, $field)) {
+                    throw ProfileException::field($at, 'lacks the field '.$field);
+                }
+            }
+
+            if (! is_string($sibling->repository) || preg_match(self::SIBLING_REPOSITORY, $sibling->repository) !== 1) {
+                throw ProfileException::field($at.'.repository', 'must be a GitHub repository written as owner/name');
+            }
+
+            if (! is_string($sibling->path) || preg_match(self::SIBLING_PATH, $sibling->path) !== 1) {
+                throw ProfileException::field($at.'.path', 'must be ../<dir>, one directory next to the checkout (letters, digits, ".", "_" and "-")');
+            }
+
+            if (property_exists($sibling, 'ref') && (! is_string($sibling->ref) || preg_match(self::BRANCH_NAME, $sibling->ref) !== 1)) {
+                throw ProfileException::field($at.'.ref', 'must be a branch or tag name (letters, digits, ".", "_", "/" and "-"; no "..", part starting with "." or "-", trailing "/" or ".")');
+            }
+
+            if (property_exists($sibling, 'token_secret') && (! is_string($sibling->token_secret) || preg_match(self::SECRET_NAME, $sibling->token_secret) !== 1 || stripos($sibling->token_secret, 'GITHUB_') === 0)) {
+                throw ProfileException::field($at.'.token_secret', 'must be the name of a repository secret (letters, digits and _, not starting with a digit or GITHUB_)');
+            }
+
+            $path = strtolower($sibling->path);
+
+            if (in_array($path, $seen, true)) {
+                throw ProfileException::field($at, 'lists the path '.$sibling->path.' twice');
+            }
+
+            $seen[] = $path;
+        }
+    }
+
+    /**
+     * Check `laravel.suite_budget`: an object with `tests` and `seconds`, each a positive
+     * integer (integer()); a field left out keeps its default (SUITE_BUDGET). Proven by
+     * tests/Profile/SuiteBudgetTest.php.
+     *
+     * @throws ProfileException On the first invalid value.
+     * @author michtio
+     */
+    private static function suiteBudget(mixed $budget): void
+    {
+        if (! $budget instanceof stdClass) {
+            throw ProfileException::field('laravel.suite_budget', 'must be an object such as {"tests": 1000, "seconds": 300}');
+        }
+
+        foreach (get_object_vars($budget) as $field => $value) {
+            if (! array_key_exists((string) $field, self::SUITE_BUDGET)) {
+                throw ProfileException::field('laravel.suite_budget', 'has the unknown field '.$field.'; the fields are tests and seconds');
+            }
+
+            $count = self::integer($value);
+
+            if ($count === null || $count < 1) {
+                throw ProfileException::field('laravel.suite_budget.'.$field, 'must be a positive integer');
+            }
         }
     }
 

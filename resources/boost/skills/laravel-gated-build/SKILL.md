@@ -28,7 +28,7 @@ No profile, or no builders in it: start `laravel-builder` with the usual slice b
 
 ## 2. Gate tests first
 
-Locked flow: start `laravel-gate-writer` first, before any builder runs (`laravel-claude-skills:laravel-gate-writer` as a plugin, or the name your agent list shows). Its brief, nothing else: the slice id, the R ids with their acceptance criteria verbatim, the Laravel and PHP versions, the project root and the Pest command. No design, planned class names or hints. Pass no `model`.
+Locked flow: start `laravel-gate-writer` first, before any builder runs (`laravel-claude-skills:laravel-gate-writer` as a plugin, or the name your agent list shows). Its brief, nothing else: the slice id, the R ids with their acceptance criteria verbatim, the Laravel and PHP versions, the project root and the Pest command. Pass no `model`.
 
 Then confirm `git log -1 --format=%s` is `test(gate): <slice id>`, or `test(gate): <slice id> <path>` one commit per file (check each; record the last as `<gate commit>`), and `git show --name-status --no-renames --format= HEAD` lists only files under `tests/`. Record `<gate commit>` and `<gate files>`; a gate file path with a space cannot go on the brief's `Gate files:` line, so stop and report it. Keep the `| AC | test | red reason |` table.
 
@@ -40,13 +40,13 @@ Write `<work>/brief.md` in the format of `docs/brief-format.md`: the fields `Sli
 
 ## 4. Builders, in profile order
 
-**Suite snapshot.** Right before the first builder, after the section 2 gate-commit check (builder-written flow: after step 1.6), run `python3 <pkg>/scripts/suite_guard.py snapshot --root <project root> --out <work>/suite.json`: it records the files that decide isolation, git-ignored ones included, so the gate writer's own changes are part of the base.
+**Suite snapshot.** Right before the first builder, after the section 2 gate-commit check (builder-written flow: after step 1.6), run `python3 <pkg>/scripts/suite_guard.py snapshot --root <project root> --out <work>/suite.json`: it records the files that decide isolation, git-ignored ones included, so the gate writer's changes are in the base.
 
 The builders are the `builders` of `.ai/skills-profile.json` held in `<work>/run.json`, tried in order. Each is called as `<command> <brief-file> <handback-file>`.
 
-**Before each builder: reset.** `<base>` is the gate commit (locked) or the HEAD recorded before step 3. If the branch is not the one recorded, stop and report. Clear any flag a builder set: for each path `git ls-files -v | grep '^[a-zS] '` lists, run `git update-index --no-skip-worktree -- <path>` and `git update-index --no-assume-unchanged -- <path>`. Then `git reset --hard <base>`, so a failed builder's commits go, and `git clean -fd` from the project root removes its untracked files; the step 1.6 checks must print nothing again, and `suite_guard.py verify` must exit 0 (a git-ignored file a builder changed survives the reset: stop, and report `Stopped: <path> changed by <name> survives the reset`). Delete `<work>/handback-<name>.md`. Never reset during one builder's fix rounds.
+**Before each builder: reset.** `<base>` is the gate commit (locked) or the HEAD recorded before step 3. If the branch is not the one recorded, stop and report. Clear any flag a builder set: for each path `git ls-files -v | grep '^[a-zS] '` lists, run `git update-index --no-skip-worktree -- <path>` and `git update-index --no-assume-unchanged -- <path>`. Then `git reset --hard <base>` (dropping a failed builder's commits) and `git clean -fd` from the project root removes its untracked files; the step 1.6 checks must print nothing again, and `suite_guard.py verify` must exit 0 (a git-ignored file a builder changed survives the reset: stop, and report `Stopped: <path> changed by <name> survives the reset`). Delete `<work>/handback-<name>.md`. Never reset during one builder's fix rounds.
 
-**Run it:** `python3 <pkg>/scripts/run_builder.py --builders <work>/run.json --name <name> --log <work>/log-<name>.txt <work>/brief.md <work>/handback-<name>.md`. Give the Bash call a timeout above `timeout_minutes`, or background it.
+**Run it:** `python3 <pkg>/scripts/run_builder.py --builders <work>/run.json --name <name> --log <work>/log-<name>.txt <work>/brief.md <work>/handback-<name>.md`. Run it in the foreground, Bash timeout above `timeout_minutes`; past the Bash tool's time cap, background it and poll until it exits; never end the turn while it is live.
 
 - Exit 0: done, go to section 5.
 - Exit 3: unavailable, record `<name> (exit 3, unavailable)` and reset for the next builder.
@@ -81,7 +81,7 @@ A round sends the problems back to the same builder: append `## Findings (round 
 
 ## 8. Fallback: laravel-builder
 
-When every outside builder failed, timed out, was unavailable, was disqualified or was not confirmed, reset and start `laravel-builder` (plugin form: section 2), which builds the slice from the same brief: give it the spec paths, the slice, its R ids and acceptance criteria and `<work>/brief.md`, and in the locked flow the gate commit and gate files, so it starts no second gate writer. Pass no `model`. It runs its own checker gate and round caps. Write its hand-back lines to `<work>/handback-laravel-builder.md`, run `handback_check.py` on it, and rerun section 5's lock checks and gate yourself.
+When every outside builder failed, timed out, was unavailable, was disqualified or was not confirmed, reset and start `laravel-builder` (plugin form: section 2) on the same brief: give it the spec paths, the slice, its R ids and acceptance criteria and `<work>/brief.md`, and in the locked flow the gate commit and gate files, so it starts no second gate writer. Pass no `model`. It runs its own checker gate and round caps. Write its hand-back lines to `<work>/handback-laravel-builder.md`, run `handback_check.py` on it, and rerun section 5's lock checks and gate yourself.
 
 ## 9. Report
 
