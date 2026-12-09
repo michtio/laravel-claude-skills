@@ -38,8 +38,11 @@ class UnreleasedSection(unittest.TestCase):
         self.assertRegex(self.sections[0][0] + "\n", UNRELEASED, "the first `## ` section of CHANGELOG.md is not Unreleased")
         self.assertEqual(len([s for s in self.sections if UNRELEASED.match(s[0] + "\n")]), 1, "CHANGELOG.md has more than one Unreleased section")
 
-    def test_the_unreleased_section_holds_an_entry_under_a_domain_subheader(self):
+    def test_unreleased_entries_sit_under_a_domain_subheader(self):
         body = self.sections[0][1]
+        if not body.strip():
+            # Right after a release the section is empty until the next change lands.
+            return
         self.assertRegex(body, r"(?m)^### \S", "the Unreleased section has no domain subheader")
         self.assertRegex(body, r"(?m)^- \S", "the Unreleased section has no entry")
 
