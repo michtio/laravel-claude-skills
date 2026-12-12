@@ -136,6 +136,8 @@ try {
 - Before a push, a test that reads an earlier commit (`git show <sha>:<path>`) needs the CI checkout's history: check the workflow's `actions/checkout` `fetch-depth` (`0` is full history) and raise a shallow one under Open.
 - A check that parses runner output for test names accepts laravel/pao's form: under an agent environment PHPUnit with laravel/pao prints one JSON object instead of the usual table, failing tests as `Tests\\Feature\\FooTest::test_name`, so parse that JSON.
 - Capture a composer script's test output with `ddev exec composer <script>`: `ddev composer <script>` run without a tty (an agent's shell, output redirected) prints only Composer's own failure line when the script fails, so Pest's red reason and its `Tests:` line are lost; both forms return the same exit code.
+- A CLI script under `tests/` that static analysis covers (a helper in `tests/Support/` run as `php tests/Support/<script>.php <arg>`) reads `$argv[1] ?? ''` once into a variable at its top and uses that variable: Larastan on PHP 8.5 reports a bare `$argv` as possibly undefined ("Variable $argv might not be defined") where 8.3 and 8.4 passed.
+- Run static analysis on every PHP version of the CI matrix before a merge, not only the local one: a rule can pass on one version and fail on the next.
 
 ## Several devices in one test
 

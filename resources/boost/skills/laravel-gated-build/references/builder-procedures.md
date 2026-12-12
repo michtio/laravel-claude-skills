@@ -94,6 +94,7 @@ In a package, artisan commands take the Testbench form: `ddev exec vendor/bin/te
 
 - **Artisan commands.** An Artisan command you write shows progress in a loop (a line or progress bar per item) and a summary at the end (done, skipped, failed), and exits non-zero when anything failed.
 - **Reuse before writing.** Before writing a helper, look for an existing one (`Str`, `Arr`, collections, `Number`, `Http`, validation rules, casts, form requests, packages in `composer.lock`, the app's services); the `Reuse:` line names anything hand-written that one covers.
+- **No sub-builders.** Start no sub-builder or helper to split the work; run one suite at a time. Prefer a test over tinker.
 
 ## Post-write events
 
@@ -126,6 +127,6 @@ Read once all gates pass, before the simplification pass. It holds the simplific
    - Under 50 lines, anything sensitive: the security lens only.
    - 50 lines or more: security and conventions, in one checker.
 - **Act on the checker's findings** (Checker gate step 3): Critical: fix, rerun the affected gates, start one re-check on the fix. Hand back the open findings after the second re-check. Important: fix, or list it with the reason. Suggestion: list only.
-- **Leftover probe.** At hand-back, check for a leftover gate probe: `internal-docs/.gate-probe/` (or the project's ignored scratch path the gate writer named) must be gone, with no worktree registered in it (`git worktree list`). A leftover probe directory is removed (`git worktree remove`, then the directory) and named under Open, since it means the gate writer stopped before its cleanup.
+- **Leftover probe.** At hand-back, check for a leftover gate probe: the gate writer probes in the checkout only, so `git worktree list` shows the checkout alone and no probe copy is left (an older `internal-docs/.gate-probe/` directory included). A leftover worktree or probe directory is removed and named under Open as a breach of the gate writer's hard rule.
 - **Hand-back lines this wrap-up fills.** `Checker:` (the lens chosen by diff size above, or `skipped` with the line count), `Manual checks:`, `Project files:`, `Revert-to-prove:` (run last, after the checker's fixes) and `Reuse:`.
 - **Manual checks.** Acceptance criteria that cannot be automated are listed as required or optional manual checks (examples in the `report` reference of `laravel-gated-build`, if installed) and stay PENDING in the per-R-id table for the owner.
