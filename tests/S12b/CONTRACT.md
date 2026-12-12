@@ -1,6 +1,6 @@
 # Gate contract: install blocks that run as written, and the CI credential's precedence
 
-Slice S12b of the laravel-layer spec, pack side: row 311 of the git-ignored `internal-docs/skills-gaps.md` (Warp's S12 scaffold), the open question from S12a on `COMPOSER_AUTH` versus shivammathur/setup-php, and the two old open rows S11-1 and 180. No new requirement: the rows are field findings against R4 and R8 (the setup and its docs), R11 (the CI workflow) and R15 (agent rules). The rulings below are the orchestrator's, pending the owner.
+Slice S12b of the laravel-layer spec, pack side: row 311 of the git-ignored `internal-docs/skills-gaps.md` (a package's S12 scaffold), the open question from S12a on `COMPOSER_AUTH` versus shivammathur/setup-php, and the two old open rows S11-1 and 180. No new requirement: the rows are field findings against R4 and R8 (the setup and its docs), R11 (the CI workflow) and R15 (agent rules). The rulings below are the orchestrator's, pending the owner.
 
 The gate is written before the builder starts. The builder implements to this contract and never edits the gate files below or the test configuration; it may add its own tests, each failing first. A change to a gate file goes back to the gate writer. The builder closes each row in `skills-gaps.md` with the commit that fixed it, or with this contract's section for a row that needs no pack change.
 

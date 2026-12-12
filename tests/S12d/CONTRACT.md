@@ -1,6 +1,6 @@
-# Gate contract: Warp's second gate, build and review (pack side)
+# Gate contract: a package's second gate, build and review (pack side)
 
-Slice S12d of the laravel-layer spec, pack side: the findings Warp's S2 gate, build and review logged as rows 332 to 348 of the git-ignored `internal-docs/skills-gaps.md`. No new requirement: the rows are field findings against R1 and R2 (the pitfall references and testing notes) and R15 and R16 (agent rules). The rulings below are the orchestrator's, pending the owner; where the gate writer had to choose, the contract says so.
+Slice S12d of the laravel-layer spec, pack side: the findings a package's S2 gate, build and review logged as rows 332 to 348 of the git-ignored `internal-docs/skills-gaps.md`. No new requirement: the rows are field findings against R1 and R2 (the pitfall references and testing notes) and R15 and R16 (agent rules). The rulings below are the orchestrator's, pending the owner; where the gate writer had to choose, the contract says so.
 
 The gate is written before the builder starts. The builder implements to this contract and never edits the gate files below or the test configuration; it may add its own tests, each failing first. A change to a gate file goes back to the gate writer. The builder closes each row in `skills-gaps.md` with the commit that fixed it, or with this contract's section for a row that needs no pack change.
 
@@ -21,7 +21,7 @@ Seventeen rows: 14 need a pack change (b), 2 are already fixed (a), 1 is not a p
 
 | Row | Class | Where it is gated, or why not |
 |---|---|---|
-| 332 | a | Fixed in b090749 (S12c, row 314): the gate writer's Test design has "Run PHPStan on your test files (`ddev exec vendor/bin/phpstan analyze <your test files>`) with the passability stub in place: only missing-symbol errors may remain" and "Write tests without `$this` (use `app()` and the `test()` helpers) unless the project requires `pestphp/pest-plugin-phpstan`", pinned by `test_gate_writer_env_traits_and_names.py` (`PhpstanOnOwnFiles`). Warp's S2 gate ran on the pack before that commit. The row's extra wording (list the `class.notFound` names on `Constraints:`, a typed accessor) adds nothing the hand-back's `Names chosen:` line and the `test()` helper do not already carry |
+| 332 | a | Fixed in b090749 (S12c, row 314): the gate writer's Test design has "Run PHPStan on your test files (`ddev exec vendor/bin/phpstan analyze <your test files>`) with the passability stub in place: only missing-symbol errors may remain" and "Write tests without `$this` (use `app()` and the `test()` helpers) unless the project requires `pestphp/pest-plugin-phpstan`", pinned by `test_gate_writer_env_traits_and_names.py` (`PhpstanOnOwnFiles`). The package's S2 gate ran on the pack before that commit. The row's extra wording (list the `class.notFound` names on `Constraints:`, a typed accessor) adds nothing the hand-back's `Names chosen:` line and the `test()` helper do not already carry |
 | 333 | b | Section 2.1 (one ruling with 341) |
 | 334 | b | Section 4.2 (one ruling with 348) |
 | 335 | b | Section 2.2 (gate writer), section 3.1 (builder, one ruling with 346) |

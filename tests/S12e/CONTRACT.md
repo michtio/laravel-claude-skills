@@ -1,6 +1,6 @@
 # Gate contract: local CI, path-repository siblings, stacked PR merges (pack side)
 
-Slice S12e of the laravel-layer spec, pack side: the findings Warp's local CI run and its S1 to S2 stack merge logged as rows 349 to 351 of the git-ignored `internal-docs/skills-gaps.md`. New requirements R28, R29 and R30 with AC33 to AC38 (PRD, decisions log 2026-11-29). The rulings below are the orchestrator's, pending the owner; where the gate writer had to choose, the contract says so.
+Slice S12e of the laravel-layer spec, pack side: the findings a package's local CI run and its S1 to S2 stack merge logged as rows 349 to 351 of the git-ignored `internal-docs/skills-gaps.md`. New requirements R28, R29 and R30 with AC33 to AC38 (PRD, decisions log 2026-11-29). The rulings below are the orchestrator's, pending the owner; where the gate writer had to choose, the contract says so.
 
 The gate is written before the builder starts. The builder implements to this contract and never edits the gate files below or the test configuration; it may add its own tests, each failing first. A change to a gate file goes back to the gate writer. The builder closes each row in `skills-gaps.md` with the commit that fixed it.
 

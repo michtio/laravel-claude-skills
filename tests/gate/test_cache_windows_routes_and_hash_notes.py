@@ -1,4 +1,4 @@
-"""Pitfalls and testing notes from Warp's second gate, build and review: a check-then-act across a package boundary,
+"""Pitfalls and testing notes from a package's second gate, build and review: a check-then-act across a package boundary,
 the cache-store fixed window and RateLimiter::hit(), package routes on an already-booted app, and counting hash checks.
 
 Requirements R1, R2 (pitfalls and notes). Gaps rows 334 and 348 (one ruling), 341 (the concurrency half of the 333 and

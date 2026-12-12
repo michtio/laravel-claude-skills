@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Gate tests for slice S6b, round 2 (review findings). Locked gate file.
- * Uses the helpers of SetupIsolationTest.php (iso*) and the S6a TestCase.
+ * Uses the helpers of tests/Support/SetupIsolation.php and the S6a TestCase.
  *
  * ---------------------------------------------------------------------------
  * PINNED CONTRACT (round 2)
@@ -47,6 +47,7 @@ declare(strict_types=1);
  *    regexes that escape their dots.
  */
 
+use Michtio\LaravelClaudeSkills\Tests\Support\SetupIsolation;
 use Symfony\Component\Yaml\Yaml;
 
 const ISO2_COMMENTS = [
@@ -121,16 +122,16 @@ it('leaves commented-out env elements byte-identical and pins the real ones (com
     $dir = $this->project('app', ddev: true);
     $xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<phpunit bootstrap=\"vendor/autoload.php\">\n    <php>\n"
         .'        '.ISO2_COMMENTS[0]."\n        ".ISO2_COMMENTS[1]."\n    </php>\n</phpunit>\n";
-    isoPut($dir, 'phpunit.xml', $xml);
+    SetupIsolation::put($dir, 'phpunit.xml', $xml);
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     $out = $this->read($dir, 'phpunit.xml');
-    foreach (ISO_STANDARD_PINS as $name => $value) {
-        isoPinned(isoEnv($out), $name, $value);
+    foreach (SetupIsolation::STANDARD_PINS as $name => $value) {
+        SetupIsolation::pinned(SetupIsolation::env($out), $name, $value);
     }
-    isoPinned(isoEnv($out), 'DB_DATABASE', 'app_test');
-    isoPinned(isoEnv($out), 'DB_CONNECTION', 'mysql');
+    SetupIsolation::pinned(SetupIsolation::env($out), 'DB_DATABASE', 'app_test');
+    SetupIsolation::pinned(SetupIsolation::env($out), 'DB_CONNECTION', 'mysql');
     foreach (ISO2_COMMENTS as $comment) {
         expect($out)->toContain($comment);
     }
@@ -139,26 +140,26 @@ it('leaves commented-out env elements byte-identical and pins the real ones (com
 
 it('replaces the real stock element in place, not the commented one before it (Laravel 12 shape)', function () {
     $dir = $this->project('app', ddev: true);
-    isoPut($dir, 'phpunit.xml', iso2Stock('        '.ISO2_COMMENTS[0]."\n        ".ISO2_COMMENTS[1]."\n"));
+    SetupIsolation::put($dir, 'phpunit.xml', iso2Stock('        '.ISO2_COMMENTS[0]."\n        ".ISO2_COMMENTS[1]."\n"));
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     $out = $this->read($dir, 'phpunit.xml');
     foreach (ISO2_COMMENTS as $comment) {
         expect($out)->toContain($comment);
     }
-    $env = isoEnv($out);
-    foreach (ISO_STANDARD_PINS as $name => $value) {
-        isoPinned($env, $name, $value);
+    $env = SetupIsolation::env($out);
+    foreach (SetupIsolation::STANDARD_PINS as $name => $value) {
+        SetupIsolation::pinned($env, $name, $value);
     }
-    isoPinned($env, 'DB_CONNECTION', 'mysql');
-    isoPinned($env, 'DB_DATABASE', 'app_test');
+    SetupIsolation::pinned($env, 'DB_CONNECTION', 'mysql');
+    SetupIsolation::pinned($env, 'DB_DATABASE', 'app_test');
     expect(iso2EnvCounts($out)['APP_ENV'])->toBe(1)
         ->and(iso2EnvCounts($out)['DB_DATABASE'])->toBe(1)
         ->and($env['BCRYPT_ROUNDS'])->toBe(['4', null]);
-    isoTwin($out, 'DB_DATABASE', 'app_test');
+    SetupIsolation::twin($out, 'DB_DATABASE', 'app_test');
 
-    expect(isoSetup($dir, ['--check' => true])[0])->toBe(0);
+    expect(SetupIsolation::setup($dir, ['--check' => true])[0])->toBe(0);
 });
 
 // 2. Existing git hooks
@@ -169,19 +170,19 @@ it('replaces the real stock element in place, not the commented one before it (L
  */
 function iso2Hook(string $dir, string $name, bool $executable = true): void
 {
-    isoPut($dir, '.git/hooks/'.$name, "#!/bin/sh\nexit 0\n");
+    SetupIsolation::put($dir, '.git/hooks/'.$name, "#!/bin/sh\nexit 0\n");
     chmod($dir.'/.git/hooks/'.$name, $executable ? 0755 : 0644);
 }
 
 it('does not switch off an existing executable hook, and names it and the manual command', function () {
     $dir = $this->project('app');
-    isoGit($dir, 'init -q');
+    SetupIsolation::git($dir, 'init -q');
     iso2Hook($dir, 'pre-commit');
 
-    [$code, $output] = isoSetup($dir, ['--yes' => true]);
+    [$code, $output] = SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect($code)->toBe(0)
-        ->and(isoGit($dir, 'config --get core.hooksPath')[1])->toBe('')
+        ->and(SetupIsolation::git($dir, 'config --get core.hooksPath')[1])->toBe('')
         ->and($output)->toContain('pre-commit')
         ->and($output)->toContain('core.hooksPath')
         ->and($output)->toContain('git config core.hooksPath .githooks');
@@ -191,33 +192,33 @@ it('does not switch off an existing executable hook, and names it and the manual
 
 it('names every existing hook', function () {
     $dir = $this->project('app');
-    isoGit($dir, 'init -q');
+    SetupIsolation::git($dir, 'init -q');
     iso2Hook($dir, 'pre-commit');
     iso2Hook($dir, 'pre-push');
 
-    [, $output] = isoSetup($dir, ['--yes' => true]);
+    [, $output] = SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect($output)->toContain('pre-commit')->toContain('pre-push');
 });
 
 it('still sets hooksPath when only .sample or non-executable hooks exist', function () {
     $dir = $this->project('app');
-    isoGit($dir, 'init -q');
+    SetupIsolation::git($dir, 'init -q');
     iso2Hook($dir, 'pre-commit.sample');
     iso2Hook($dir, 'post-merge', executable: false);
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    expect(isoGit($dir, 'config --get core.hooksPath'))->toBe([0, '.githooks']);
+    expect(SetupIsolation::git($dir, 'config --get core.hooksPath'))->toBe([0, '.githooks']);
 });
 
 it('--check does not count the unset hooksPath as a change when a hook exists', function () {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
-    isoGit($dir, 'init -q');
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    SetupIsolation::git($dir, 'init -q');
     iso2Hook($dir, 'pre-commit');
 
-    expect(isoSetup($dir, ['--check' => true])[0])->toBe(0);
+    expect(SetupIsolation::setup($dir, ['--check' => true])[0])->toBe(0);
 });
 
 // 3. Test database identifier
@@ -225,26 +226,26 @@ it('--check does not count the unset hooksPath as a change when a hook exists', 
 
 it('produces a valid identifier for a digit-leading composer name', function () {
     $dir = $this->project('app', ddev: true);
-    isoComposer($dir, ['name' => 'acme/9shop']);
+    SetupIsolation::composer($dir, ['name' => 'acme/9shop']);
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    $env = isoEnv($this->read($dir, 'phpunit.xml'));
-    isoPinned($env, 'DB_DATABASE', 't_9shop_test');
-    expect($this->read($dir, ISO_DDEV_HOOK))->toContain('t_9shop_test');
+    $env = SetupIsolation::env($this->read($dir, 'phpunit.xml'));
+    SetupIsolation::pinned($env, 'DB_DATABASE', 't_9shop_test');
+    expect($this->read($dir, SetupIsolation::DDEV_HOOK))->toContain('t_9shop_test');
 });
 
 it('keeps a very long name within 63 characters, valid, ending in _test', function (string $name) {
     $dir = $this->project('app', ddev: true);
-    isoComposer($dir, ['name' => 'acme/'.$name]);
+    SetupIsolation::composer($dir, ['name' => 'acme/'.$name]);
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    $database = isoEnv($this->read($dir, 'phpunit.xml'))['DB_DATABASE'][0];
+    $database = SetupIsolation::env($this->read($dir, 'phpunit.xml'))['DB_DATABASE'][0];
     expect(strlen($database))->toBeLessThanOrEqual(63)
         ->and($database)->toMatch('/^[a-z][a-z0-9_]*_test$/')
         ->and($database)->not->toContain('__test')
-        ->and($this->read($dir, ISO_DDEV_HOOK))->toContain($database);
+        ->and($this->read($dir, SetupIsolation::DDEV_HOOK))->toContain($database);
 })->with([
     'long' => [str_repeat('shop-and-more-', 8)],
     'long, digit first' => ['9'.str_repeat('a', 90)],
@@ -253,21 +254,21 @@ it('keeps a very long name within 63 characters, valid, ending in _test', functi
 
 it('keeps a short valid name unchanged', function () {
     $dir = $this->project('app', ddev: true);
-    isoComposer($dir, ['name' => 'Acme/My-Shop.v2']);
+    SetupIsolation::composer($dir, ['name' => 'Acme/My-Shop.v2']);
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    isoPinned(isoEnv($this->read($dir, 'phpunit.xml')), 'DB_DATABASE', 'my_shop_v2_test');
+    SetupIsolation::pinned(SetupIsolation::env($this->read($dir, 'phpunit.xml')), 'DB_DATABASE', 'my_shop_v2_test');
 });
 
 it('the pgsql hook for a digit-leading name uses the valid identifier only', function () {
     $dir = $this->project('app', ddev: true);
-    isoComposer($dir, ['name' => 'acme/9shop']);
-    isoPut($dir, '.env', "DB_CONNECTION=pgsql\n");
+    SetupIsolation::composer($dir, ['name' => 'acme/9shop']);
+    SetupIsolation::put($dir, '.env', "DB_CONNECTION=pgsql\n");
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    $exec = Yaml::parse($this->read($dir, ISO_DDEV_HOOK))['hooks']['post-start'][0]['exec'];
+    $exec = Yaml::parse($this->read($dir, SetupIsolation::DDEV_HOOK))['hooks']['post-start'][0]['exec'];
     expect($exec)->toContain('t_9shop_test')->not->toMatch('/(?<![a-z0-9_])9shop_test/');
 });
 
@@ -296,9 +297,9 @@ it('the database hook refuses an identifier that is not safe', function (string 
 
 it('tells a host app on a server database that the test database must exist', function (string $connection) {
     $dir = $this->project('app');
-    isoPut($dir, '.env', "DB_CONNECTION=$connection\n");
+    SetupIsolation::put($dir, '.env', "DB_CONNECTION=$connection\n");
 
-    [$code, $output] = isoSetup($dir, ['--yes' => true]);
+    [$code, $output] = SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect($code)->toBe(0)
         ->and($output)->toContain('app_test must exist')
@@ -307,13 +308,13 @@ it('tells a host app on a server database that the test database must exist', fu
 
 it('prints no such notice for a DDEV app, an sqlite app or a package', function () {
     $ddev = $this->project('app', ddev: true);
-    isoPut($ddev, '.env', "DB_CONNECTION=mysql\n");
+    SetupIsolation::put($ddev, '.env', "DB_CONNECTION=mysql\n");
     $sqlite = $this->project('app');
-    isoPut($sqlite, '.env', "DB_CONNECTION=sqlite\n");
+    SetupIsolation::put($sqlite, '.env', "DB_CONNECTION=sqlite\n");
     $package = $this->project('package');
 
     foreach ([$ddev, $sqlite, $package] as $dir) {
-        expect(isoSetup($dir, ['--yes' => true])[1])->not->toContain('must exist');
+        expect(SetupIsolation::setup($dir, ['--yes' => true])[1])->not->toContain('must exist');
     }
 });
 
@@ -322,10 +323,10 @@ it('prints no such notice for a DDEV app, an sqlite app or a package', function 
 
 it('commit-msg blocks AI attribution and passes human collaboration', function (string $message, int $expected) {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
-    isoPut($dir, 'MSG', $message);
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    SetupIsolation::put($dir, 'MSG', $message);
 
-    [$code, $output] = isoRun($dir, '.githooks/commit-msg', arg: 'MSG');
+    [$code, $output] = SetupIsolation::run($dir, '.githooks/commit-msg', arg: 'MSG');
 
     expect($code)->toBe($expected);
     if ($expected !== 0) {
@@ -378,7 +379,7 @@ function iso2GitleaksPaths(string $toml): array
 
 it('writes the current gitleaks allowlist schema', function () {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     $toml = $this->read($dir, '.gitleaks.toml');
 
     expect($toml)->toMatch('/^\[\[allowlists\]\]\s*$/m')
@@ -388,7 +389,7 @@ it('writes the current gitleaks allowlist schema', function () {
 
 it('escapes every dot in the allowlist path regexes', function () {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     $paths = iso2GitleaksPaths($this->read($dir, '.gitleaks.toml'));
 
     expect($paths)->not->toBeEmpty();

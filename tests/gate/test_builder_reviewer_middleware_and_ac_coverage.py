@@ -1,4 +1,4 @@
-"""Builder and reviewer rules from Warp's second build and review: global middleware that masks a mutation in
+"""Builder and reviewer rules from a package's second build and review: global middleware that masks a mutation in
 revert-to-prove, the Larastan bootstrap error, and every AC a plan's gate line claims having a test.
 
 Requirements R15, R16 (agent rules). Gaps rows 346 with 335 (one ruling), 340 and 344 (the builder half) and 347 (the

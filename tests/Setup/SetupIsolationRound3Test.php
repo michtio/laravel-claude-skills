@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /**
- * Gate tests for slice S6b, round 3. Locked gate file. Uses the iso* helpers of
- * SetupIsolationTest.php.
+ * Gate tests for slice S6b, round 3. Locked gate file. Uses the helpers of
+ * tests/Support/SetupIsolation.php.
  *
  * PINNED CONTRACT (round 3)
  *
@@ -25,12 +25,14 @@ declare(strict_types=1);
  *    main repository's hooks directory), never a hard-coded `.git/hooks`.
  */
 
+use Michtio\LaravelClaudeSkills\Tests\Support\SetupIsolation;
+
 it('commit-msg round 3: trailer forms, colliding human names, vendor qualifiers', function (string $message, int $expected) {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
-    isoPut($dir, 'MSG', $message);
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    SetupIsolation::put($dir, 'MSG', $message);
 
-    [$code, $output] = isoRun($dir, '.githooks/commit-msg', arg: 'MSG');
+    [$code, $output] = SetupIsolation::run($dir, '.githooks/commit-msg', arg: 'MSG');
 
     expect($code)->toBe($expected);
     if ($expected !== 0) {
@@ -60,25 +62,25 @@ it('commit-msg round 3: trailer forms, colliding human names, vendor qualifiers'
 
 it('names the resolved hooks directory in a linked worktree, not a hard-coded .git/hooks', function () {
     $main = $this->project('app');
-    isoGit($main, 'init -q');
-    isoGit($main, 'config user.email t@example.com');
-    isoGit($main, 'config user.name T');
-    isoGit($main, 'add -A');
-    isoGit($main, 'commit -q -m init');
+    SetupIsolation::git($main, 'init -q');
+    SetupIsolation::git($main, 'config user.email t@example.com');
+    SetupIsolation::git($main, 'config user.name T');
+    SetupIsolation::git($main, 'add -A');
+    SetupIsolation::git($main, 'commit -q -m init');
     $worktree = $main.'-wt';
-    expect(isoGit($main, 'worktree add -q '.escapeshellarg($worktree).' -b round3')[0])->toBe(0);
-    isoPut($main, '.git/hooks/pre-commit', "#!/bin/sh\nexit 0\n");
+    expect(SetupIsolation::git($main, 'worktree add -q '.escapeshellarg($worktree).' -b round3')[0])->toBe(0);
+    SetupIsolation::put($main, '.git/hooks/pre-commit', "#!/bin/sh\nexit 0\n");
     chmod($main.'/.git/hooks/pre-commit', 0755);
 
     try {
-        [, $resolved] = isoGit($worktree, 'rev-parse --git-path hooks');
+        [, $resolved] = SetupIsolation::git($worktree, 'rev-parse --git-path hooks');
         $resolved = str_starts_with($resolved, '/') ? $resolved : $worktree.'/'.$resolved;
-        [$code, $output] = isoSetup($worktree, ['--yes' => true]);
+        [$code, $output] = SetupIsolation::setup($worktree, ['--yes' => true]);
 
         expect($code)->toBe(0)
             ->and($output)->toContain('pre-commit')
             ->and($output)->toContain($resolved)
-            ->and(isoGit($worktree, 'config --get core.hooksPath')[1])->toBe('');
+            ->and(SetupIsolation::git($worktree, 'config --get core.hooksPath')[1])->toBe('');
     } finally {
         exec('rm -rf '.escapeshellarg($worktree));
     }

@@ -1,6 +1,6 @@
-# Gate contract: Warp's first install (pack side)
+# Gate contract: a package's first install (pack side)
 
-Slice S12a of the laravel-layer spec, pack side: the misses Warp's first install logged as rows 304 to 309 of the git-ignored `internal-docs/skills-gaps.md`. No new requirement: the rows are field findings against R4 and R8 (the setup and its docs) and R11 (the CI workflow). The rulings below are the orchestrator's, pending the owner.
+Slice S12a of the laravel-layer spec, pack side: the misses a package's first install logged as rows 304 to 309 of the git-ignored `internal-docs/skills-gaps.md`. No new requirement: the rows are field findings against R4 and R8 (the setup and its docs) and R11 (the CI workflow). The rulings below are the orchestrator's, pending the owner.
 
 The gate is written before the builder starts. The builder implements to this contract and never edits the gate files below or the test configuration; it may add its own tests, each failing first. A change to a gate file goes back to the gate writer. The builder closes each row in `skills-gaps.md` with the commit that fixed it.
 

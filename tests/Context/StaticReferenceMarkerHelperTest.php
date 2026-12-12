@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Blade;
-use Orchestra\Testbench\TestCase;
+use Michtio\LaravelClaudeSkills\Tests\Support\PlainTestbenchCase;
 
 /**
  * The copy-in marker helper of the static-reference guide (R125, AC230): the one PHP block of
@@ -15,7 +15,7 @@ use Orchestra\Testbench\TestCase;
  * registers the Blade directive `@marker(<component>, <variant>)` (variant optional); values are escaped as
  * e() escapes them; production is app()->environment('production') alone, read when the view renders.
  */
-uses(TestCase::class);
+uses(PlainTestbenchCase::class);
 
 const STATIC_REFERENCE_PATH = __DIR__.'/../../resources/boost/skills/laravel-gated-build/references/building-from-a-static-reference.md';
 

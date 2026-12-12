@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * What the setup says on a first install: a run with no TTY and no --yes fails loudly, a run that writes DDEV
  * files says to restart DDEV, and --check reports the doubled workbench import. Requirements R4, R8.
- * Gaps rows 305, 306 and 307 (Warp's first install; orchestrator rulings on S12a, pending the owner).
+ * Gaps rows 305, 306 and 307 (a package's first install; orchestrator rulings on S12a, pending the owner).
  * Contract: tests/S12a/CONTRACT.md, sections 7 to 9.
  *
  * Output lines are read one by one; a line that starts with `+`, `-`, `@` or a space belongs to a diff (the
@@ -50,14 +50,22 @@ function firstInstallLines(string $output, string ...$patterns): array
 
 /**
  * Run the setup through Testbench in a child process whose stdin is /dev/null (no TTY), from this repository's
- * root, with only PATH and HOME, as an agent shell runs `ddev exec ... claude-skills:setup`.
+ * root, with only PATH and HOME, as an agent shell runs `ddev exec ... claude-skills:setup`. One more variable,
+ * APP_SERVICES_CACHE, gives the child its own services manifest: the Testbench CLI boots the shared skeleton with
+ * other providers than the suite does, and rewriting the skeleton's manifest races the other `--parallel` workers
+ * reading it. It moves a cache file (outside the project, removed afterwards) only; the setup never reads it.
  *
  * @param list<string> $options
  * @return array{int, string}
  */
 function firstInstallNoTty(string $dir, array $options = []): array
 {
-    $env = ['PATH' => getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin', 'HOME' => getenv('HOME') ?: sys_get_temp_dir()];
+    $services = sys_get_temp_dir().'/lcs-testbench-cli-services-'.getmypid().'.php';
+    $env = [
+        'PATH' => getenv('PATH') ?: '/usr/local/bin:/usr/bin:/bin',
+        'HOME' => getenv('HOME') ?: sys_get_temp_dir(),
+        'APP_SERVICES_CACHE' => $services,
+    ];
     $command = [PHP_BINARY, 'vendor/bin/testbench', 'claude-skills:setup', '--path='.$dir, ...$options];
     $process = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['redirect', 1]], $pipes, dirname(__DIR__, 2), $env);
 
@@ -67,8 +75,10 @@ function firstInstallNoTty(string $dir, array $options = []): array
 
     $output = (string) stream_get_contents($pipes[1]);
     fclose($pipes[1]);
+    $code = proc_close($process);
+    @unlink($services);
 
-    return [proc_close($process), $output];
+    return [$code, $output];
 }
 
 /**

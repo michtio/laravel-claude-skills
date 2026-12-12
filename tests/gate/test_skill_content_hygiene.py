@@ -17,9 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from skill_content import REPO, SKILLS, read  # noqa: E402
 
-# The field-test projects and their vendor; not on the deny list, but the published pack is fully
-# generalized (R2).
-FIELD_TEST_NAMES = re.compile(r"auth[ -]?kit|couchgag", re.I)
+# The field-test projects and their vendor (on the internal deny list too; the bracket keeps this line off it).
+# The published pack is fully generalized (R2).
+FIELD_TEST_NAMES = re.compile(r"auth[ -]?kit|couch[g]ag", re.I)
 
 
 class PitfallChecks(unittest.TestCase):

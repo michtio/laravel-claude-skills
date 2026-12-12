@@ -1,4 +1,4 @@
-"""Gate writer rules from Warp's first gate: environment criteria, missing traits, PHPStan on its own files, the
+"""Gate writer rules from a package's first gate: environment criteria, missing traits, PHPStan on its own files, the
 secret scan per path, workbench fixtures and the names it chooses on a greenfield API.
 
 Requirement R15 (agent rules). Gaps rows 312, 313, 314 (agent half), 315, 317 and 318.

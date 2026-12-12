@@ -1,7 +1,7 @@
 """The pack's own src/ is type-checked by Larastan at level 8, with nothing hidden.
 
 Slice S11c (plan.md, "S11c: Consolidation before release"): `phpstan.neon.dist` analyses `src/` at level 8
-(as Auth Kit), with no baseline file and no ignore that hides a real error, and CI runs it. The builder writes
+(as an auth package), with no baseline file and no ignore that hides a real error, and CI runs it. The builder writes
 the config and fixes the errors; this gate only pins its shape. Running `ddev exec vendor/bin/phpstan analyse`
 is the slice's own verification step, not part of this unit gate (no DDEV here).
 

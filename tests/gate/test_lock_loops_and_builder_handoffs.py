@@ -1,4 +1,4 @@
-"""Lock checks over single-file gate commits, and the builder's hand-offs from Warp's first build: the gated-build
+"""Lock checks over single-file gate commits, and the builder's hand-offs from a package's first build: the gated-build
 skill, a caller that forbids agents, compiled views in revert-to-prove, and the checker's register-time config grep.
 
 Requirements R15, R16 (agent and skill rules). Gaps rows 316, 326 and 329 (one ruling), 320, 321, 322, and 324 with

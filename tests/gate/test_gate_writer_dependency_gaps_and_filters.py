@@ -1,4 +1,4 @@
-"""Gate writer rules from Warp's second gate: a criterion the dependency's contract cannot deliver, the trailing-newline
+"""Gate writer rules from a package's second gate: a criterion the dependency's contract cannot deliver, the trailing-newline
 row under TrimStrings, word filters that cross files, a throwaway implementation as the passability probe of an HTTP
 slice, status codes and response keys in the API sketch, the Larastan bootstrap error, and every AC a gate line claims.
 

@@ -119,140 +119,10 @@ declare(strict_types=1);
  *    S6a files: second run "No changes", --check 0, hand edit shown and asked.
  */
 
-use Illuminate\Support\Facades\Artisan;
+use Michtio\LaravelClaudeSkills\Tests\Support\SetupIsolation;
 use Symfony\Component\Yaml\Yaml;
 
 defined('RUNNER_GUIDELINE') || define('RUNNER_GUIDELINE', '.ai/guidelines/claude-skills-runner.md');
-
-const ISO_DDEV_HOOK = '.ddev/config.claude-skills.yaml';
-const ISO_STANDARD_PINS = [
-    'APP_ENV' => 'testing',
-    'CACHE_STORE' => 'array',
-    'QUEUE_CONNECTION' => 'sync',
-    'MAIL_MAILER' => 'array',
-    'SESSION_DRIVER' => 'array',
-    'DB_URL' => '',
-];
-
-/**
- * Run the command and return [exit code, output].
- *
- * @return array{0: int, 1: string}
- */
-function isoSetup(string $dir, array $options = []): array
-{
-    $code = Artisan::call('claude-skills:setup', ['--path' => $dir] + $options);
-
-    return [$code, Artisan::output()];
-}
-
-/**
- * Write a project file, creating directories.
- */
-function isoPut(string $dir, string $relative, string $content): void
-{
-    if (! is_dir(dirname($dir.'/'.$relative))) {
-        mkdir(dirname($dir.'/'.$relative), 0777, true);
-    }
-    file_put_contents($dir.'/'.$relative, $content);
-}
-
-/**
- * Set composer.json keys of a project copy.
- *
- * @param  array<string, mixed>  $merge  Top-level keys replaced.
- */
-function isoComposer(string $dir, array $merge): void
-{
-    $composer = json_decode(file_get_contents($dir.'/composer.json'), true);
-    foreach ($merge as $key => $value) {
-        $composer[$key] = $value;
-    }
-    file_put_contents($dir.'/composer.json', json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
-}
-
-/**
- * Parse the env elements of a PHPUnit file as name => [value, force].
- *
- * @return array<string, array{0: string, 1: string|null}>
- */
-function isoEnv(?string $xml): array
-{
-    expect($xml)->not->toBeNull('the PHPUnit file was not written');
-    $doc = simplexml_load_string($xml);
-    $out = [];
-    foreach ($doc->php->env ?? [] as $env) {
-        $out[(string) $env['name']] = [(string) $env['value'], isset($env['force']) ? (string) $env['force'] : null];
-    }
-
-    return $out;
-}
-
-/**
- * Parse the server elements of a PHPUnit file as name => value.
- *
- * @return array<string, string>
- */
-function isoServer(?string $xml): array
-{
-    $doc = simplexml_load_string((string) $xml);
-    $out = [];
-    foreach ($doc->php->server ?? [] as $server) {
-        $out[(string) $server['name']] = (string) $server['value'];
-    }
-
-    return $out;
-}
-
-/**
- * Assert the `<server name="X" value="v"/>` twin of a pin. Laravel reads $_SERVER
- * before $_ENV, so a forced env alone does not beat a variable the process
- * already has. Required for DB_URL, DB_CONNECTION, DB_DATABASE and live flags.
- */
-function isoTwin(?string $xml, string $name, string $value): void
-{
-    $server = isoServer($xml);
-    expect(array_key_exists($name, $server))->toBeTrue("no <server> twin for $name");
-    expect($server[$name])->toBe($value);
-}
-
-/**
- * Assert a forced pin.
- */
-function isoPinned(array $env, string $name, string $value): void
-{
-    expect($env)->toHaveKey($name);
-    expect($env[$name])->toBe([$value, 'true']);
-}
-
-/**
- * Run git in a project directory.
- *
- * @return array{0: int, 1: string}
- */
-function isoGit(string $dir, string $args): array
-{
-    exec('git -C '.escapeshellarg($dir).' '.$args.' 2>&1', $out, $code);
-
-    return [$code, trim(implode("\n", $out))];
-}
-
-/**
- * Run a project script with sh and a clean environment.
- *
- * @param  array<string, string>  $env
- * @return array{0: int, 1: string}
- */
-function isoRun(string $dir, string $script, array $env = [], string $arg = ''): array
-{
-    $vars = '';
-    foreach ($env + ['PATH' => '/usr/bin:/bin'] as $key => $value) {
-        $vars .= ' '.$key.'='.escapeshellarg($value);
-    }
-    exec('cd '.escapeshellarg($dir).' && env -i'.$vars.' sh '.escapeshellarg($script).($arg === '' ? '' : ' '.escapeshellarg($arg)).' 2>&1', $out, $code);
-
-    return [$code, implode("\n", $out)];
-}
 
 // 1. PHPUnit file
 // =========================================================================
@@ -260,21 +130,21 @@ function isoRun(string $dir, string $script, array $env = [], string $arg = ''):
 it('creates phpunit.xml for an app with forced pins and its own database (DDEV)', function () {
     $dir = $this->project('app', ddev: true);
 
-    [$code] = isoSetup($dir, ['--yes' => true]);
+    [$code] = SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect($code)->toBe(0);
     $xml = $this->read($dir, 'phpunit.xml');
     expect($xml)->not->toBeNull()->and($this->read($dir, 'phpunit.xml.dist'))->toBeNull();
-    $env = isoEnv($xml);
-    foreach (ISO_STANDARD_PINS as $name => $value) {
-        isoPinned($env, $name, $value);
+    $env = SetupIsolation::env($xml);
+    foreach (SetupIsolation::STANDARD_PINS as $name => $value) {
+        SetupIsolation::pinned($env, $name, $value);
     }
-    isoPinned($env, 'DB_CONNECTION', 'mysql');
-    isoPinned($env, 'DB_DATABASE', 'app_test');
+    SetupIsolation::pinned($env, 'DB_CONNECTION', 'mysql');
+    SetupIsolation::pinned($env, 'DB_DATABASE', 'app_test');
     expect($xml)->toContain('<env name="APP_ENV" value="testing" force="true"/>');
-    isoTwin($xml, 'DB_URL', '');
-    isoTwin($xml, 'DB_CONNECTION', 'mysql');
-    isoTwin($xml, 'DB_DATABASE', 'app_test');
+    SetupIsolation::twin($xml, 'DB_URL', '');
+    SetupIsolation::twin($xml, 'DB_CONNECTION', 'mysql');
+    SetupIsolation::twin($xml, 'DB_DATABASE', 'app_test');
 
     $doc = simplexml_load_string($xml);
     expect((string) $doc['bootstrap'])->toBe('vendor/autoload.php');
@@ -288,19 +158,19 @@ it('creates phpunit.xml for an app with forced pins and its own database (DDEV)'
 it('creates phpunit.xml.dist for a package with an in-memory sqlite database', function () {
     $dir = $this->project('package');
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect($this->read($dir, 'phpunit.xml'))->toBeNull();
     $xml = $this->read($dir, 'phpunit.xml.dist');
     expect($xml)->not->toBeNull();
-    $env = isoEnv($xml);
-    foreach (ISO_STANDARD_PINS as $name => $value) {
-        isoPinned($env, $name, $value);
+    $env = SetupIsolation::env($xml);
+    foreach (SetupIsolation::STANDARD_PINS as $name => $value) {
+        SetupIsolation::pinned($env, $name, $value);
     }
-    isoPinned($env, 'DB_CONNECTION', 'sqlite');
-    isoPinned($env, 'DB_DATABASE', ':memory:');
-    isoTwin($xml, 'DB_CONNECTION', 'sqlite');
-    isoTwin($xml, 'DB_DATABASE', ':memory:');
+    SetupIsolation::pinned($env, 'DB_CONNECTION', 'sqlite');
+    SetupIsolation::pinned($env, 'DB_DATABASE', ':memory:');
+    SetupIsolation::twin($xml, 'DB_CONNECTION', 'sqlite');
+    SetupIsolation::twin($xml, 'DB_DATABASE', ':memory:');
     $doc = simplexml_load_string($xml);
     expect((string) $doc['bootstrap'])->toBe('vendor/autoload.php')
         ->and((string) $doc->testsuites->testsuite['name'])->toBe('Test')
@@ -310,27 +180,27 @@ it('creates phpunit.xml.dist for a package with an in-memory sqlite database', f
 it('defaults a host app without database config to in-memory sqlite', function () {
     $dir = $this->project('app');
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    $env = isoEnv($this->read($dir, 'phpunit.xml'));
-    isoPinned($env, 'DB_CONNECTION', 'sqlite');
-    isoPinned($env, 'DB_DATABASE', ':memory:');
+    $env = SetupIsolation::env($this->read($dir, 'phpunit.xml'));
+    SetupIsolation::pinned($env, 'DB_CONNECTION', 'sqlite');
+    SetupIsolation::pinned($env, 'DB_DATABASE', ':memory:');
 });
 
 it('reads the connection from .env.example and lets .env win', function () {
     $dir = $this->project('app');
-    isoPut($dir, '.env.example', "DB_CONNECTION=pgsql\n");
+    SetupIsolation::put($dir, '.env.example', "DB_CONNECTION=pgsql\n");
 
-    isoSetup($dir, ['--yes' => true]);
-    $env = isoEnv($this->read($dir, 'phpunit.xml'));
-    isoPinned($env, 'DB_CONNECTION', 'pgsql');
-    isoPinned($env, 'DB_DATABASE', 'app_test');
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    $env = SetupIsolation::env($this->read($dir, 'phpunit.xml'));
+    SetupIsolation::pinned($env, 'DB_CONNECTION', 'pgsql');
+    SetupIsolation::pinned($env, 'DB_DATABASE', 'app_test');
 
     $dir = $this->project('app');
-    isoPut($dir, '.env.example', "DB_CONNECTION=pgsql\n");
-    isoPut($dir, '.env', "DB_CONNECTION=mariadb\n");
-    isoSetup($dir, ['--yes' => true]);
-    isoPinned(isoEnv($this->read($dir, 'phpunit.xml')), 'DB_CONNECTION', 'mariadb');
+    SetupIsolation::put($dir, '.env.example', "DB_CONNECTION=pgsql\n");
+    SetupIsolation::put($dir, '.env', "DB_CONNECTION=mariadb\n");
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    SetupIsolation::pinned(SetupIsolation::env($this->read($dir, 'phpunit.xml')), 'DB_CONNECTION', 'mariadb');
 });
 
 it('derives the database name from the composer name', function (?string $name, string $expected) {
@@ -342,10 +212,10 @@ it('derives the database name from the composer name', function (?string $name, 
     }
     file_put_contents($dir.'/composer.json', json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    isoPinned(isoEnv($this->read($dir, 'phpunit.xml')), 'DB_DATABASE', $expected);
-    expect($this->read($dir, ISO_DDEV_HOOK))->toContain('CREATE DATABASE IF NOT EXISTS '.$expected);
+    SetupIsolation::pinned(SetupIsolation::env($this->read($dir, 'phpunit.xml')), 'DB_DATABASE', $expected);
+    expect($this->read($dir, SetupIsolation::DDEV_HOOK))->toContain('CREATE DATABASE IF NOT EXISTS '.$expected);
 })->with([
     'plain' => ['laravel/laravel', 'laravel_test'],
     'punctuation and case' => ['Acme/My-Shop.v2', 'my_shop_v2_test'],
@@ -359,24 +229,24 @@ it('falls back to the directory name when composer.json has no name', function (
     file_put_contents($dir.'/composer.json', json_encode($composer)."\n");
     $slug = trim(preg_replace('/[^a-z0-9]+/', '_', strtolower(basename($dir))), '_');
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    isoPinned(isoEnv($this->read($dir, 'phpunit.xml')), 'DB_DATABASE', $slug.'_test');
+    SetupIsolation::pinned(SetupIsolation::env($this->read($dir, 'phpunit.xml')), 'DB_DATABASE', $slug.'_test');
 });
 
 it('forces every live-provider flag found in .env.example and .env off', function () {
     $dir = $this->project('app');
-    isoPut($dir, '.env.example', "APP_NAME=Fixture\n# OLD_LIVE=true\nPAYMENTS_LIVE=false\nLIVE_RELOAD=true\nOLIVE_OIL=1\nALIVE=1\n");
-    isoPut($dir, '.env', "PAYMENTS_LIVE=true\nSTRIPE_LIVE_MODE=1\nMOLLIE_API_LIVE=yes\nlower_live=1\n");
+    SetupIsolation::put($dir, '.env.example', "APP_NAME=Fixture\n# OLD_LIVE=true\nPAYMENTS_LIVE=false\nLIVE_RELOAD=true\nOLIVE_OIL=1\nALIVE=1\n");
+    SetupIsolation::put($dir, '.env', "PAYMENTS_LIVE=true\nSTRIPE_LIVE_MODE=1\nMOLLIE_API_LIVE=yes\nlower_live=1\n");
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    $env = isoEnv($this->read($dir, 'phpunit.xml'));
+    $env = SetupIsolation::env($this->read($dir, 'phpunit.xml'));
     foreach (['PAYMENTS_LIVE', 'STRIPE_LIVE_MODE', 'MOLLIE_API_LIVE'] as $key) {
-        isoPinned($env, $key, 'false');
+        SetupIsolation::pinned($env, $key, 'false');
     }
     foreach (['PAYMENTS_LIVE', 'STRIPE_LIVE_MODE', 'MOLLIE_API_LIVE'] as $key) {
-        isoTwin($this->read($dir, 'phpunit.xml'), $key, 'false');
+        SetupIsolation::twin($this->read($dir, 'phpunit.xml'), $key, 'false');
     }
     foreach (['OLD_LIVE', 'LIVE_RELOAD', 'OLIVE_OIL', 'ALIVE', 'lower_live', 'APP_NAME'] as $key) {
         expect($env)->not->toHaveKey($key);
@@ -386,38 +256,38 @@ it('forces every live-provider flag found in .env.example and .env off', functio
 it('writes no live-flag element when none exists', function () {
     $dir = $this->project('app');
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    $names = array_keys(isoEnv($this->read($dir, 'phpunit.xml')));
+    $names = array_keys(SetupIsolation::env($this->read($dir, 'phpunit.xml')));
     expect(array_filter($names, fn ($n) => preg_match('/_LIVE(_MODE)?$/', $n)))->toBe([]);
 });
 
 it('uses phpunit.xml.dist when it is the only file and phpunit.xml when both exist', function () {
     $dir = $this->project('app');
-    isoPut($dir, 'phpunit.xml.dist', "<?xml version=\"1.0\"?>\n<phpunit bootstrap=\"vendor/autoload.php\">\n</phpunit>\n");
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::put($dir, 'phpunit.xml.dist', "<?xml version=\"1.0\"?>\n<phpunit bootstrap=\"vendor/autoload.php\">\n</phpunit>\n");
+    SetupIsolation::setup($dir, ['--yes' => true]);
     expect($this->read($dir, 'phpunit.xml'))->toBeNull();
-    isoPinned(isoEnv($this->read($dir, 'phpunit.xml.dist')), 'APP_ENV', 'testing');
+    SetupIsolation::pinned(SetupIsolation::env($this->read($dir, 'phpunit.xml.dist')), 'APP_ENV', 'testing');
 
     $dir = $this->project('app');
     $dist = "<?xml version=\"1.0\"?>\n<phpunit bootstrap=\"vendor/autoload.php\">\n</phpunit>\n";
-    isoPut($dir, 'phpunit.xml.dist', $dist);
-    isoPut($dir, 'phpunit.xml', $dist);
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::put($dir, 'phpunit.xml.dist', $dist);
+    SetupIsolation::put($dir, 'phpunit.xml', $dist);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     expect($this->read($dir, 'phpunit.xml.dist'))->toBe($dist);
-    isoPinned(isoEnv($this->read($dir, 'phpunit.xml')), 'APP_ENV', 'testing');
+    SetupIsolation::pinned(SetupIsolation::env($this->read($dir, 'phpunit.xml')), 'APP_ENV', 'testing');
 });
 
 it('merges into a stock Laravel phpunit.xml: unforced pins replaced, everything else kept', function () {
     $dir = $this->project('app');
     $stock = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<phpunit bootstrap=\"vendor/autoload.php\" colors=\"true\">\n    <testsuites>\n        <testsuite name=\"Unit\">\n            <directory>tests/Unit</directory>\n        </testsuite>\n    </testsuites>\n    <php>\n        <env name=\"APP_ENV\" value=\"testing\"/>\n        <env name=\"BCRYPT_ROUNDS\" value=\"4\"/>\n        <env name=\"CACHE_STORE\" value=\"file\"/>\n    </php>\n</phpunit>\n";
-    isoPut($dir, 'phpunit.xml', $stock);
+    SetupIsolation::put($dir, 'phpunit.xml', $stock);
 
-    [$code, $output] = isoSetup($dir, ['--yes' => true]);
+    [$code, $output] = SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect($code)->toBe(0)->and($output)->not->toContain('edited by hand: phpunit.xml');
-    $env = isoEnv($this->read($dir, 'phpunit.xml'));
-    isoPinned($env, 'CACHE_STORE', 'array');
+    $env = SetupIsolation::env($this->read($dir, 'phpunit.xml'));
+    SetupIsolation::pinned($env, 'CACHE_STORE', 'array');
     expect($env['BCRYPT_ROUNDS'][0])->toBe('4')
         ->and(substr_count($this->read($dir, 'phpunit.xml'), '<env name="CACHE_STORE"'))->toBe(1)
         ->and($this->read($dir, 'phpunit.xml'))->toContain('<testsuite name="Unit">');
@@ -425,17 +295,17 @@ it('merges into a stock Laravel phpunit.xml: unforced pins replaced, everything 
 
 it('adds a php section when the file has none', function () {
     $dir = $this->project('app');
-    isoPut($dir, 'phpunit.xml', "<?xml version=\"1.0\"?>\n<phpunit bootstrap=\"vendor/autoload.php\">\n    <testsuites>\n        <testsuite name=\"Unit\">\n            <directory>tests</directory>\n        </testsuite>\n    </testsuites>\n</phpunit>\n");
+    SetupIsolation::put($dir, 'phpunit.xml', "<?xml version=\"1.0\"?>\n<phpunit bootstrap=\"vendor/autoload.php\">\n    <testsuites>\n        <testsuite name=\"Unit\">\n            <directory>tests</directory>\n        </testsuite>\n    </testsuites>\n</phpunit>\n");
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    isoPinned(isoEnv($this->read($dir, 'phpunit.xml')), 'APP_ENV', 'testing');
+    SetupIsolation::pinned(SetupIsolation::env($this->read($dir, 'phpunit.xml')), 'APP_ENV', 'testing');
     expect($this->read($dir, 'phpunit.xml'))->toContain('<testsuite name="Unit">');
 });
 
 it('treats a forced pin with another value as a hand edit when the file was never written by setup', function () {
     $dir = $this->project('app');
-    isoPut($dir, 'phpunit.xml', "<?xml version=\"1.0\"?>\n<phpunit bootstrap=\"vendor/autoload.php\">\n    <php>\n        <env name=\"CACHE_STORE\" value=\"redis\" force=\"true\"/>\n    </php>\n</phpunit>\n");
+    SetupIsolation::put($dir, 'phpunit.xml', "<?xml version=\"1.0\"?>\n<phpunit bootstrap=\"vendor/autoload.php\">\n    <php>\n        <env name=\"CACHE_STORE\" value=\"redis\" force=\"true\"/>\n    </php>\n</phpunit>\n");
     $before = $this->read($dir, 'phpunit.xml');
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
@@ -450,12 +320,12 @@ it('treats a forced pin with another value as a hand edit when the file was neve
 
 it('shows the diff for a hand-edited phpunit.xml and keeps the edit on a rerun', function () {
     $dir = $this->project('app', ddev: true);
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     $edited = str_replace('value="array" force="true"', 'value="redis" force="true"', $this->read($dir, 'phpunit.xml'));
     expect($edited)->not->toBe($this->read($dir, 'phpunit.xml'));
     file_put_contents($dir.'/phpunit.xml', $edited);
 
-    expect(isoSetup($dir, ['--check' => true])[0])->toBe(1);
+    expect(SetupIsolation::setup($dir, ['--check' => true])[0])->toBe(1);
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
         ->expectsOutputToContain('edited by hand: phpunit.xml')
@@ -469,34 +339,34 @@ it('shows the diff for a hand-edited phpunit.xml and keeps the edit on a rerun',
 
 it('restores a hand-edited phpunit.xml pin only after a yes with --restore naming it', function () {
     $dir = $this->project('app', ddev: true);
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     file_put_contents($dir.'/phpunit.xml', str_replace('value="array" force="true"', 'value="redis" force="true"', $this->read($dir, 'phpunit.xml')));
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
         ->expectsOutputToContain('Left as it is: phpunit.xml')
         ->assertExitCode(0);
 
-    isoPinned(isoEnv($this->read($dir, 'phpunit.xml')), 'CACHE_STORE', 'redis');
+    SetupIsolation::pinned(SetupIsolation::env($this->read($dir, 'phpunit.xml')), 'CACHE_STORE', 'redis');
 
     $this->artisan('claude-skills:setup', ['--path' => $dir, '--restore' => ['phpunit.xml']])
         ->expectsConfirmation('Apply these changes?', 'yes')
         ->assertExitCode(0);
 
-    isoPinned(isoEnv($this->read($dir, 'phpunit.xml')), 'CACHE_STORE', 'array');
+    SetupIsolation::pinned(SetupIsolation::env($this->read($dir, 'phpunit.xml')), 'CACHE_STORE', 'array');
 });
 
 it('keeps other content a person added to phpunit.xml when setup changes a pin', function () {
     $dir = $this->project('app', ddev: true);
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     $added = str_replace('</php>', '    <env name="MY_FLAG" value="1"/>'."\n    </php>", $this->read($dir, 'phpunit.xml'));
     file_put_contents($dir.'/phpunit.xml', $added);
     // The pin change is driven by the profile: an existing test database name is the project's own (R86), so a rename no longer moves it.
-    isoPut($dir, '.ai/skills-profile.json', json_encode(['version' => 1, 'laravel' => ['test_pins' => ['CACHE_STORE' => 'file']]]));
+    SetupIsolation::put($dir, '.ai/skills-profile.json', json_encode(['version' => 1, 'laravel' => ['test_pins' => ['CACHE_STORE' => 'file']]]));
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    $env = isoEnv($this->read($dir, 'phpunit.xml'));
-    isoPinned($env, 'CACHE_STORE', 'file');
+    $env = SetupIsolation::env($this->read($dir, 'phpunit.xml'));
+    SetupIsolation::pinned($env, 'CACHE_STORE', 'file');
     expect($env['MY_FLAG'][0])->toBe('1');
 });
 
@@ -506,9 +376,9 @@ it('keeps other content a person added to phpunit.xml when setup changes a pin',
 it('writes a DDEV post-start hook that creates the test database in the db container', function () {
     $dir = $this->project('app', ddev: true);
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    $raw = $this->read($dir, ISO_DDEV_HOOK);
+    $raw = $this->read($dir, SetupIsolation::DDEV_HOOK);
     expect($raw)->not->toBeNull()->not->toContain('exec-host');
     $hooks = Yaml::parse($raw)['hooks'];
     expect(array_keys($hooks))->toBe(['post-start'])
@@ -522,25 +392,25 @@ it('writes a DDEV post-start hook that creates the test database in the db conta
 
 it('writes no DDEV hook for a host app, a package, a sqlite DDEV app, or a rerun that changes nothing else', function () {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
-    expect(is_file($dir.'/'.ISO_DDEV_HOOK))->toBeFalse();
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    expect(is_file($dir.'/'.SetupIsolation::DDEV_HOOK))->toBeFalse();
 
     $dir = $this->project('package', ddev: true);
-    isoSetup($dir, ['--yes' => true]);
-    expect(is_file($dir.'/'.ISO_DDEV_HOOK))->toBeFalse();
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    expect(is_file($dir.'/'.SetupIsolation::DDEV_HOOK))->toBeFalse();
 
     $dir = $this->project('app', ddev: true);
-    isoPut($dir, '.env.example', "DB_CONNECTION=sqlite\n");
-    isoSetup($dir, ['--yes' => true]);
-    expect(is_file($dir.'/'.ISO_DDEV_HOOK))->toBeFalse();
-    isoPinned(isoEnv($this->read($dir, 'phpunit.xml')), 'DB_DATABASE', ':memory:');
+    SetupIsolation::put($dir, '.env.example', "DB_CONNECTION=sqlite\n");
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    expect(is_file($dir.'/'.SetupIsolation::DDEV_HOOK))->toBeFalse();
+    SetupIsolation::pinned(SetupIsolation::env($this->read($dir, 'phpunit.xml')), 'DB_DATABASE', ':memory:');
 });
 
 it('does not touch .ddev/config.yaml', function () {
     $dir = $this->project('app', ddev: true);
     $config = $this->read($dir, '.ddev/config.yaml');
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect($this->read($dir, '.ddev/config.yaml'))->toBe($config);
 });
@@ -549,7 +419,7 @@ it('shows the hook as a created file in the plan', function () {
     $dir = $this->project('app', ddev: true);
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
-        ->expectsOutputToContain('+++ b/'.ISO_DDEV_HOOK)
+        ->expectsOutputToContain('+++ b/'.SetupIsolation::DDEV_HOOK)
         ->expectsOutputToContain('+++ b/phpunit.xml')
         ->expectsOutputToContain('+++ b/composer.json')
         ->expectsOutputToContain('+++ b/.githooks/commit-msg')
@@ -564,7 +434,7 @@ it('shows the hook as a created file in the plan', function () {
 it('adds scripts.test for an app with no tools installed: artisan test then the secret scan', function () {
     $dir = $this->project('app');
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     $composer = json_decode($this->read($dir, 'composer.json'), true);
     expect($composer['scripts']['test'])->toBe(['@php artisan config:clear --ansi', '@php artisan test', 'bash .githooks/gitleaks-check'])
@@ -577,7 +447,7 @@ it('orders the gate steps pint, phpstan, pest, secret scan from what is installe
     $composer['require-dev'] = $require;
     file_put_contents($dir.'/composer.json', json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect(json_decode($this->read($dir, 'composer.json'), true)['scripts']['test'])->toBe($expected);
 })->with([
@@ -588,7 +458,7 @@ it('orders the gate steps pint, phpstan, pest, secret scan from what is installe
 
 it('gates a package with testbench package:test, or pest when installed', function () {
     $dir = $this->project('package');
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     expect(json_decode($this->read($dir, 'composer.json'), true)['scripts']['test'])
         ->toBe(['@php vendor/bin/testbench package:test', 'bash .githooks/gitleaks-check']);
 
@@ -597,17 +467,17 @@ it('gates a package with testbench package:test, or pest when installed', functi
     $composer['require-dev']['pestphp/pest'] = '^4.0';
     $composer['require-dev']['laravel/pint'] = '^1.0';
     file_put_contents($dir.'/composer.json', json_encode($composer, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     expect(json_decode($this->read($dir, 'composer.json'), true)['scripts']['test'])
         ->toBe(['pint --test', 'pest', 'bash .githooks/gitleaks-check']);
 });
 
 it('keeps the rest of composer.json and its other scripts', function () {
     $dir = $this->project('app');
-    isoComposer($dir, ['scripts' => ['dev' => ['@php artisan serve'], 'post-install-cmd' => ['@php artisan about']]]);
+    SetupIsolation::composer($dir, ['scripts' => ['dev' => ['@php artisan serve'], 'post-install-cmd' => ['@php artisan about']]]);
     $before = json_decode($this->read($dir, 'composer.json'), true);
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     $after = json_decode($this->read($dir, 'composer.json'), true);
     expect($after['scripts']['dev'])->toBe(['@php artisan serve'])
@@ -619,7 +489,7 @@ it('keeps the rest of composer.json and its other scripts', function () {
 
 it('shows the steps it would add to a different existing scripts.test as a diff, asks, keeps it on no', function () {
     $dir = $this->project('app');
-    isoComposer($dir, ['scripts' => ['test' => ['@php artisan test --parallel']]]);
+    SetupIsolation::composer($dir, ['scripts' => ['test' => ['@php artisan test --parallel']]]);
     $before = $this->read($dir, 'composer.json');
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
@@ -633,7 +503,7 @@ it('shows the steps it would add to a different existing scripts.test as a diff,
 
 it('adds its steps to an existing scripts.test only after a yes, keeping the project\'s own step', function () {
     $dir = $this->project('app');
-    isoComposer($dir, ['scripts' => ['test' => 'phpunit']]);
+    SetupIsolation::composer($dir, ['scripts' => ['test' => 'phpunit']]);
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
         ->expectsConfirmation('Apply these changes?', 'yes')
@@ -647,9 +517,9 @@ it('adds its steps to an existing scripts.test only after a yes, keeping the pro
 
 it('leaves an identical existing scripts.test alone (no hand edit, no change)', function () {
     $dir = $this->project('app');
-    isoComposer($dir, ['scripts' => ['test' => ['@php artisan config:clear --ansi', '@php artisan test', 'bash .githooks/gitleaks-check']]]);
+    SetupIsolation::composer($dir, ['scripts' => ['test' => ['@php artisan config:clear --ansi', '@php artisan test', 'bash .githooks/gitleaks-check']]]);
 
-    [, $output] = isoSetup($dir, ['--yes' => true]);
+    [, $output] = SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect($output)->not->toContain('edited by hand: composer.json')
         ->and(is_file($dir.'/.githooks/gitleaks-check'))->toBeTrue('the script the existing entry calls must be written')
@@ -662,7 +532,7 @@ it('leaves an identical existing scripts.test alone (no hand edit, no change)', 
 it('writes executable hook scripts and the gitleaks config', function () {
     $dir = $this->project('app');
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     foreach (['.githooks/commit-msg', '.githooks/gitleaks-check'] as $script) {
         expect(is_file($dir.'/'.$script))->toBeTrue("$script missing")
@@ -676,10 +546,10 @@ it('writes executable hook scripts and the gitleaks config', function () {
 
 it('commit-msg rejects AI attribution trailers and accepts clean messages', function (string $message, int $expected) {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
-    isoPut($dir, 'MSG', $message);
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    SetupIsolation::put($dir, 'MSG', $message);
 
-    [$code, $output] = isoRun($dir, '.githooks/commit-msg', arg: 'MSG');
+    [$code, $output] = SetupIsolation::run($dir, '.githooks/commit-msg', arg: 'MSG');
 
     expect($code)->toBe($expected);
     if ($expected !== 0) {
@@ -700,10 +570,10 @@ it('commit-msg rejects AI attribution trailers and accepts clean messages', func
 
 it('commit-msg names the offending trailer', function () {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
-    isoPut($dir, 'MSG', "Add thing\n\nClaude-Session: abc\n");
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    SetupIsolation::put($dir, 'MSG', "Add thing\n\nClaude-Session: abc\n");
 
-    [, $output] = isoRun($dir, '.githooks/commit-msg', arg: 'MSG');
+    [, $output] = SetupIsolation::run($dir, '.githooks/commit-msg', arg: 'MSG');
 
     expect($output)->toContain('Claude-Session');
 });
@@ -714,23 +584,23 @@ it('gitleaks-check skips with a message locally and is required in CI when gitle
         $this->markTestSkipped('gitleaks is installed in /usr/bin or /bin; the absence case cannot be exercised');
     }
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
-    [$code, $output] = isoRun($dir, '.githooks/gitleaks-check');
+    [$code, $output] = SetupIsolation::run($dir, '.githooks/gitleaks-check');
     expect($code)->toBe(0)->and($output)->toContain('gitleaks not found, skipping the secret scan');
 
-    [$code, $output] = isoRun($dir, '.githooks/gitleaks-check', ['CI' => 'true']);
+    [$code, $output] = SetupIsolation::run($dir, '.githooks/gitleaks-check', ['CI' => 'true']);
     expect($code)->toBe(1)->and($output)->toContain('gitleaks is required in CI');
 });
 
 it('gitleaks-check runs gitleaks with the project config when it is on PATH', function () {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     mkdir($dir.'/fakebin');
     file_put_contents($dir.'/fakebin/gitleaks', "#!/bin/sh\necho \"FAKE-GITLEAKS \$*\"\nexit 7\n");
     chmod($dir.'/fakebin/gitleaks', 0755);
 
-    [$code, $output] = isoRun($dir, '.githooks/gitleaks-check', ['PATH' => $dir.'/fakebin:/usr/bin:/bin', 'CI' => 'true']);
+    [$code, $output] = SetupIsolation::run($dir, '.githooks/gitleaks-check', ['PATH' => $dir.'/fakebin:/usr/bin:/bin', 'CI' => 'true']);
 
     expect($code)->toBe(7)
         ->and($output)->toContain('FAKE-GITLEAKS detect --source . --config .gitleaks.toml --no-banner');
@@ -738,40 +608,40 @@ it('gitleaks-check runs gitleaks with the project config when it is on PATH', fu
 
 it('lists git config core.hooksPath .githooks in the plan and does not run it on a no', function () {
     $dir = $this->project('app');
-    isoGit($dir, 'init -q');
+    SetupIsolation::git($dir, 'init -q');
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
         ->expectsOutputToContain('git config core.hooksPath .githooks')
         ->expectsConfirmation('Apply these changes?', 'no')
         ->assertExitCode(0);
 
-    expect(isoGit($dir, 'config --get core.hooksPath')[1])->toBe('');
+    expect(SetupIsolation::git($dir, 'config --get core.hooksPath')[1])->toBe('');
 });
 
 it('runs git config core.hooksPath .githooks with --yes or a yes', function () {
     $dir = $this->project('app');
-    isoGit($dir, 'init -q');
-    isoSetup($dir, ['--yes' => true]);
-    expect(isoGit($dir, 'config --get core.hooksPath'))->toBe([0, '.githooks']);
+    SetupIsolation::git($dir, 'init -q');
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    expect(SetupIsolation::git($dir, 'config --get core.hooksPath'))->toBe([0, '.githooks']);
 
     $dir = $this->project('app');
-    isoGit($dir, 'init -q');
+    SetupIsolation::git($dir, 'init -q');
     $this->artisan('claude-skills:setup', ['--path' => $dir])
         ->expectsConfirmation('Apply these changes?', 'yes')
         ->assertExitCode(0);
-    expect(isoGit($dir, 'config --get core.hooksPath'))->toBe([0, '.githooks']);
+    expect(SetupIsolation::git($dir, 'config --get core.hooksPath'))->toBe([0, '.githooks']);
 });
 
 it('a git commit with an attribution trailer is blocked once hooksPath is set', function () {
     $dir = $this->project('app');
-    isoGit($dir, 'init -q');
-    isoGit($dir, 'config user.email t@example.com');
-    isoGit($dir, 'config user.name T');
-    isoSetup($dir, ['--yes' => true]);
-    isoGit($dir, 'add -A');
+    SetupIsolation::git($dir, 'init -q');
+    SetupIsolation::git($dir, 'config user.email t@example.com');
+    SetupIsolation::git($dir, 'config user.name T');
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    SetupIsolation::git($dir, 'add -A');
 
-    [$bad] = isoGit($dir, 'commit -q -m "Add thing" -m "Co-Authored-By: Claude <noreply@anthropic.com>"');
-    [$good] = isoGit($dir, 'commit -q -m "Add thing"');
+    [$bad] = SetupIsolation::git($dir, 'commit -q -m "Add thing" -m "Co-Authored-By: Claude <noreply@anthropic.com>"');
+    [$good] = SetupIsolation::git($dir, 'commit -q -m "Add thing"');
 
     expect($bad)->not->toBe(0)->and($good)->toBe(0);
 });
@@ -786,35 +656,35 @@ it('skips hooksPath outside a git repository and says so', function () {
 
 it('never changes a core.hooksPath that points elsewhere, and says so', function () {
     $dir = $this->project('app');
-    isoGit($dir, 'init -q');
-    isoGit($dir, 'config core.hooksPath .husky');
+    SetupIsolation::git($dir, 'init -q');
+    SetupIsolation::git($dir, 'config core.hooksPath .husky');
 
     $this->artisan('claude-skills:setup', ['--path' => $dir, '--yes' => true])
         ->expectsOutputToContain('core.hooksPath is already set to .husky')
         ->assertExitCode(0);
 
-    expect(isoGit($dir, 'config --get core.hooksPath')[1])->toBe('.husky');
+    expect(SetupIsolation::git($dir, 'config --get core.hooksPath')[1])->toBe('.husky');
 });
 
 it('--check counts an unset hooksPath in a git repo as a change, but not outside a repo', function () {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
-    expect(isoSetup($dir, ['--check' => true])[0])->toBe(0);
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    expect(SetupIsolation::setup($dir, ['--check' => true])[0])->toBe(0);
 
-    isoGit($dir, 'init -q');
-    expect(isoSetup($dir, ['--check' => true])[0])->toBe(1);
+    SetupIsolation::git($dir, 'init -q');
+    expect(SetupIsolation::setup($dir, ['--check' => true])[0])->toBe(1);
 
-    isoSetup($dir, ['--yes' => true]);
-    expect(isoSetup($dir, ['--check' => true])[0])->toBe(0);
+    SetupIsolation::setup($dir, ['--yes' => true]);
+    expect(SetupIsolation::setup($dir, ['--check' => true])[0])->toBe(0);
 });
 
 it('shows a diff for a hand-edited hook and keeps the edit on a rerun', function (string $path) {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     $edited = $this->read($dir, $path)."\n# local note\n";
     file_put_contents($dir.'/'.$path, $edited);
 
-    expect(isoSetup($dir, ['--check' => true])[0])->toBe(1);
+    expect(SetupIsolation::setup($dir, ['--check' => true])[0])->toBe(1);
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
         ->expectsOutputToContain('edited by hand: '.$path)
@@ -828,22 +698,22 @@ it('shows a diff for a hand-edited hook and keeps the edit on a rerun', function
 
 it('keeps a hand-edited commit hook or gitleaks config as it is, even with --yes', function (string $path) {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     $edited = $this->read($dir, $path)."\n# local note\n";
     file_put_contents($dir.'/'.$path, $edited);
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect($this->read($dir, $path))->toBe($edited);
 })->with(['.githooks/commit-msg', '.gitleaks.toml']);
 
 it('restores an executable bit lost on a hook (reported, not silent)', function () {
     $dir = $this->project('app');
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     chmod($dir.'/.githooks/commit-msg', 0644);
 
-    expect(isoSetup($dir, ['--check' => true])[0])->toBe(1);
-    isoSetup($dir, ['--yes' => true]);
+    expect(SetupIsolation::setup($dir, ['--check' => true])[0])->toBe(1);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect(fileperms($dir.'/.githooks/commit-msg') & 0111)->not->toBe(0);
 });
@@ -854,7 +724,7 @@ it('restores an executable bit lost on a hook (reported, not silent)', function 
 it('points a package at itself as the Testbench skeleton so Boost reads its own .ai', function () {
     $dir = $this->project('package');
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     $yaml = Yaml::parse($this->read($dir, 'testbench.yaml'));
     expect($yaml['laravel'])->toBe('./')
@@ -865,7 +735,7 @@ it('points a package at itself as the Testbench skeleton so Boost reads its own 
 it('creates the directories Laravel needs under the package root, git-ignored', function () {
     $dir = $this->project('package');
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     foreach (['bootstrap/cache', 'storage/logs', 'storage/framework/cache', 'storage/framework/sessions', 'storage/framework/views'] as $path) {
         expect($this->read($dir, $path.'/.gitignore'))->toBe("*\n!.gitignore\n");
@@ -874,9 +744,9 @@ it('creates the directories Laravel needs under the package root, git-ignored', 
 
 it('keeps other testbench.yaml keys and env entries', function () {
     $dir = $this->project('package');
-    isoPut($dir, 'testbench.yaml', "laravel: \"@testbench\"\nproviders:\n  - Example\\Package\\ServiceProvider\nenv:\n  APP_KEY: base64:abc\nworkbench:\n  install: true\n");
+    SetupIsolation::put($dir, 'testbench.yaml', "laravel: \"@testbench\"\nproviders:\n  - Example\\Package\\ServiceProvider\nenv:\n  APP_KEY: base64:abc\nworkbench:\n  install: true\n");
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     $yaml = Yaml::parse($this->read($dir, 'testbench.yaml'));
     expect($yaml['laravel'])->toBe('./')
@@ -887,7 +757,7 @@ it('keeps other testbench.yaml keys and env entries', function () {
 
 it('treats a custom laravel skeleton path as a hand edit', function () {
     $dir = $this->project('package');
-    isoPut($dir, 'testbench.yaml', "laravel: ./skeleton\nproviders: []\n");
+    SetupIsolation::put($dir, 'testbench.yaml', "laravel: ./skeleton\nproviders: []\n");
     $before = $this->read($dir, 'testbench.yaml');
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
@@ -901,7 +771,7 @@ it('treats a custom laravel skeleton path as a hand edit', function () {
 it('does not give an app a testbench skeleton', function () {
     $dir = $this->project('app');
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     expect(is_file($dir.'/testbench.yaml'))->toBeFalse()
         ->and(is_dir($dir.'/bootstrap/cache'))->toBeFalse();
@@ -912,11 +782,11 @@ it('does not give an app a testbench skeleton', function () {
 
 it('is idempotent with the isolation files: second run no changes, check 0, no file touched', function (string $fixture, bool $ddev, bool $git) {
     $dir = $this->project($fixture, ddev: $ddev);
-    isoPut($dir, '.env.example', "PAYMENTS_LIVE=false\nDB_CONNECTION=mysql\n");
+    SetupIsolation::put($dir, '.env.example', "PAYMENTS_LIVE=false\nDB_CONNECTION=mysql\n");
     if ($git) {
-        isoGit($dir, 'init -q');
+        SetupIsolation::git($dir, 'init -q');
     }
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     expect(is_file($dir.'/.githooks/commit-msg'))->toBeTrue('setup must have written the isolation files before idempotence means anything');
     $after = $this->snapshot($dir);
 
@@ -940,15 +810,15 @@ it('is idempotent with the isolation files: second run no changes, check 0, no f
 
 it('a changed live flag on rerun changes only phpunit.xml', function () {
     $dir = $this->project('app', ddev: true);
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
     $before = $this->snapshot($dir);
-    isoPut($dir, '.env', "NEWPROVIDER_LIVE=true\n");
+    SetupIsolation::put($dir, '.env', "NEWPROVIDER_LIVE=true\n");
 
-    isoSetup($dir, ['--yes' => true]);
+    SetupIsolation::setup($dir, ['--yes' => true]);
 
     $after = $this->snapshot($dir);
     $changed = array_keys(array_filter($after, fn ($sha, $path) => ($before[$path] ?? null) !== $sha, ARRAY_FILTER_USE_BOTH));
     sort($changed);
     expect($changed)->toBe(['.ai/claude-skills-setup.json', '.env', 'phpunit.xml']);
-    isoPinned(isoEnv($this->read($dir, 'phpunit.xml')), 'NEWPROVIDER_LIVE', 'false');
+    SetupIsolation::pinned(SetupIsolation::env($this->read($dir, 'phpunit.xml')), 'NEWPROVIDER_LIVE', 'false');
 });
