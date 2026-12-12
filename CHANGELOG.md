@@ -4,6 +4,33 @@ All notable changes to this package are documented here, and the package uses [S
 
 ## [Unreleased]
 
+### Highlights
+
+- Improved: A setup rerun keeps the files you changed or deleted, and can restore them on request.
+- Improved: The builder checks its skills copies against the installed pack before it starts.
+- Improved: Reviewers check that a class named by config can actually be built before any write.
+
+### Agents
+
+- Changed the gate writer to probe passability only in the checkout itself, never in a git worktree or a copy of the repository.
+- Changed the builder to compare the project's `.claude/skills/` copies with the installed pack before the first layer and stop on a difference, naming `boost:update`.
+- Changed the reviewers and the checker's security lens to check that a class named by a caller or by config can be built at its call site before any write.
+
+### Skills
+
+- Changed `laravel-gated-build` to run a workflow with host-bound services one `act --matrix` leg at a time.
+- Added a `laravel-pitfalls` testing note on reading `$argv[1] ?? ''` once in a CLI script under `tests/` and running static analysis on every matrix PHP version.
+
+### Setup
+
+- Changed `claude-skills:setup --yes` to leave a setup-owned file the project changed or deleted, and to report it as the project's.
+- Added `--restore=<path>` and `--restore-all` to `claude-skills:setup`, which put the setup's version of a changed or deleted file back.
+- Added `laravel.setup_skip`, a list of paths the setup never writes; `--check` fails when it keeps a PHPUnit pin on the development database.
+
+### Installation and updates
+
+- Changed the README's update steps to say `boost:update` alone refreshes the skills and a setup rerun is only needed for new setup-owned files.
+
 ## 1.1.0 - 2026-12-09
 
 ### Highlights
