@@ -1,13 +1,15 @@
-"""The gate writer probes passability in a named git-ignored directory inside the project and removes it, the builder
+"""The gate writer never puts a probe in a copy under internal-docs/ or /tmp and reverts what it probed with, the builder
 checks for a leftover probe at hand-back, and the gated-build docs name the resume path when a gate is committed and the
 gate writer stopped.
 
 R119 (AC224), rows 572 and 577 of internal-docs/skills-gaps.md. Contract: tests/S12y/CONTRACT.md.
+Amended by R134 (tests/S12aa/CONTRACT.md, Round 2): the `.gate-probe` directory is gone; the two gate-writer tests now pin
+the old route forbidden and the probe reverted.
 
 Each rule counts when ONE line (a paragraph, a bullet or a table row) carries it by its operative words; the wording around
 them is the author's:
-- gate writer: the probe goes in `internal-docs/.gate-probe/` (or the project's own ignored scratch path), a git-ignored
-  directory inside the project, never under /tmp; and the probe is removed before the hand-back;
+- gate writer: a probe is never made in a copy, under `internal-docs/` or /tmp; and a probe is reverted, with `git status`
+  clean, before the commit;
 - builder (agent file plus builder-procedures.md): at hand-back it checks for a leftover probe;
 - gated-build docs (the laravel-gated-build skill and docs/outside-builders.md): when the gate is committed and the gate
   writer stopped, resume without a new gate writer, after reading every gate file.
@@ -27,21 +29,20 @@ from gated_build_docs import gated_build_docs  # noqa: E402
 from skill_content import agent, line_in  # noqa: E402
 
 
-class TheGateWriterProbesInANamedIgnoredDirectoryInsideTheProject(unittest.TestCase):
-    """R119, AC224 (row 572)."""
+class TheGateWriterNeverProbesInACopyAndLeavesNothingBehind(unittest.TestCase):
+    """R119, AC224 (row 572); R134."""
 
     def text(self):
         return agent(self, "laravel-gate-writer")
 
-    def test_the_probe_goes_in_the_gate_probe_directory_inside_the_project_never_under_tmp(self):
-        line_in(self, self.text(), r"internal-docs/\.gate-probe", r"/tmp", r"\bnever\b", r"\bprobe\b",
-                r"git-?ignored|ignored (path|directory|scratch)",
-                label="the probe goes in internal-docs/.gate-probe/ (or the project's own ignored scratch path), "
-                      "a git-ignored directory inside the project, never under the system temp directory")
+    def test_a_probe_is_never_made_in_a_copy_under_internal_docs_or_tmp(self):
+        line_in(self, self.text(), r"internal-docs/", r"/tmp", r"\b(never|forbid\w*)\b", r"\bprobe\b", r"\bcopy\b",
+                r"not at all", label="a probe is never made in a copy of the repository, under internal-docs/ or /tmp "
+                                     "or anywhere else: it runs in the checkout itself or not at all")
 
-    def test_the_probe_directory_is_removed_before_the_hand_back(self):
-        line_in(self, self.text(), r"\bremov\w+", r"\bprobe\b", r"\bbefore\b", r"hand-?back", r"\.gate-probe|probe (directory|dir|path)",
-                label="the probe directory is removed before the hand-back")
+    def test_a_probe_is_reverted_and_git_status_is_clean_before_the_commit(self):
+        line_in(self, self.text(), r"\bprobe\b", r"\bnever committed\b", r"\brevert\w*", r"git status", r"before the commit",
+                label="a probe is never committed: it is reverted and `git status` is clean before the commit")
 
 
 class TheBuilderChecksForALeftoverProbeAtHandBack(unittest.TestCase):

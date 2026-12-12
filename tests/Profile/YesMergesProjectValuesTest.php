@@ -9,7 +9,11 @@ declare(strict_types=1);
  * Requirements R86 and R87 (amended 2026-12-01). A test database pin that names the development database is changed
  * on a yes, `--yes` included, and reported. The DDEV post-start hook and the CI database service create the kept
  * test database, not only `<slug>_test`. A pin the project forced to a value of its own is kept under `--yes` while
- * the missing pins are still added; `--replace=phpunit.xml` writes the setup's values.
+ * the missing pins are still added; `--restore=phpunit.xml` on the next run writes the setup's values.
+ *
+ * Requirement R133 narrows that to a first install, a project the setup never ran on. On a rerun (the setup wrote a
+ * manifest before) a PHPUnit file the project changed is left as it is under `--yes`, with no merge and no missing pin
+ * added; `--restore=phpunit.xml` writes the setup's version, and `--replace` writes nothing there.
  */
 
 use Michtio\LaravelClaudeSkills\Tests\Support\OwnProjectFiles;
@@ -99,10 +103,8 @@ it('puts no kept test database name into the CI workflow when it is not a plain 
 ])->group('R86');
 
 it('keeps a non-stock unforced PHPUnit value of the project under --yes and replaces a stock one', function () {
-    $dir = $this->project('app');
-    $this->setupRun($dir, ['--yes' => true]);
-    $phpunit = (string) file_get_contents($dir.'/phpunit.xml');
-    // The project's own queue and a stock cache and session, all three unforced.
+    // A first install: the setup never ran here. The project's own queue and a stock cache and session, all three unforced.
+    $dir = yesMergesProject($this, OwnProjectFiles::OWN_TEST_DATABASE);
     $phpunit = preg_replace(
         [
             '#<env name="QUEUE_CONNECTION" value="sync" force="true"/>#',
@@ -114,7 +116,7 @@ it('keeps a non-stock unforced PHPUnit value of the project under --yes and repl
             '<env name="CACHE_STORE" value="file"/>',
             '<env name="SESSION_DRIVER" value="redis"/>',
         ],
-        $phpunit,
+        (string) file_get_contents($dir.'/phpunit.xml'),
     );
     file_put_contents($dir.'/phpunit.xml', $phpunit);
 
@@ -126,15 +128,49 @@ it('keeps a non-stock unforced PHPUnit value of the project under --yes and repl
         ->and($after)->toContain('<env name="QUEUE_CONNECTION" value="database"/>')
         ->and(OwnProjectFiles::pinned($after, 'SESSION_DRIVER'))->toContain('env:redis')
         ->and(OwnProjectFiles::pinned($after, 'CACHE_STORE'))->toBe(['env:array'])
-        ->and($output)->toContain('--replace=phpunit.xml');
+        ->and($output)->toContain('--restore=phpunit.xml');
 
-    [$code] = $this->setupRun($dir, ['--yes' => true, '--replace' => ['phpunit.xml']]);
+    [$code] = $this->setupRun($dir, ['--yes' => true, '--restore' => ['phpunit.xml']]);
     $replaced = (string) file_get_contents($dir.'/phpunit.xml');
 
     expect($code)->toBe(0)
         ->and(OwnProjectFiles::pinned($replaced, 'QUEUE_CONNECTION'))->toBe(['env:sync', 'server:sync'])
         ->and(OwnProjectFiles::pinned($replaced, 'SESSION_DRIVER'))->toBe(['env:array']);
 })->group('R86', 'R87');
+
+it('leaves a PHPUnit file the project changed after a setup run as it is under --yes and writes the setup\'s with --restore', function () {
+    $dir = $this->project('app');
+    $this->setupRun($dir, ['--yes' => true]);
+    $edited = preg_replace(
+        [
+            '#<env name="QUEUE_CONNECTION" value="sync" force="true"/>#',
+            '#<env name="CACHE_STORE" value="array" force="true"/>#',
+        ],
+        [
+            '<env name="QUEUE_CONNECTION" value="database"/>',
+            '<env name="CACHE_STORE" value="file"/>',
+        ],
+        (string) file_get_contents($dir.'/phpunit.xml'),
+    );
+    file_put_contents($dir.'/phpunit.xml', $edited);
+
+    [$code, $output] = $this->setupRun($dir, ['--yes' => true]);
+
+    expect($code)->toBe(0)
+        ->and((string) file_get_contents($dir.'/phpunit.xml'))->toBe($edited)
+        ->and($output)->toContain('--restore=phpunit.xml');
+
+    $this->setupRun($dir, ['--yes' => true]);
+
+    expect((string) file_get_contents($dir.'/phpunit.xml'))->toBe($edited);
+
+    [$code] = $this->setupRun($dir, ['--yes' => true, '--restore' => ['phpunit.xml']]);
+    $restored = (string) file_get_contents($dir.'/phpunit.xml');
+
+    expect($code)->toBe(0)
+        ->and(OwnProjectFiles::pinned($restored, 'QUEUE_CONNECTION'))->toBe(['env:sync', 'server:sync'])
+        ->and(OwnProjectFiles::pinned($restored, 'CACHE_STORE'))->toBe(['env:array']);
+})->group('R133', 'AC244');
 
 /**
  * The project's own files on a MySQL development database, with a PHPUnit file whose `<php>` block is the given
@@ -187,10 +223,10 @@ it('writes no DDEV hook for a kept test database that is not a plain identifier 
 })->group('R86');
 
 it('keeps a pin the project forced to its own value under --yes and still adds the missing pins', function () {
-    $dir = $this->project('app');
-    $this->setupRun($dir, ['--yes' => true]);
+    // A first install: the setup never ran here.
+    $dir = yesMergesProject($this, OwnProjectFiles::OWN_TEST_DATABASE);
     $edited = str_replace(
-        ['<env name="CACHE_STORE" value="array" force="true"/>', '<env name="MAIL_MAILER" value="array" force="true"/>'],
+        ['<env name="CACHE_STORE" value="array" force="true"/>', '        <env name="MAIL_MAILER" value="array" force="true"/>'."\n"],
         ['<env name="CACHE_STORE" value="redis" force="true"/>', ''],
         (string) file_get_contents($dir.'/phpunit.xml'),
     );
@@ -202,14 +238,14 @@ it('keeps a pin the project forced to its own value under --yes and still adds t
     expect($code)->toBe(0)
         ->and(OwnProjectFiles::pinned($after, 'CACHE_STORE'))->toBe(['env:redis'])
         ->and(OwnProjectFiles::pinned($after, 'MAIL_MAILER'))->toBe(['env:array', 'server:array'])
-        ->and($output)->toContain('--replace=phpunit.xml');
+        ->and($output)->toContain('--restore=phpunit.xml');
 
     // A second run keeps it too: the kept value never turns into a replacement.
     $this->setupRun($dir, ['--yes' => true]);
 
     expect(OwnProjectFiles::pinned((string) file_get_contents($dir.'/phpunit.xml'), 'CACHE_STORE'))->toBe(['env:redis']);
 
-    [$code] = $this->setupRun($dir, ['--yes' => true, '--replace' => ['phpunit.xml']]);
+    [$code] = $this->setupRun($dir, ['--yes' => true, '--restore' => ['phpunit.xml']]);
 
     expect($code)->toBe(0)
         ->and(OwnProjectFiles::pinned((string) file_get_contents($dir.'/phpunit.xml'), 'CACHE_STORE'))->toBe(['env:array']);

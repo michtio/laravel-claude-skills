@@ -73,6 +73,9 @@ final class SetupOutput
         $budget = $profile->suiteBudget();
         $source = $profile->sets('suite_budget') ? 'profile' : 'default';
         $this->command->line(OutputFormatter::escape('  suite_budget: '.$budget['tests'].' tests, '.$budget['seconds'].' seconds ('.$source.')'));
+        $skip = $profile->setupSkip();
+        $source = $profile->sets('setup_skip') ? 'profile' : 'default';
+        $this->command->line(OutputFormatter::escape('  setup_skip: '.($skip === [] ? 'none' : implode(', ', $skip)).' ('.$source.')'));
 
         foreach ($profile->unknownLaravelKeys() as $key) {
             $this->command->warn(OutputFormatter::escape('Ignoring unknown profile key: laravel.'.$key));
@@ -144,7 +147,8 @@ final class SetupOutput
     {
         $this->command->newLine();
 
-        if ($change->handEdited) {
+        // A deleted file says so in its note; "edited by hand" is for a file that is there.
+        if ($change->handEdited && $change->before !== null) {
             $this->command->warn('edited by hand: '.$change->path);
         }
 

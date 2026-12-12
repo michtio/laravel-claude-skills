@@ -26,6 +26,9 @@ Rules for the main session that runs SKILL.md, beside the gate flow: where it re
 
 - A setup run is a rerun only when the repository has the setup manifest (`.ai/claude-skills-setup.json`): without one it is a first setup, which writes the agent files, Boost's files, `.ai/`, the hooks and the composer and PHPUnit edits, and needs its own decision before it runs, never a plan step that calls it a rerun.
 - A setup rerun that changes the workflow runs through the repository's local CI runner before it is committed: a runner that stops on an expression the workflow uses turns every gate job red locally (docs/profile.md, Local runs with act).
+- A workflow whose services bind host ports runs one matrix leg at a time locally: one `act --matrix <key>:<value>` per leg (`act --matrix php:8.4`), since every leg binds the same host ports at once and the legs collide on them.
+- `--concurrent-jobs 1` does not serialise a matrix: act still starts every leg of it together, so only one `--matrix` leg per run works.
+- Before those runs, move the `CI_*` port variables (`CI_DB_HOST_PORT` with `CI_DB_PORT`, `CI_REDIS_HOST_PORT` with `CI_REDIS_PORT`) off the ports other local projects hold, such as another project's DDEV database.
 
 ## Headless runs and resumes
 

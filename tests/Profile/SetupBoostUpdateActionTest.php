@@ -108,7 +108,8 @@ it('does not run the boost:update action without consent', function () {
     boostUpdateInstall($dir, 'laravel-pitfalls');
     boostUpdateStale($dir, 'laravel-pitfalls', 'references/testing.md');
 
-    [$code, $output] = $this->setupRun($dir);
+    // No answer to the prompt (-n): the run never waits on stdin.
+    [$code, $output] = $this->setupRun($dir, ['--no-interaction' => true]);
 
     expect(boostUpdateRunLines($this->runLines($output)))->toBe(['php artisan boost:update'])
         ->and($code)->not->toBe(0)

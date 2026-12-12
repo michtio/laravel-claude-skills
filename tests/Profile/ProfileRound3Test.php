@@ -129,7 +129,7 @@ it('says explicitly that applying replaces a phpstan.neon the user rewrote after
         ->and($this->snapshot($dir))->toBe($before);
 });
 
-it('replaces the rewritten phpstan.neon only after the confirmation, and not when declined', function () {
+it('replaces the rewritten phpstan.neon only with --restore, and not on a plain rerun', function () {
     $dir = $this->project('app');
     r3Composer($dir, ['larastan/larastan' => '^3.0']);
     $this->setupRun($dir, ['--yes' => true]);
@@ -138,12 +138,12 @@ it('replaces the rewritten phpstan.neon only after the confirmation, and not whe
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
         ->expectsOutputToContain('phpstan.neon: applying replaces your changes')
-        ->expectsConfirmation('Apply these changes?', 'no')
+        ->expectsOutputToContain('Left as it is: phpstan.neon')
         ->assertExitCode(0);
 
     expect(file_get_contents($dir.'/phpstan.neon'))->toBe($own);
 
-    $this->setupRun($dir, ['--yes' => true, '--replace' => ['phpstan.neon']]);
+    $this->setupRun($dir, ['--yes' => true, '--restore' => ['phpstan.neon']]);
 
     expect(file_get_contents($dir.'/phpstan.neon'))->toContain('level: 8')
         ->not->toContain('level: 3');

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Michtio\LaravelClaudeSkills\Profile;
 
+use Michtio\LaravelClaudeSkills\Setup\SetupState;
+
 use stdClass;
 
 /**
@@ -16,7 +18,7 @@ use stdClass;
  * `locked` or `builder-written`; `builders` and `setup.steps` are lists of objects
  * with string `name` and `command`, and a builder `name` matches BUILDER_NAME in full. The schema leaves `laravel` and `verdicts` as
  * open objects, so their entries are checked here: the Laravel options (the five
- * of LARAVEL_DEFAULTS, the six of OPTIONAL_DEFAULTS and the three of SEPARATE_OPTIONS)
+ * of LARAVEL_DEFAULTS, the six of OPTIONAL_DEFAULTS and the four of SEPARATE_OPTIONS)
  * and the fields of each verdict.
  *
  * Unknown keys are allowed at every level (the schema's "unknown keys are kept and
@@ -75,14 +77,16 @@ final class ProfileValidator
      * (PHP extensions for the CI workflow's `setup-php` step; empty means none),
      * `ci_siblings` (sibling repositories the CI workflow clones before `composer install`;
      * empty means none) and `suite_budget` (the size or time of the full suite past which
-     * the gated-build docs call for a consolidation-and-speed slice), read by
-     * Profile::ciExtensions(), Profile::ciSiblings() and Profile::suiteBudget() and
-     * printed after the effective options.
+     * the gated-build docs call for a consolidation-and-speed slice) and `setup_skip`
+     * (paths the setup never writes; empty means none), read by Profile::ciExtensions(),
+     * Profile::ciSiblings(), Profile::suiteBudget() and Profile::setupSkip() and printed
+     * after the effective options.
      */
     public const SEPARATE_OPTIONS = [
         'ci_extensions' => [],
         'ci_siblings' => [],
         'suite_budget' => self::SUITE_BUDGET,
+        'setup_skip' => [],
     ];
 
     /**
@@ -278,7 +282,7 @@ final class ProfileValidator
     }
 
     /**
-     * The keys under `laravel` that are not one of the fourteen options (LARAVEL_DEFAULTS, OPTIONAL_DEFAULTS and SEPARATE_OPTIONS)
+     * The keys under `laravel` that are not one of the fifteen options (LARAVEL_DEFAULTS, OPTIONAL_DEFAULTS and SEPARATE_OPTIONS)
      * nor `pack_learnings` (PACK_LEARNINGS) nor `auto_update_asked` (the record that
      * laravel-project-setup asked about auto-update, written by
      * scripts/marketplace_autoupdate.py --record-asked), in file order.
@@ -559,6 +563,10 @@ final class ProfileValidator
             self::suiteBudget($laravel->suite_budget);
         }
 
+        if (property_exists($laravel, 'setup_skip')) {
+            self::setupSkip($laravel->setup_skip);
+        }
+
         if (property_exists($laravel, 'ci_composer_auth') && ! is_bool($laravel->ci_composer_auth)) {
             throw ProfileException::field('laravel.ci_composer_auth', 'must be true or false');
         }
@@ -748,6 +756,48 @@ final class ProfileValidator
             if ($count === null || $count < 1) {
                 throw ProfileException::field('laravel.suite_budget.'.$field, 'must be a positive integer');
             }
+        }
+    }
+
+    /**
+     * Check `laravel.setup_skip`: a list of paths relative to the project root, with
+     * forward slashes, each one file (no leading `/` or `./`, no `.` or `..` part, no
+     * empty part, no backslash, no control or format character), none twice and never
+     * the setup's own record (SetupState::PATH). Proven by tests/Profile/SetupSkipValidationTest.php.
+     *
+     * @throws ProfileException On the first invalid value.
+     * @author michtio
+     */
+    private static function setupSkip(mixed $paths): void
+    {
+        if (! is_array($paths) || ! array_is_list($paths)) {
+            throw ProfileException::field('laravel.setup_skip', 'must be a list of paths relative to the project root, such as [".ddev/config.claude-skills.yaml"]');
+        }
+
+        $seen = [];
+
+        foreach ($paths as $index => $path) {
+            $at = 'laravel.setup_skip.'.$index;
+
+            if (! is_string($path) || $path === '' || str_contains($path, '\\') || self::controlCharacters($path, false) !== null) {
+                throw ProfileException::field($at, 'must be a path relative to the project root, with forward slashes');
+            }
+
+            $parts = explode('/', $path);
+
+            if (in_array('', $parts, true) || in_array('.', $parts, true) || in_array('..', $parts, true)) {
+                throw ProfileException::field($at, 'must be a path relative to the project root, with no leading or doubled "/" and no "." or ".." part');
+            }
+
+            if ($path === SetupState::PATH) {
+                throw ProfileException::field($at, 'names '.SetupState::PATH.', the record of what the setup wrote, which the setup always keeps');
+            }
+
+            if (in_array($path, $seen, true)) {
+                throw ProfileException::field($at, 'lists '.$path.' twice');
+            }
+
+            $seen[] = $path;
         }
     }
 

@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 /**
- * `--yes` never replaces a project file; `--replace=<path>` does, for the path it names.
+ * `--yes` never replaces a project file; on a rerun `--restore=<path>` does, for the path it names (R133, readings item 3:
+ * `--replace` writes nothing on a rerun).
  *
  * Requirement R87, AC192. Given `--yes` and a file the setup would replace, the file is unchanged and reported;
  * given `--replace=<that path>`, it is replaced. Two kinds of file the setup would replace are covered: a file it
@@ -74,10 +75,10 @@ it('leaves a file of the project\'s own that it has no record of writing, and st
         ->and(is_file($dir.'/.gitleaks.toml'))->toBeTrue();
 })->group('R87', 'AC192');
 
-it('replaces a file under --yes when its path is named with --replace', function (string $path) {
+it('replaces a file under --yes when its path is named with --restore', function (string $path) {
     [$dir, $written] = yesReplacesProject($this, [$path]);
 
-    [$code, $output] = OwnProjectFiles::run($dir, ['--yes', '--replace='.$path]);
+    [$code, $output] = OwnProjectFiles::run($dir, ['--yes', '--restore='.$path]);
 
     expect(file_get_contents($dir.'/'.$path))->toBe($written[$path])
         ->and($code)->toBe(0)
@@ -87,23 +88,23 @@ it('replaces a file under --yes when its path is named with --replace', function
     'the workflow the project edited' => [YES_REPLACES_WORKFLOW],
 ])->group('R87', 'AC192');
 
-it('replaces only the paths named with --replace', function () {
+it('replaces only the paths named with --restore', function () {
     [$dir, $written] = yesReplacesProject($this, [YES_REPLACES_SCAN, YES_REPLACES_WORKFLOW]);
 
-    OwnProjectFiles::run($dir, ['--yes', '--replace='.YES_REPLACES_SCAN]);
+    OwnProjectFiles::run($dir, ['--yes', '--restore='.YES_REPLACES_SCAN]);
 
     expect(file_get_contents($dir.'/'.YES_REPLACES_SCAN))->toBe($written[YES_REPLACES_SCAN])
         ->and(file_get_contents($dir.'/'.YES_REPLACES_WORKFLOW))->toBe($written[YES_REPLACES_WORKFLOW].YES_REPLACES_EDIT);
 
-    OwnProjectFiles::run($dir, ['--yes', '--replace='.YES_REPLACES_WORKFLOW]);
+    OwnProjectFiles::run($dir, ['--yes', '--restore='.YES_REPLACES_WORKFLOW]);
 
     expect(file_get_contents($dir.'/'.YES_REPLACES_WORKFLOW))->toBe($written[YES_REPLACES_WORKFLOW]);
 })->group('R87', 'AC192');
 
-it('replaces every path named when --replace is given more than once', function () {
+it('replaces every path named when --restore is given more than once', function () {
     [$dir, $written] = yesReplacesProject($this, [YES_REPLACES_SCAN, YES_REPLACES_WORKFLOW]);
 
-    OwnProjectFiles::run($dir, ['--yes', '--replace='.YES_REPLACES_SCAN, '--replace='.YES_REPLACES_WORKFLOW]);
+    OwnProjectFiles::run($dir, ['--yes', '--restore='.YES_REPLACES_SCAN, '--restore='.YES_REPLACES_WORKFLOW]);
 
     expect(file_get_contents($dir.'/'.YES_REPLACES_SCAN))->toBe($written[YES_REPLACES_SCAN])
         ->and(file_get_contents($dir.'/'.YES_REPLACES_WORKFLOW))->toBe($written[YES_REPLACES_WORKFLOW]);

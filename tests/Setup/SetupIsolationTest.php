@@ -448,7 +448,7 @@ it('treats a forced pin with another value as a hand edit when the file was neve
     expect($this->read($dir, 'phpunit.xml'))->toBe($before);
 });
 
-it('shows the diff for a hand-edited phpunit.xml, asks, and keeps the edit on no', function () {
+it('shows the diff for a hand-edited phpunit.xml and keeps the edit on a rerun', function () {
     $dir = $this->project('app', ddev: true);
     isoSetup($dir, ['--yes' => true]);
     $edited = str_replace('value="array" force="true"', 'value="redis" force="true"', $this->read($dir, 'phpunit.xml'));
@@ -461,18 +461,24 @@ it('shows the diff for a hand-edited phpunit.xml, asks, and keeps the edit on no
         ->expectsOutputToContain('edited by hand: phpunit.xml')
         ->expectsOutputToContain('--- a/phpunit.xml')
         ->expectsOutputToContain('+++ b/phpunit.xml')
-        ->expectsConfirmation('Apply these changes?', 'no')
+        ->expectsOutputToContain('Left as it is: phpunit.xml')
         ->assertExitCode(0);
 
     expect($this->read($dir, 'phpunit.xml'))->toBe($edited);
 });
 
-it('restores a hand-edited phpunit.xml pin only after a yes', function () {
+it('restores a hand-edited phpunit.xml pin only after a yes with --restore naming it', function () {
     $dir = $this->project('app', ddev: true);
     isoSetup($dir, ['--yes' => true]);
     file_put_contents($dir.'/phpunit.xml', str_replace('value="array" force="true"', 'value="redis" force="true"', $this->read($dir, 'phpunit.xml')));
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
+        ->expectsOutputToContain('Left as it is: phpunit.xml')
+        ->assertExitCode(0);
+
+    isoPinned(isoEnv($this->read($dir, 'phpunit.xml')), 'CACHE_STORE', 'redis');
+
+    $this->artisan('claude-skills:setup', ['--path' => $dir, '--restore' => ['phpunit.xml']])
         ->expectsConfirmation('Apply these changes?', 'yes')
         ->assertExitCode(0);
 
@@ -802,7 +808,7 @@ it('--check counts an unset hooksPath in a git repo as a change, but not outside
     expect(isoSetup($dir, ['--check' => true])[0])->toBe(0);
 });
 
-it('shows a diff for a hand-edited hook, asks, and keeps the edit on no', function (string $path) {
+it('shows a diff for a hand-edited hook and keeps the edit on a rerun', function (string $path) {
     $dir = $this->project('app');
     isoSetup($dir, ['--yes' => true]);
     $edited = $this->read($dir, $path)."\n# local note\n";
@@ -814,7 +820,7 @@ it('shows a diff for a hand-edited hook, asks, and keeps the edit on no', functi
         ->expectsOutputToContain('edited by hand: '.$path)
         ->expectsOutputToContain('--- a/'.$path)
         ->expectsOutputToContain('+++ b/'.$path)
-        ->expectsConfirmation('Apply these changes?', 'no')
+        ->expectsOutputToContain('Left as it is: '.$path)
         ->assertExitCode(0);
 
     expect($this->read($dir, $path))->toBe($edited);

@@ -1,11 +1,13 @@
 """Gate writer rules from a package's breaking gate round and the pack's own local CI gate: where a contract lives,
 locked callers and fixtures a changed signature or narrowed behavior breaks, placement pins named before a design is
 chosen, the single-use answer read after the burn, project helpers that take the test case, one fake per assertion,
-each assertion shown passable, a frozen tree for a suite that checks the checkout, and a refused checkout fallback.
+each assertion shown passable, a frozen tree for a suite that checks the checkout, and a refused probe falling back to
+a stub, then sample lines, then the uniform-reasons note.
 
 Requirement R31 (AC41 to AC44). Gaps rows 352, 353, 354, 355, 356, 357, 363, 367, 368, 369 (the gate writer half)
 and 370.
 Contract: tests/S12f/CONTRACT.md, section 2.
+Amended by R134 (tests/S12aa/CONTRACT.md, Round 2): the chain loses its scratch-worktree step.
 
 A rule counts only when one paragraph or bullet of the agent's own file carries it by its operative words.
 
@@ -99,12 +101,15 @@ class FrozenTree(unittest.TestCase):
 
 
 class RefusedCheckoutFallback(unittest.TestCase):
-    """R31, AC44 (row 370): a harness that refuses the checkout fallback gets a scratch worktree, then sample lines."""
+    """R31, AC44 (row 370); R134: a refused probe gets a stub under tests/, then sample lines, then the uniform note."""
 
-    def test_a_refused_checkout_fallback_moves_to_a_scratch_worktree_or_sample_line_checks(self):
-        line_in(self, writer(self), r"auto mode", r"refus", r"worktree", r"sample",
-                label="when auto mode refuses the checkout fallback, prove passability in a scratch worktree, else by "
-                      "pattern checks against sample lines stated in the contract")
+    def test_a_refused_probe_moves_from_a_stub_to_sample_line_checks_to_the_uniform_reasons_note_never_a_worktree(self):
+        line = line_in(self, writer(self), r"auto mode", r"refus", r"\bstub\b", r"`tests/`", r"sample", r"uniform",
+                       label="when auto mode refuses a probe, prove passability with a stub under tests/, else by "
+                             "pattern checks against sample lines, else with the note that the reasons are uniform")
+        self.assertNotRegex(line, r"(?i)worktree|scratch copy|throwaway copy", "the chain has no worktree or copy step")
+        order = [line.lower().index(word) for word in ("stub", "sample", "uniform")]
+        self.assertEqual(sorted(order), order, "the chain runs in order: stub, sample lines, the uniform note")
 
 
 if __name__ == "__main__":

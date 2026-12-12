@@ -37,6 +37,13 @@ final class SetupState
      */
     public const PATH = '.ai/claude-skills-setup.json';
 
+    /**
+     * The record of a file a rerun left as the project's own without ever having written
+     * it (an install made before the manifest, R133). No content has this fingerprint, so
+     * every later run reads the file as the project's until `--restore` writes it.
+     */
+    public const PROJECT = 'project';
+
     // Public Methods
     // =========================================================================
 
