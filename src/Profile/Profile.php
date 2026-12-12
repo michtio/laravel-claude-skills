@@ -47,6 +47,7 @@ final class Profile
      * @param string|null $packLearnings The validated `laravel.pack_learnings` (`report` or `off`), null when the profile sets none.
      * @param list<array{repository: string, path: string, ref: string|null, token_secret: string|null}> $ciSiblings The sibling repositories of `laravel.ci_siblings`, in profile order.
      * @param array{tests: int, seconds: int} $suiteBudget The `laravel.suite_budget`, profile values over ProfileValidator::SUITE_BUDGET.
+     * @param list<string> $setupSkip The paths of `laravel.setup_skip`, in profile order.
      * @author michtio
      */
     private function __construct(
@@ -61,6 +62,7 @@ final class Profile
         private readonly ?string $packLearnings = null,
         private readonly array $ciSiblings = [],
         private readonly array $suiteBudget = ProfileValidator::SUITE_BUDGET,
+        private readonly array $setupSkip = [],
     ) {
     }
 
@@ -109,6 +111,7 @@ final class Profile
             self::readPackLearnings($decoded),
             self::readCiSiblings($decoded),
             self::readSuiteBudget($decoded),
+            self::readSetupSkip($decoded),
         );
     }
 
@@ -121,7 +124,7 @@ final class Profile
      */
     public function withDefaultBranches(array $branches): self
     {
-        return new self($this->exists, $this->laravel, $this->steps, $this->verdicts, $this->unknownLaravelKeys, $this->explicit, $branches, $this->ciExtensions, $this->packLearnings, $this->ciSiblings, $this->suiteBudget);
+        return new self($this->exists, $this->laravel, $this->steps, $this->verdicts, $this->unknownLaravelKeys, $this->explicit, $branches, $this->ciExtensions, $this->packLearnings, $this->ciSiblings, $this->suiteBudget, $this->setupSkip);
     }
 
     /**
@@ -263,6 +266,20 @@ final class Profile
     }
 
     /**
+     * The paths of `laravel.setup_skip` (ProfileValidator::SEPARATE_OPTIONS, empty by
+     * default): files the setup never writes, plans or records, so the project owns them
+     * from the start. Read beside effective(), whose key list is a contract. Proven by
+     * tests/Profile/SetupSkipPathsTest.php.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    public function setupSkip(): array
+    {
+        return $this->setupSkip;
+    }
+
+    /**
      * The branches the CI workflow runs on when pushed: `laravel.branches` in profile
      * order, else the project's default (withDefaultBranches()), else ProfileValidator::BRANCHES
      * (effective()). Proven by tests/Profile/WorkflowBranchesTest.php and tests/Profile/PackageReleaseLinesTest.php.
@@ -395,6 +412,21 @@ final class Profile
         }
 
         return $siblings;
+    }
+
+    /**
+     * The validated `laravel.setup_skip` list, or none when the profile does not set it.
+     *
+     * @return list<string>
+     * @author michtio
+     */
+    private static function readSetupSkip(stdClass $profile): array
+    {
+        if (! property_exists($profile, 'laravel') || ! $profile->laravel instanceof stdClass || ! is_array($profile->laravel->setup_skip ?? null)) {
+            return [];
+        }
+
+        return array_values(array_map('strval', $profile->laravel->setup_skip));
     }
 
     /**

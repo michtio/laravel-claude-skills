@@ -191,6 +191,7 @@ final class PhpunitPlanner implements Planner
             JsonFile::fingerprint($wanted),
             unrecordedEdit: $forcedElsewhere,
             ownKept: $current === null ? null : $this->ownKept($project, $current, $present, $pins, $candidates, $dropped),
+            ownKeptRequired: $this->notice($project) !== null,
         );
     }
 
