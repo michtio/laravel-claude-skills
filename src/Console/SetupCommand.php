@@ -465,7 +465,7 @@ final class SetupCommand extends Command
             array_filter($plan->changes, static fn (FileChange $change): bool => $change->handEdited),
         );
 
-        $restore = array_map(static fn (mixed $path): string => (string) preg_replace('#^(\./)+#', '', trim((string) $path)), (array) $this->option('restore'));
+        $restore = array_values(array_map(static fn (mixed $path): string => (string) preg_replace('#^(\./)+#', '', trim((string) $path)), (array) $this->option('restore')));
 
         foreach (array_diff($replace, $held) as $path) {
             $option = (in_array($path, $restore, true) ? '--restore=' : '--replace=').$path;
