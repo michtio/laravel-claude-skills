@@ -25,6 +25,7 @@ final class FileChange
      * @param string|null $fingerprint Fingerprint of the owned part as written, recorded in the state once written.
      * @param bool $executable Whether the written file gets the executable bits.
      * @param string|null $ownKept For a hand-edited file the setup merges into: the content `--yes` writes without `--replace`, the project's own values kept; null when such a run leaves the file as it is.
+     * @param bool $ownKeptRequired Whether that merge also runs on a rerun, since it fixes something unsafe (a test database pin naming the development database).
      * @author michtio
      */
     public function __construct(
@@ -36,6 +37,7 @@ final class FileChange
         public readonly ?string $fingerprint = null,
         public readonly bool $executable = false,
         public readonly ?string $ownKept = null,
+        public readonly bool $ownKeptRequired = false,
     ) {
     }
 }

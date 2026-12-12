@@ -15,7 +15,8 @@ declare(strict_types=1);
  *   its own core guideline (and installed.json / composer.lock) in the temp project.
  *
  * Pinned phrases (lowercase, substring): "symlink", "changed since the plan",
- * "edited by hand: .mcp.json", "deleted since the last run: <path>", "Syntax error"
+ * "edited by hand: .mcp.json", "deleted since the last run: <path>" (R133: left deleted under `--yes`, created again by
+ * `--restore=<path>`), "Syntax error"
  * (json_last_error_msg), "laravel/boost <version>" in the override header.
  */
 
@@ -185,7 +186,7 @@ it('refuses to write a file that changed since the plan was built', function () 
         }
     };
 
-    $code = Artisan::call('claude-skills:setup', ['--path' => $dir, '--yes' => true, '--replace' => [RUNNER_GUIDELINE]], $output);
+    $code = Artisan::call('claude-skills:setup', ['--path' => $dir, '--yes' => true, '--restore' => [RUNNER_GUIDELINE]], $output);
 
     expect($code)->toBe(1)
         ->and($output->fetch())->toContain('changed since the plan')
@@ -256,12 +257,24 @@ it('fails without writing an override when Boost core has an unknown assist call
 // Finding: deleted generated file
 // =========================================================================
 
-it('notes a generated file deleted since the last run before recreating it', function () {
+it('notes a generated file deleted since the last run and leaves it deleted under --yes', function () {
     $dir = $this->project('app', ddev: true);
     runSetup($dir, ['--yes' => true]);
     unlink($dir.'/'.CORE_OVERRIDE);
 
     [$code, $output] = runSetupOutput($dir, ['--yes' => true]);
+
+    expect($code)->toBe(0)
+        ->and($output)->toContain('deleted since the last run: '.CORE_OVERRIDE)
+        ->and($this->read($dir, CORE_OVERRIDE))->toBeNull();
+});
+
+it('creates a generated file deleted since the last run again when --restore names it', function () {
+    $dir = $this->project('app', ddev: true);
+    runSetup($dir, ['--yes' => true]);
+    unlink($dir.'/'.CORE_OVERRIDE);
+
+    [$code, $output] = runSetupOutput($dir, ['--yes' => true, '--restore' => [CORE_OVERRIDE]]);
 
     expect($code)->toBe(0)
         ->and($output)->toContain('deleted since the last run: '.CORE_OVERRIDE)

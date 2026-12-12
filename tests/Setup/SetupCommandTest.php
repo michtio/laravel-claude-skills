@@ -209,7 +209,7 @@ it('--check exits 1 after a hand edit of the runner guideline', function () {
     expect(runSetup($dir, ['--check' => true]))->toBe(1);
 });
 
-it('shows the diff for a hand-edited guideline, asks, and keeps the edit on no', function () {
+it('shows the diff for a hand-edited guideline and keeps the edit on a rerun', function () {
     $dir = $this->project('app', ddev: true);
     runSetup($dir, ['--yes' => true]);
     $edited = $this->read($dir, RUNNER_GUIDELINE)."\n- Project note added by hand.\n";
@@ -219,13 +219,13 @@ it('shows the diff for a hand-edited guideline, asks, and keeps the edit on no',
         ->expectsOutputToContain('edited by hand: '.RUNNER_GUIDELINE)
         ->expectsOutputToContain('--- a/'.RUNNER_GUIDELINE)
         ->expectsOutputToContain('+++ b/'.RUNNER_GUIDELINE)
-        ->expectsConfirmation('Apply these changes?', 'no')
+        ->expectsOutputToContain('Left as it is: '.RUNNER_GUIDELINE)
         ->assertExitCode(0);
 
     expect($this->read($dir, RUNNER_GUIDELINE))->toBe($edited);
 });
 
-it('shows the diff for a hand-edited .mcp.json Boost entry, asks, and keeps the edit on no', function () {
+it('shows the diff for a hand-edited .mcp.json Boost entry and keeps the edit on a rerun', function () {
     $dir = $this->project('app', ddev: true);
     runSetup($dir, ['--yes' => true]);
     $edited = json_encode(['mcpServers' => ['laravel-boost' => ['command' => 'my-wrapper', 'args' => ['boost']]]], JSON_PRETTY_PRINT);
@@ -234,18 +234,24 @@ it('shows the diff for a hand-edited .mcp.json Boost entry, asks, and keeps the 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
         ->expectsOutputToContain('edited by hand: .mcp.json')
         ->expectsOutputToContain('+++ b/.mcp.json')
-        ->expectsConfirmation('Apply these changes?', 'no')
+        ->expectsOutputToContain('Left as it is: .mcp.json')
         ->assertExitCode(0);
 
     expect($this->read($dir, '.mcp.json'))->toBe($edited);
 });
 
-it('overwrites a hand-edited file only after the confirmation is yes', function () {
+it('overwrites a hand-edited file only after the confirmation is yes with --restore naming it', function () {
     $dir = $this->project('app', ddev: true);
     runSetup($dir, ['--yes' => true]);
     file_put_contents($dir.'/'.RUNNER_GUIDELINE, "hand written\n");
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
+        ->expectsOutputToContain('Left as it is: '.RUNNER_GUIDELINE)
+        ->assertExitCode(0);
+
+    expect($this->read($dir, RUNNER_GUIDELINE))->toBe("hand written\n");
+
+    $this->artisan('claude-skills:setup', ['--path' => $dir, '--restore' => [RUNNER_GUIDELINE]])
         ->expectsConfirmation('Apply these changes?', 'yes')
         ->assertExitCode(0);
 

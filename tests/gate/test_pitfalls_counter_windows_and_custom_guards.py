@@ -1,6 +1,6 @@
 """Pitfalls: a throttle window kept in two keys, and custom guards built inside Auth::extend().
 
-Requirements R1, R2. Gaps rows 300 and 301 (Auth Kit, S11d-a review gate writer).
+Requirements R1, R2. Gaps rows 300 and 301 (an auth package, S11d-a review gate writer).
 Contract: tests/S11e/CONTRACT.md, sections 2 and 3.
 
 Row 300 lands in laravel-pitfalls/references/single-use-and-counters.md (the brief names it), row 301 in

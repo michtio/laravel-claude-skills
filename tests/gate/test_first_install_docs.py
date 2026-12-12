@@ -2,7 +2,7 @@
 `ddev restart` after it, the doubled workbench import, a dependency's env in testbench.yaml, and the CI
 Composer credential.
 
-Requirements R4, R8 (the setup and its docs). Gaps rows 304, 306, 307, 308 and 309 (Warp's first install;
+Requirements R4, R8 (the setup and its docs). Gaps rows 304, 306, 307, 308 and 309 (a package's first install;
 orchestrator rulings on S12a, pending the owner). Contract: tests/S12a/CONTRACT.md, sections 2 to 6.
 
 As in the other docs gates, a rule counts only when one paragraph, bullet or fenced-block line (one line of the

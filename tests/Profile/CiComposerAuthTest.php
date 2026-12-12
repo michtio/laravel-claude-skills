@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * A Composer credential for the setup-owned CI workflow: with `laravel.ci_composer_auth` true the composer install
  * step gets `COMPOSER_AUTH` from the repository secret of that name, so a project with a private dependency can
- * keep `--check` clean and CI green. Requirements R8, R11. Gaps row 309 (Warp's first install; orchestrator
+ * keep `--check` clean and CI green. Requirements R8, R11. Gaps row 309 (a package's first install; orchestrator
  * ruling on S12a, pending the owner). Contract: tests/S12a/CONTRACT.md, section 10.
  *
  * Pinned: the key name, a boolean defaulting to false, the exact env value `${{ secrets.COMPOSER_AUTH }}` on the

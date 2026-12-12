@@ -2,7 +2,7 @@
 require, `--yes` on every applying setup line, and the doubled workbench import fixed by a line in the package
 block.
 
-Requirements R4, R8 (the setup and its docs). Gaps row 311 (Warp's S12 scaffold; orchestrator ruling on S12b,
+Requirements R4, R8 (the setup and its docs). Gaps row 311 (a package's S12 scaffold; orchestrator ruling on S12b,
 pending the owner). Contract: tests/S12b/CONTRACT.md, sections 2 to 4.
 
 The install blocks are the ones tests/gate/test_first_install_docs.py reads: the fenced `sh` blocks of

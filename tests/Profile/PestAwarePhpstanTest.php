@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * The setup's phpstan.neon analyzes a package's tests with Pest support: Pest's PHPStan plugin
  * (pestphp/pest-plugin-phpstan) is included when the package requires it, and the setup says so when the tests
- * are analyzed without it. Requirements R8. Gaps row 314 (Warp's first gate; orchestrator ruling on S12c, the
+ * are analyzed without it. Requirements R8. Gaps row 314 (a package's first gate; orchestrator ruling on S12c, the
  * gate writer's choice of the plugin, pending the owner).
  * Contract: tests/S12c/CONTRACT.md, section 5.
  *

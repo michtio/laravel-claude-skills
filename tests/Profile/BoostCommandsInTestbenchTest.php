@@ -6,14 +6,14 @@ declare(strict_types=1);
  * In a Testbench package, the commands the setup documents for Boost (`boost:update`, `boost:mcp`) must reach
  * Boost's commands, and `claude-skills:setup --check` must fail when the `boost` namespace has no commands.
  *
- * Requirements R4, R8. Skills-gaps row 302 (Auth Kit, S11d-b setup rerun): with orchestra/testbench-core 11.6.1
+ * Requirements R4, R8. Skills-gaps row 302 (an auth package, S11d-b setup rerun): with orchestra/testbench-core 11.6.1
  * the setup's testbench.yaml `env: {APP_DEBUG: true}` reaches `env()` but not `config('app.debug')` in a package
  * that has its own `config/` directory, so Boost's `shouldRun()` is false, it registers no commands, and the
  * documented `ddev exec php vendor/bin/testbench boost:update` and the `.mcp.json` server fail with "There are no
  * commands defined in the "boost" namespace", while `--check` exits 0. The mechanism, with file and line evidence,
  * is in tests/S11e/CONTRACT.md section 4.
  *
- * The runnable package: the committed package fixture, plus a `config/` file (as Auth Kit has), set up with
+ * The runnable package: the committed package fixture, plus a `config/` file (as an auth package has), set up with
  * `--yes`, its `vendor` a symlink to this pack's own vendor (testbench-core 11.6.1, laravel/boost), and the
  * bootstrap and storage directories Laravel needs. The runner forms are read from what the setup and the pack ship
  * (the runner guideline, `.mcp.json`, the README's Upgrading section) and run inside this container: a leading

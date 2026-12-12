@@ -1,11 +1,12 @@
 """Gate writer rules from a package's review-round gate: a race that only a row lock fixes is pinned by structure, a
 read-after-write criterion gets the lagging-replica recipe, an interface that grows a method breaks file-level test
-doubles, a scratch worktree in a DDEV project needs its own vendor directory, and a convention test pins intent, not
-a literal needle.
+doubles, a DDEV project is probed in the checkout (R134: no scratch worktree with its own vendor directory), and a
+convention test pins intent, not a literal needle.
 
 Requirement R34 (AC47, AC48). Gaps rows 373 (the gate writer pointer), 374, 375, 376 (the DDEV worktree mechanics;
 the refusal itself is S12f's ordered chain) and 377.
 Contract: tests/S12g/CONTRACT.md, section 2.
+Amended by R134 (tests/S12aa/CONTRACT.md, Round 2): the DDEV scratch-worktree rule is replaced by its negative form.
 
 A rule counts only when one paragraph or bullet of the agent's own file carries it by its operative words.
 
@@ -13,6 +14,7 @@ Run: python3 -m unittest discover -s tests/gate -p 'test_gate_writer_lock_struct
 """
 from __future__ import annotations
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -64,14 +66,18 @@ class InterfaceGrowsAMethod(unittest.TestCase):
         self.assertRegex(line, r"(?i)stop and ask", "without an amendment ruling, stop and ask")
 
 
-class DdevScratchWorktree(unittest.TestCase):
-    """R34, AC48 (row 376): a scratch worktree in a DDEV project runs inside the mount with its own vendor directory."""
+class DdevProbeNeedsNoScratchWorktree(unittest.TestCase):
+    """R34, AC48 (row 376); R134: a DDEV project is probed in the checkout, so no worktree needs its own vendor directory."""
 
-    def test_a_ddev_scratch_worktree_sits_in_the_mount_with_its_own_vendor(self):
-        line = line_in(self, writer(self), r"\bDDEV\b", r"worktree", r"\bmount", r"own `?vendor/?`?",
-                       label="a scratch worktree in a DDEV project sits inside the project mount and gets its own vendor/")
-        self.assertRegex(line, r"(?i)symlink", "a symlinked vendor/ is the trap the line names")
-        self.assertRegex(line, r"(?i)autoload", "the reason: it autoloads the checkout's src/")
+    def test_a_ddev_project_is_probed_through_ddev_exec_in_the_checkout_and_no_line_builds_a_worktree_with_its_own_vendor(self):
+        text = writer(self)
+        line_in(self, text, r"\bDDEV\b", r"`ddev exec vendor/bin/pest", r"\bNever run\b", r"\bhost\b",
+                label="a DDEV project runs the tests through ddev exec in the container, never on the host")
+        line_in(self, text, r"\bpassab\w+", r"\bcheckout\b", r"\bnever\b", r"worktree",
+                label="the probe runs in the checkout itself, never in a git worktree")
+        offenders = [row.strip()[:100] for row in text.splitlines()
+                     if re.search(r"own `?vendor/?`?|composer install -d|--dir=<path>", row, re.I)]
+        self.assertEqual([], offenders, "a line still tells the writer to give a probe copy its own vendor/")
 
 
 class ConventionPinnedByIntent(unittest.TestCase):

@@ -3,13 +3,13 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Blade;
-use Orchestra\Testbench\TestCase;
+use Michtio\LaravelClaudeSkills\Tests\Support\PlainTestbenchCase;
 
 /**
  * Edge cases of the static-reference marker helper beyond the S13 gate: a bare directive, a null
  * component and a non-string variant print safely instead of throwing (R125, review of S13).
  */
-uses(TestCase::class);
+uses(PlainTestbenchCase::class);
 
 /**
  * Loads the reference's one PHP block once per process and registers its provider.

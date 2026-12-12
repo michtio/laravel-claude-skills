@@ -43,7 +43,7 @@ Evidence for the wording (laravel/framework in vendor): `Illuminate/Auth/AuthMan
 
 ## 4. Row 302: what Testbench does with `env:` (the finding)
 
-Reproduced in a scratch package inside this repo's DDEV project, run through this pack's vendor (orchestra/testbench-core v11.6.1, laravel/boost v2.10.4, laravel/framework 13.44.1), with the setup's `testbench.yaml` (`laravel: ./`, `env: {APP_DEBUG: true}`) and a package `config/` directory holding one file (Auth Kit has `config/auth-kit.php`): `config:show app` prints env `production`, debug `false`, and `list boost` fails with `There are no commands defined in the "boost" namespace.` The scratch package was deleted afterwards.
+Reproduced in a scratch package inside this repo's DDEV project, run through this pack's vendor (orchestra/testbench-core v11.6.1, laravel/boost v2.10.4, laravel/framework 13.44.1), with the setup's `testbench.yaml` (`laravel: ./`, `env: {APP_DEBUG: true}`) and a package `config/` directory holding one file (as an auth package has `config/package.php`): `config:show app` prints env `production`, debug `false`, and `list boost` fails with `There are no commands defined in the "boost" namespace.` The scratch package was deleted afterwards.
 
 The mechanism, testbench-core v11.6.1:
 

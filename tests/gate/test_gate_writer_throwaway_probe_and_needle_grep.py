@@ -1,11 +1,13 @@
-"""The gate writer probes passability only in a throwaway copy and greps the locked gate tests before pinning a needle.
+"""The gate writer probes passability in the checkout, never in a copy, and greps the locked gate tests before pinning a
+needle.
 
 R108 (AC213), rows 552 and 558 of internal-docs/skills-gaps.md. Contract: tests/S12w/CONTRACT.md.
+Amended by R134 (tests/S12aa/CONTRACT.md, Round 2): the throwaway-copy probe is gone; the line now forbids the old route.
 
 Two rules of agents/laravel-gate-writer.md, each counted when ONE line (a paragraph, a bullet or a table row) carries it
 by its operative words:
-- passability is probed only in a throwaway copy inside the project mount, at a git-ignored path, never by editing source
-  in the shared working tree;
+- passability is probed in the checkout itself with a stub under tests/, never in a git worktree or a copy of the
+  repository, never by editing source;
 - before pinning a needle (a phrase, a symbol) in an agent or skill file, the writer greps the locked gate tests for it.
 
 Run: python3 -m unittest discover -s tests/gate -p 'test_gate_writer_throwaway_probe_and_needle_grep.py'
@@ -21,15 +23,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from skill_content import agent, line_in  # noqa: E402
 
 
-class PassabilityIsProbedInAThrowawayCopy(unittest.TestCase):
-    """R108, AC213 (row 558)."""
+class PassabilityIsProbedInTheCheckoutNeverACopy(unittest.TestCase):
+    """R108, AC213 (row 558); R134."""
 
-    def test_passability_is_probed_only_in_a_throwaway_copy_inside_the_project_mount_never_the_shared_tree(self):
-        line_in(self, agent(self, "laravel-gate-writer"), r"\bpassab\w+", r"\bthrowaway\b", r"\bcopy\b",
-                r"project mount", r"git-?ignored|ignored path|git ignores", r"\bnever\b",
-                r"shared (working )?(tree|checkout)",
-                label="probe passability only in a throwaway copy inside the project mount (a git-ignored path), "
-                      "never by editing source in the shared working tree")
+    def test_passability_is_probed_in_the_checkout_with_a_stub_under_tests_never_in_a_worktree_or_a_copy(self):
+        line_in(self, agent(self, "laravel-gate-writer"), r"\bpassab\w+", r"\bcheckout\b", r"\bstub\b", r"`tests/`",
+                r"\bnever\b", r"worktree", r"\bcopy\b", r"`src/`",
+                label="probe passability in the checkout itself with a stub under tests/, never in a git worktree "
+                      "or a copy of the repository, never by editing src/")
 
 
 class ANeedleIsGreppedInTheLockedTestsBeforeItIsPinned(unittest.TestCase):

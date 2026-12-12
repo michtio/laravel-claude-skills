@@ -34,7 +34,8 @@ final class PlannedFile
      * @param bool $currentExecutable Whether the file carries them now.
      * @param string|null $replaceNote An extra line shown when applying replaces a hand edit of a file the setup wrote.
      * @param string|null $ownKept For a file the setup merges into: the merge `--yes` writes without `--replace` when the file is edited by hand, the project's own values kept; null for a file the setup writes as a whole (such a run leaves it as it is).
-     * @param bool $merged Whether the setup only adds to the file (composer.json `scripts.test`): it is never edited by hand, since nothing of the project's is replaced.
+     * @param bool $merged Whether the setup only adds to the file (composer.json `scripts.test`): on a first install it is never edited by hand, since nothing of the project's is replaced; on a rerun a change of the project's against the record is (R133).
+     * @param bool $ownKeptRequired Whether the $ownKept merge also runs on a rerun that leaves the project's changes (a test database pin naming the development database).
      * @author michtio
      */
     public function __construct(
@@ -51,6 +52,7 @@ final class PlannedFile
         public readonly ?string $replaceNote = null,
         public readonly ?string $ownKept = null,
         public readonly bool $merged = false,
+        public readonly bool $ownKeptRequired = false,
     ) {
     }
 
