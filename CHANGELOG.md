@@ -23,9 +23,10 @@ All notable changes to this package are documented here, and the package uses [S
 
 ### Setup
 
-- Changed `claude-skills:setup --yes` to leave a setup-owned file the project changed or deleted, and to report it as the project's.
+- Changed a `claude-skills:setup` rerun to leave a setup-owned file the project changed or deleted, with `--yes` or after a yes at the prompt, and to report it as the project's.
+- Changed `--replace` of `claude-skills:setup` to write nothing on a rerun for a file the project changed, and to point to `--restore` instead.
 - Added `--restore=<path>` and `--restore-all` to `claude-skills:setup`, which put the setup's version of a changed or deleted file back.
-- Added `laravel.setup_skip`, a list of paths the setup never writes; `--check` fails when it keeps a PHPUnit pin on the development database.
+- Added `laravel.setup_skip`, a list of paths the setup never writes, `--pack-learnings` included; `--check` fails when it keeps a PHPUnit pin on the development database.
 
 ### Installation and updates
 

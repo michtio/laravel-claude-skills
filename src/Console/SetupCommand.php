@@ -93,10 +93,11 @@ use Symfony\Component\Console\Formatter\OutputFormatter;
  * on them); composer.json `scripts.test` keeps its steps and gets only the missing
  * ones; the PHPUnit file keeps its own values, its test database included, except a
  * test database pin that names the development database, which is reported and
- * changed, with --yes too. A yes at the prompt applies the plan as shown, hand-edit
- * replacements included; `--yes` never replaces a file of the project's (R87): such a
- * change is left and reported with its diff, unless `--replace=<path>` (repeatable)
- * names it (SetupPlan::withoutReplacing()).
+ * changed, at the prompt and with --yes. `--yes` never replaces a file of the project's
+ * (R87), and on a rerun a yes at the prompt does not either (R133): such a change is left
+ * and reported with its diff, unless `--restore=<path>` (repeatable) or `--restore-all`
+ * names it, or on a first install `--replace=<path>` (SetupPlan::withoutReplacing()). On a
+ * first install a yes at the prompt applies the plan as shown.
  *
  * Exit codes: 0 when done (a --yes run that left a file included), declined at the prompt or nothing to do; 2 when there was
  * a plan but no answer to the prompt (no TTY, -n or end of input) and no --yes,
@@ -158,9 +159,9 @@ final class SetupCommand extends Command
     protected $signature = 'claude-skills:setup
         {--check : Exit 1 when anything would change; never asks, never writes}
         {--yes : Apply without asking; never replaces a project file}
-        {--replace=* : With --yes, a path the setup may replace although the project changed it (repeatable)}
-        {--restore=* : With --yes, a path the project changed or deleted that gets the setup\'s version back (repeatable)}
-        {--restore-all : With --yes, give every file the project changed or deleted the setup\'s version back}
+        {--replace=* : On a first install, a path the setup may replace although the project changed it (repeatable); a rerun points to --restore}
+        {--restore=* : A path the project changed or deleted that gets the setup\'s version back (repeatable)}
+        {--restore-all : Give every file the project changed or deleted the setup\'s version back}
         {--pack-learnings= : report or off: the answer to "Report learnings to the pack?", written as laravel.pack_learnings in .ai/skills-profile.json, with .ai/pack-learnings.jsonl added to .gitignore}
         {--path= : Project root (default: the application base path, or the package root under Testbench)}';
 
@@ -279,7 +280,22 @@ final class SetupCommand extends Command
 
             if (is_string($packLearnings)) {
                 PathGuard::assertAllSafe($root, PackLearnings::PATHS);
-                $plan = $plan->withChanges(PackLearnings::changes($root, $packLearnings));
+                $learningChanges = [];
+
+                // laravel.setup_skip covers every write path, this option's too (R133).
+                foreach (PackLearnings::changes($root, $packLearnings) as $change) {
+                    if (in_array($change->path, $profile->setupSkip(), true)) {
+                        $this->warn(OutputFormatter::escape('laravel.setup_skip names '.$change->path.', so --pack-learnings leaves it: '.($change->path === PackLearnings::GITIGNORE
+                            ? 'add '.PackLearnings::QUEUE.' to it yourself.'
+                            : 'set laravel.pack_learnings to '.$packLearnings.' in it yourself.')));
+
+                        continue;
+                    }
+
+                    $learningChanges[] = $change;
+                }
+
+                $plan = $plan->withChanges($learningChanges);
             }
 
             $phpstanNotice = $phpstan->notice($project);
@@ -378,15 +394,16 @@ final class SetupCommand extends Command
         $printout->suggestedSettings($project);
         $left = [];
 
-        if ($this->option('yes') && ! $this->option('check')) {
-            [$plan, $left] = $this->withoutReplacing($root, $plan);
+        // On a rerun a yes at the prompt applies the same plan as --yes (R133): the project's changed and deleted files are left.
+        if (! $this->option('check') && ($this->option('yes') || $plan->rerun)) {
+            [$plan, $left] = $this->withoutReplacing($root, $plan, $profile->setupSkip());
         }
 
         foreach ($left as $change) {
             $printout->change($change);
             $this->warn(OutputFormatter::escape($change->before === null
-                ? 'Left as it is: '.$change->path.' stays deleted, the project\'s choice. --yes never re-creates a file of yours; rerun with --yes --restore='.$change->path.' to get the setup\'s version back.'
-                : 'Left as it is: '.$change->path.'. --yes never replaces a file of yours; rerun with --yes --restore='.$change->path.' to get the setup\'s version back, or without --yes to confirm the diff above.'));
+                ? 'Left as it is: '.$change->path.' stays deleted, the project\'s choice. The setup never re-creates a file of yours, at the prompt or under --yes; rerun with --restore='.$change->path.' to get the setup\'s version back.'
+                : 'Left as it is: '.$change->path.'. The setup never replaces a file of yours, at the prompt or under --yes; rerun with --restore='.$change->path.' to get the setup\'s version back.'));
         }
 
         if ($plan->isEmpty()) {
@@ -442,45 +459,59 @@ final class SetupCommand extends Command
     // =========================================================================
 
     /**
-     * The plan a --yes run applies and the changes it leaves (SetupPlan::withoutReplacing()),
-     * after a line for each --restore or --replace path that names no change this run would
-     * hold back. `--restore` is `--replace` that also re-creates a deleted file (R133), which
-     * `--replace` never does; `--restore-all` names every held-back path.
+     * The plan a run applies and the changes it leaves (SetupPlan::withoutReplacing()):
+     * under --yes, and on a rerun at the prompt too (R133), after a line for each --restore or --replace
+     * path that names no change this run would hold back. `--restore` writes the setup's
+     * version of a file the project changed or deleted; `--restore-all` of every one.
+     * `--replace` replaces a changed file on a first install only: on a rerun the file is the
+     * project's, so it writes nothing and points to `--restore`, and it never re-creates a
+     * deleted file.
      *
+     * @param list<string> $skip The paths of `laravel.setup_skip`.
      * @return array{0: SetupPlan, 1: list<FileChange>}
      * @author michtio
      */
-    private function withoutReplacing(string $root, SetupPlan $plan): array
+    private function withoutReplacing(string $root, SetupPlan $plan, array $skip): array
     {
-        $replace = [];
-
-        foreach ([...(array) $this->option('replace'), ...(array) $this->option('restore')] as $path) {
-            $replace[] = (string) preg_replace('#^(\./)+#', '', trim((string) $path));
-        }
-
-        $replace = array_values(array_unique($replace));
-
+        $paths = static fn (mixed $option): array => array_values(array_unique(array_map(
+            static fn (mixed $path): string => (string) preg_replace('#^(\./)+#', '', trim((string) $path)),
+            (array) $option,
+        )));
+        $restore = $paths($this->option('restore'));
+        $replaceOnly = array_values(array_diff($paths($this->option('replace')), $restore));
         $held = array_map(
             static fn (FileChange $change): string => $change->path,
             array_filter($plan->changes, static fn (FileChange $change): bool => $change->handEdited),
         );
-
-        $restore = array_values(array_map(static fn (mixed $path): string => (string) preg_replace('#^(\./)+#', '', trim((string) $path)), (array) $this->option('restore')));
-
-        foreach (array_diff($replace, $held) as $path) {
-            $option = (in_array($path, $restore, true) ? '--restore=' : '--replace=').$path;
-            $this->warn(OutputFormatter::escape(in_array($path, [GitFiles::COMMIT_MSG, GitFiles::GITLEAKS_CONFIG], true)
-                ? $option.': the setup never rewrites that file, so the option changes nothing for it. Delete the file and run the setup again with --yes --restore='.$path.' to get the setup\'s version.'
-                : $option.': the setup does not replace that file in this run, so the option changes nothing for it.'));
-        }
-
         $deleted = array_map(
             static fn (FileChange $change): string => $change->path,
             array_filter($plan->changes, static fn (FileChange $change): bool => $change->handEdited && $change->before === null),
         );
 
-        foreach (array_intersect(array_diff($replace, $restore), $deleted) as $path) {
-            $this->warn(OutputFormatter::escape('--replace='.$path.': the project deleted that file, and --replace never creates a deleted file again; rerun with --yes --restore='.$path.' to get the setup\'s version back.'));
+        foreach ([...$restore, ...$replaceOnly] as $path) {
+            if (in_array($path, $held, true)) {
+                continue;
+            }
+
+            $option = (in_array($path, $restore, true) ? '--restore=' : '--replace=').$path;
+            $this->warn(OutputFormatter::escape(match (true) {
+                in_array($path, [GitFiles::COMMIT_MSG, GitFiles::GITLEAKS_CONFIG], true) => $option.': the setup never rewrites that file, so the option changes nothing for it. Delete the file and run the setup again with --yes --restore='.$path.' to get the setup\'s version.',
+                in_array($path, $skip, true) => $option.': laravel.setup_skip names that path, so the setup never writes it and the option changes nothing for it.',
+                in_array($path, $restore, true) && ! in_array($path, $plan->owned, true) => $option.': the setup does not own that path, so the option changes nothing for it.',
+                default => $option.': the setup does not replace that file in this run, so the option changes nothing for it.',
+            }));
+        }
+
+        $replace = $restore;
+
+        foreach (array_intersect($replaceOnly, $held) as $path) {
+            if (in_array($path, $deleted, true)) {
+                $this->warn(OutputFormatter::escape('--replace='.$path.': the project deleted that file, and --replace never creates a deleted file again; rerun with --yes --restore='.$path.' to get the setup\'s version back.'));
+            } elseif ($plan->rerun) {
+                $this->warn(OutputFormatter::escape('--replace='.$path.': the setup ran here before, so a file the project changed is the project\'s and --replace writes nothing on a rerun; rerun with --restore='.$path.' to get the setup\'s version back.'));
+            } else {
+                $replace[] = $path;
+            }
         }
 
         return $plan->withoutReplacing($replace, PlannedFile::read($root, SetupState::PATH), (bool) $this->option('restore-all'), $restore);
