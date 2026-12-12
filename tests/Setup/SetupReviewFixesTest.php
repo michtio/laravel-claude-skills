@@ -186,7 +186,7 @@ it('refuses to write a file that changed since the plan was built', function () 
         }
     };
 
-    $code = Artisan::call('claude-skills:setup', ['--path' => $dir, '--yes' => true, '--replace' => [RUNNER_GUIDELINE]], $output);
+    $code = Artisan::call('claude-skills:setup', ['--path' => $dir, '--yes' => true, '--restore' => [RUNNER_GUIDELINE]], $output);
 
     expect($code)->toBe(1)
         ->and($output->fetch())->toContain('changed since the plan')

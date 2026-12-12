@@ -168,3 +168,24 @@ Python (R134), each test amended to the negative form unless noted:
 `SiblingPitfall` in the same file (the `laravel-pitfalls` reference) still asserts the word `worktree`; it is not an agent rule R134 covers, and is unchanged.
 
 Not amended (no ruling the requirements settle): none.
+
+### Round 3 (amendment of locked tests, R133 readings 1 and 3, and the suite hang)
+
+The 2026-12-12 row "S12aa readings" settles Open item 2 and Constraints item 3: (1) on a rerun a yes at the prompt applies the same held-back plan as `--yes`, so the project's changed and deleted files are left and only `--restore` and `--restore-all` write them; (3) on a rerun `--replace` writes nothing and points to `--restore`. A first install keeps its prompt and its `--replace`. Each test below pinned the old rerun behavior and is amended minimally (the asserting lines and a name that no longer fits).
+
+| Test | Change | Why |
+|---|---|---|
+| `tests/Setup/SetupIsolationTest.php` "restores a hand-edited phpunit.xml pin only after a yes" (now "... only after a yes with --restore naming it") | a plain rerun asks nothing, prints `Left as it is: phpunit.xml` and keeps the edit; the yes at the prompt comes with `--restore=phpunit.xml` | reading 1 |
+| same file, "shows the diff for a hand-edited phpunit.xml, asks, and keeps the edit on no" (now "... and keeps the edit on a rerun") | the `no` answer becomes `Left as it is: phpunit.xml`: with the edit held back there is nothing to ask | reading 1 |
+| same file, "shows a diff for a hand-edited hook, asks, and keeps the edit on no" (now "... and keeps the edit on a rerun") | same | reading 1 |
+| `tests/Setup/SetupCommandTest.php` "overwrites a hand-edited file only after the confirmation is yes" (now "... yes with --restore naming it") | a plain rerun leaves the guideline; the yes comes with `--restore=<guideline>` | reading 1 |
+| same file, "shows the diff for a hand-edited guideline, asks, and keeps the edit on no" and "... .mcp.json Boost entry, asks, and keeps the edit on no" (both now "... and keeps the edit on a rerun") | the `no` answer becomes `Left as it is: <path>` | reading 1 |
+| `tests/Profile/ProfileCiWorkflowTest.php` "does not touch a hand-edited workflow when the confirmation is declined" (now "... on a rerun") | same | reading 1 |
+| `tests/Profile/ProfileRound3Test.php` "replaces the rewritten phpstan.neon only after the confirmation, and not when declined" (now "... only with --restore, and not on a plain rerun") | `Left as it is: phpstan.neon` for the `no` answer; `--replace=phpstan.neon` becomes `--restore=phpstan.neon` | readings 1 and 3 |
+| `tests/Profile/YesMergesProjectValuesTest.php` lines 131, 133, 241, 248 | the hint and the second run name `--restore=phpunit.xml`: the second run is a rerun | reading 3 |
+| `tests/Setup/SetupReviewFixesTest.php` "refuses to write a file that changed since the plan was built" (line 189) | `--replace` becomes `--restore` (a rerun) | reading 3 |
+| `tests/Profile/SetupYesNeverReplacesTest.php` "replaces a file under --yes when its path is named with --replace", "replaces only the paths named with --replace", "replaces every path named when --replace is given more than once" (each now names `--restore`) | `--replace=` becomes `--restore=`: every run after the fixture's first is a rerun | reading 3 (AC192's `--replace` now holds on a first install only) |
+| `tests/Profile/TestbenchOwnValuesTest.php` "leaves a testbench.yaml ... and replaces it under --replace" (now "... under --restore") | the second run, a rerun, names `--restore=testbench.yaml` | reading 3 |
+| `tests/Profile/SetupBoostUpdateActionTest.php` "does not run the boost:update action without consent" (line 111) | the run passes `--no-interaction`, so `confirm()` never waits on stdin; it still exits non-zero with `Nothing written` | the full suite hung on this prompt |
+
+Not amended: `tests/Profile/SetupDevelopmentDatabasePinTest.php` "changes a pin that names the development database after a yes at the prompt, and only that pin" runs on a first install, which keeps its prompt, and stays green unchanged. `tests/Setup/SetupReviewFixesTest.php` line 205 (`--replace=.mcp.json`) runs on a first install and stays green unchanged.

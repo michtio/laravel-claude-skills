@@ -195,7 +195,7 @@ it('flags a hand-edited workflow, shows the diff and does not overwrite it silen
         ->and(file_get_contents($path))->toContain('# a team note');
 });
 
-it('does not touch a hand-edited workflow when the confirmation is declined', function () {
+it('does not touch a hand-edited workflow on a rerun', function () {
     $dir = $this->applied('app', ['version' => 1, 'laravel' => ['ci' => true]]);
     $path = $dir.'/'.ProfileTestCase::WORKFLOW;
     $edited = file_get_contents($path)."# a team note\n";
@@ -203,7 +203,7 @@ it('does not touch a hand-edited workflow when the confirmation is declined', fu
 
     $this->artisan('claude-skills:setup', ['--path' => $dir])
         ->expectsOutputToContain('edited by hand: '.ProfileTestCase::WORKFLOW)
-        ->expectsConfirmation('Apply these changes?', 'no')
+        ->expectsOutputToContain('Left as it is: '.ProfileTestCase::WORKFLOW)
         ->assertExitCode(0);
 
     expect(file_get_contents($path))->toBe($edited);

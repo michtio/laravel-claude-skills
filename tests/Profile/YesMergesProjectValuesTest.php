@@ -9,11 +9,11 @@ declare(strict_types=1);
  * Requirements R86 and R87 (amended 2026-12-01). A test database pin that names the development database is changed
  * on a yes, `--yes` included, and reported. The DDEV post-start hook and the CI database service create the kept
  * test database, not only `<slug>_test`. A pin the project forced to a value of its own is kept under `--yes` while
- * the missing pins are still added; `--replace=phpunit.xml` writes the setup's values.
+ * the missing pins are still added; `--restore=phpunit.xml` on the next run writes the setup's values.
  *
  * Requirement R133 narrows that to a first install, a project the setup never ran on. On a rerun (the setup wrote a
  * manifest before) a PHPUnit file the project changed is left as it is under `--yes`, with no merge and no missing pin
- * added; `--restore=phpunit.xml` and `--replace=phpunit.xml` write the setup's version.
+ * added; `--restore=phpunit.xml` writes the setup's version, and `--replace` writes nothing there.
  */
 
 use Michtio\LaravelClaudeSkills\Tests\Support\OwnProjectFiles;
@@ -128,9 +128,9 @@ it('keeps a non-stock unforced PHPUnit value of the project under --yes and repl
         ->and($after)->toContain('<env name="QUEUE_CONNECTION" value="database"/>')
         ->and(OwnProjectFiles::pinned($after, 'SESSION_DRIVER'))->toContain('env:redis')
         ->and(OwnProjectFiles::pinned($after, 'CACHE_STORE'))->toBe(['env:array'])
-        ->and($output)->toContain('--replace=phpunit.xml');
+        ->and($output)->toContain('--restore=phpunit.xml');
 
-    [$code] = $this->setupRun($dir, ['--yes' => true, '--replace' => ['phpunit.xml']]);
+    [$code] = $this->setupRun($dir, ['--yes' => true, '--restore' => ['phpunit.xml']]);
     $replaced = (string) file_get_contents($dir.'/phpunit.xml');
 
     expect($code)->toBe(0)
@@ -238,14 +238,14 @@ it('keeps a pin the project forced to its own value under --yes and still adds t
     expect($code)->toBe(0)
         ->and(OwnProjectFiles::pinned($after, 'CACHE_STORE'))->toBe(['env:redis'])
         ->and(OwnProjectFiles::pinned($after, 'MAIL_MAILER'))->toBe(['env:array', 'server:array'])
-        ->and($output)->toContain('--replace=phpunit.xml');
+        ->and($output)->toContain('--restore=phpunit.xml');
 
     // A second run keeps it too: the kept value never turns into a replacement.
     $this->setupRun($dir, ['--yes' => true]);
 
     expect(OwnProjectFiles::pinned((string) file_get_contents($dir.'/phpunit.xml'), 'CACHE_STORE'))->toBe(['env:redis']);
 
-    [$code] = $this->setupRun($dir, ['--yes' => true, '--replace' => ['phpunit.xml']]);
+    [$code] = $this->setupRun($dir, ['--yes' => true, '--restore' => ['phpunit.xml']]);
 
     expect($code)->toBe(0)
         ->and(OwnProjectFiles::pinned((string) file_get_contents($dir.'/phpunit.xml'), 'CACHE_STORE'))->toBe(['env:array']);
