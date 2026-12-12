@@ -5,7 +5,7 @@ declare(strict_types=1);
 /**
  * What the setup says on a first install: a run with no TTY and no --yes fails loudly, a run that writes DDEV
  * files says to restart DDEV, and --check reports the doubled workbench import. Requirements R4, R8.
- * Gaps rows 305, 306 and 307 (Warp's first install; orchestrator rulings on S12a, pending the owner).
+ * Gaps rows 305, 306 and 307 (a package's first install; orchestrator rulings on S12a, pending the owner).
  * Contract: tests/S12a/CONTRACT.md, sections 7 to 9.
  *
  * Output lines are read one by one; a line that starts with `+`, `-`, `@` or a space belongs to a diff (the

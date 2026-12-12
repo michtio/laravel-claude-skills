@@ -84,7 +84,7 @@ Source: spatie/guidelines-skills 1.1.0 (https://github.com/spatie/guidelines-ski
 
 ## 11. Hygiene (`test_skill_content_hygiene.py`), green by design
 
-`scripts/check_pitfalls.py` exits 0 (every pitfall reference names its gap), and no shipped skill, agent or the core guideline names a field-test project ("Auth Kit", "AuthKit", "auth-kit", "CouchGag"; R2 generalization, not on the deny list). Every pitfall reference is linked from the laravel-pitfalls SKILL.md index.
+`scripts/check_pitfalls.py` exits 0 (every pitfall reference names its gap), and no shipped skill, agent or the core guideline names a field-test project (R2 generalization; the names are on the deny list too). Every pitfall reference is linked from the laravel-pitfalls SKILL.md index.
 
 ## 12. Amendment: S9d1GitleaksTest (row 169)
 

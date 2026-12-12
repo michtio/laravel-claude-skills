@@ -1,4 +1,4 @@
-"""Pitfalls and testing notes from Warp's first build: an environment criterion in a fresh application, the app key
+"""Pitfalls and testing notes from a package's first build: an environment criterion in a fresh application, the app key
 for web routes, an inline @var in an invalid-input test, publishing through the Testbench CLI, config handed to
 another package, class components, and the setup's PHPStan docs.
 

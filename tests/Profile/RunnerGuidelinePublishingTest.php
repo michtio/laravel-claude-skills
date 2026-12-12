@@ -6,8 +6,8 @@ declare(strict_types=1);
  * The package runner guideline warns that publishing through the Testbench command line writes into the
  * package itself when testbench.yaml sets `laravel: ./`.
  *
- * Requirements R4, R8. Skills-gaps row 323 (Warp S1 build: `testbench warp:install --force` published onto the
- * package's own config/warp.php). Builder-written under G3 (S12c).
+ * Requirements R4, R8. Skills-gaps row 323 (a package's S1 build: its install command run through `testbench` with `--force`
+ * published onto the package's own config/package.php). Builder-written under G3 (S12c).
  */
 
 use Michtio\LaravelClaudeSkills\Setup\Planners\RunnerGuidelinePlanner;
