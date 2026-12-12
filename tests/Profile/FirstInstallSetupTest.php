@@ -180,7 +180,8 @@ it('prints the ddev restart line when a rerun writes only one DDEV file', functi
     $dir = $this->applied('package', ['version' => 1, 'laravel' => ['test_database' => 'ddev']], ddev: true);
     unlink($dir.'/'.$path);
 
-    [$code, $output] = $this->setupRun($dir, ['--yes' => true]);
+    // R133: a rerun leaves a file the project deleted; --restore names the one to write again.
+    [$code, $output] = $this->setupRun($dir, ['--yes' => true, '--restore' => [$path]]);
 
     expect(firstInstallLines($output, '/\bddev restart\b/'))->toHaveCount(1)
         ->and($this->diffPaths($output))->toBe([$path])
@@ -201,8 +202,10 @@ it('prints no ddev restart line when a run writes no DDEV file', function (strin
     } elseif ($case === 'other file') {
         $dir = $this->applied('package', ['version' => 1, 'laravel' => ['test_database' => 'ddev']], ddev: true);
         unlink($dir.'/'.RunnerGuidelinePlanner::PATH);
-        [, $output] = $this->setupRun($dir, ['--yes' => true]);
-        expect($this->diffPaths($output))->toBe([RunnerGuidelinePlanner::PATH]);
+        // R133: --restore names the deleted file the rerun writes again.
+        [, $output] = $this->setupRun($dir, ['--yes' => true, '--restore' => [RunnerGuidelinePlanner::PATH]]);
+        expect($this->diffPaths($output))->toBe([RunnerGuidelinePlanner::PATH])
+            ->and(is_file($dir.'/'.RunnerGuidelinePlanner::PATH))->toBeTrue();
     } else {
         $dir = $this->project('app', ddev: true);
         [, $output] = $this->setupRun($dir, ['--check' => true]);

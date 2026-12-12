@@ -1,11 +1,12 @@
-"""Gate writer rules from a package's gate and build rounds: a scratch worktree inside the project mount is scanned by
-project-wide Pint and PHPStan runs, so it is removed before any of them; a "does not claim route name X" criterion
+"""Gate writer rules from a package's gate and build rounds: no probe copy is left where a project-wide Pint or PHPStan
+run scans it (R134: the worktree is forbidden, and the formatter runs on the gate files only); a "does not claim route name X" criterion
 registers the competing route after the package and counts the routes named X, plus a case with no competing route;
 an HTTP status expectation that a missing class can turn into a 500 prints the request's exception; and an endpoint
 whose input becomes typed action arguments gets one wrong-type case per field, when the criteria say what happens.
 
 Requirement R50 (AC92 to AC95). Gaps rows 402, 404, 406, 410 and 412.
 Contract: tests/S12k/CONTRACT.md, section 5.
+Amended by R134 (tests/S12aa/CONTRACT.md, Round 2): the scratch-worktree removal rule is replaced by its negative form.
 
 A rule counts only when one paragraph or bullet of agents/laravel-gate-writer.md carries it by its operative words.
 
@@ -13,6 +14,7 @@ Run: python3 -m unittest discover -s tests/gate -p 'test_gate_writer_worktree_ru
 """
 from __future__ import annotations
 
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -26,17 +28,19 @@ def gate_writer(test: unittest.TestCase) -> str:
     return agent(test, "laravel-gate-writer")
 
 
-class ScratchWorktreeBeforeProjectWideRuns(unittest.TestCase):
-    """R50, AC92 (row 402): the scratch worktree is removed before any project-wide run."""
+class NoProbeCopyForAProjectWideRunToScan(unittest.TestCase):
+    """R50, AC92 (row 402); R134: no scratch worktree exists for a project-wide run to scan."""
 
-    def test_the_scratch_worktree_is_removed_before_a_project_wide_run(self):
-        line = line_in(self, gate_writer(self), r"worktree", r"\bremov", r"project-wide",
-                       label="remove the scratch worktree (and any sibling link made for it) before any project-wide "
-                             "run: Pint and PHPStan scan the worktree's files")
-        self.assertRegex(line, r"(?i)\bpint\b", "project-wide Pint scans the git-ignored worktree path")
-        self.assertRegex(line, r"(?i)\bphpstan\b", "and so can PHPStan")
-        self.assertRegex(line, r"(?i)\bbefore\b", "the worktree goes before the run, not after")
-        self.assertRegex(line, r"(?i)\b(link|sibling)", "the sibling link made for it goes too")
+    def test_no_scratch_worktree_is_left_for_a_project_wide_run_because_the_formatter_runs_on_the_gate_files_only(self):
+        text = gate_writer(self)
+        line = line_in(self, text, r"\bnever\b", r"project-wide", r"\bpint\b", r"your own test files",
+                       label="the formatter runs on the gate writer's own test files only, never a bare or "
+                             "project-wide run")
+        self.assertRegex(line, r"(?i)\bproject-wide\b[^.;]*\bpint\b|\bpint\b[^.;]*\bproject-wide\b",
+                         "Pint is the run that would scan stray files")
+        offenders = [line.strip()[:100] for line in text.splitlines()
+                     if re.search(r"worktree", line, re.I) and re.search(r"project-wide", line, re.I)]
+        self.assertEqual([], offenders, "a line still ties a worktree to a project-wide run")
 
 
 class RouteNameClaimCases(unittest.TestCase):

@@ -2,7 +2,9 @@
 tree holds (the vendor symlink points into it, and DDEV mounts it). From a package's S4 review: while a builder edited
 the sibling on a feature branch, the consumer's review run got 2 failures, then many, then a fatal contract mismatch.
 The rule: never run the consumer's suite while the sibling is being built; test it against a pinned sibling ref (a
-`git worktree add` of the sibling at the ref, or a local CI run whose path repository names that ref) instead.
+`git worktree add` of the sibling at the ref, or a local CI run whose path repository names that ref) instead. The
+gate writer's own line was amended by R134 (tests/S12aa/CONTRACT.md, Round 2): a pinned ref through the project's local CI
+runner, never a worktree.
 
 Requirement R62 (AC116 to AC118). Gaps row 430. The orchestrator's half (consumer and sibling builds scheduled apart)
 is R64, AC124 (tests/gate/test_gated_build_orchestrator_scope_checkouts_and_siblings.py).
@@ -50,7 +52,8 @@ class GateWriterSibling(unittest.TestCase):
         self.assertRegex(line, r"(?i)\bconsumer", "the consumer's suite")
         self.assertRegex(line, r"(?i)\bnever\b", "never then")
         self.assertRegex(line, r"(?i)\bref\b", "a pinned sibling ref")
-        self.assertRegex(line, r"(?i)\bworktree\b", "a worktree of the sibling at that ref")
+        self.assertRegex(line, r"(?i)local CI runner", "the pinned ref is run through the project's local CI runner")
+        self.assertRegex(line, r"(?i)\bnever\b[^.;]*\bworktree\b", "never in a worktree of the sibling (R134)")
 
 
 class ReviewersSibling(unittest.TestCase):

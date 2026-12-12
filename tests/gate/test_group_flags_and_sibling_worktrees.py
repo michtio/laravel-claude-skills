@@ -1,9 +1,11 @@
 """Group flags and sibling worktrees from a package's gate round: Pest 4 on PHPUnit 12 reads a comma list in one
-`--group=` flag as a single group name, so a multi-group gate is one `--group=` flag per id; and a DDEV scratch
-worktree of a project with a relative Composer path repository needs the sibling reachable at the same relative path.
+`--group=` flag as a single group name, so a multi-group gate is one `--group=` flag per id; and a project with a relative
+Composer path repository no longer gets a scratch worktree with the sibling linked at the same relative path (R134: the
+worktree is forbidden, the sibling is reached through a pinned ref and the local CI runner).
 
 Requirement R37 (AC54 to AC56). Gaps rows 383 and 384.
 Contract: tests/S12h/CONTRACT.md, section 2.
+Amended by R134 (tests/S12aa/CONTRACT.md, Round 2): the worktree sibling-link rule is replaced by its negative form.
 
 A rule counts only when one paragraph or bullet of the agent's own file, or of laravel-pitfalls/references/testing.md,
 carries it by its operative words. The shipped-command scan is green by design: it guards that no shipped Pest command
@@ -91,15 +93,20 @@ class CommaListTestingNote(unittest.TestCase):
         self.assertEqual(hits, [], "a shipped Pest command runs a comma list in one --group flag")
 
 
-class SiblingPathRepositoryInAWorktree(unittest.TestCase):
-    """R37, AC56 (row 384): a relative path repository resolves from the scratch worktree's own path."""
+class SiblingPathRepositoryNeedsNoWorktree(unittest.TestCase):
+    """R37, AC56 (row 384); R134: no probe worktree exists for a relative path repository to resolve from."""
 
-    def test_a_scratch_worktree_reaches_a_relative_sibling_path_repository(self):
-        line = line_in(self, agent(self, "laravel-gate-writer"), r"worktree", r"path repositor", r"\brelative",
-                       r"\bsibling", r"(symlink|\blink)", r"\bremov",
-                       label="a relative Composer path repository resolves from the scratch worktree's path: link the "
-                             "sibling there for the probe, remove the link after")
-        self.assertRegex(line, r"(?i)\bmount", "the sibling is reached inside the project mount")
+    def test_no_line_links_or_copies_a_sibling_into_a_probe_worktree_and_the_sibling_case_goes_through_a_pinned_ref(self):
+        text = agent(self, "laravel-gate-writer")
+        line = line_in(self, text, r"path repositor", r"\bsibling", r"\bref\b", r"local CI runner", r"\bnever\b",
+                       label="a sibling reached through a Composer path repository is tested against a pinned ref "
+                             "through the local CI runner, never in a worktree of the sibling")
+        self.assertRegex(line, r"(?i)\bnever\b[^.;]*\bworktree\b", "the worktree is named only after never")
+        offenders = [row.strip()[:100] for row in text.splitlines()
+                     if re.search(r"\brelative\b", row, re.I) and re.search(r"path repositor", row, re.I)
+                     and re.search(r"(symlink|\blink\b|\bcopy\b)", row, re.I)]
+        self.assertEqual([], offenders, "a line still tells the writer to link or copy a sibling at a relative path "
+                                        "for a probe")
 
 
 if __name__ == "__main__":
